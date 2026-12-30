@@ -5,6 +5,7 @@
  * Call it while a component sets up. It owns effects, and stops its polling when that
  * component goes.
  */
+import { hasFailedSaves, hasPendingSaves, settleSaves } from '#lib/components/auto-save.svelte.ts';
 import { onDestroy, onMount } from 'svelte';
 import { refreshAll } from '$app/navigation';
 import type { ImportTaskBlocker } from '#lib/import-tasks/readiness.ts';
@@ -57,6 +58,13 @@ export function taskControl({
 		errorMessage = null;
 
 		try {
+			// The run reads what is stored, so the keywords just typed have to be.
+			await settleSaves(10_000);
+			if (hasPendingSaves() || hasFailedSaves()) {
+				errorMessage = 'Your last change is not saved, so the import was not started. Try again.';
+				return;
+			}
+
 			const response = await fetch(`/api/import-tasks/${searchTask().id}/run`, {
 				method: 'POST'
 			});
@@ -146,7 +154,11 @@ export function taskControl({
 	}
 
 	async function stopScrape() {
-		if (!confirm('Are you sure you want to stop the running import? This cannot be undone.')) {
+		// Out of the queue is nothing lost: it can be added again.
+		if (
+			!isQueued &&
+			!confirm('Are you sure you want to stop the running import? This cannot be undone.')
+		) {
 			return;
 		}
 

@@ -1,12 +1,15 @@
-/**
- * The live view after the popup was closed. It used to come back on "Interactive"
- * with no connection, and choosing Interactive did nothing.
- */
+/** One browser view: pictures, and the live view in their place where there is one. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import BrowserView from './BrowserView.svelte';
 
-vi.mock('#lib/components/screen-stream.ts', () => ({ followScreen: () => () => {} }));
+const stream = vi.hoisted(() => ({ picture: (_src: string) => {} }));
+vi.mock('#lib/components/screen-stream.ts', () => ({
+	followScreen: (_id: number, _steer: boolean, onFrame: (src: string) => void) => {
+		stream.picture = onFrame;
+		return () => {};
+	}
+}));
 vi.mock('#lib/vnc/VncView.svelte', () => ({ default: () => {} }));
 
 const props = {
@@ -17,6 +20,7 @@ const props = {
 	localVncUrl: null,
 	isDemo: false,
 	isBlocked: false,
+	runUnderWay: true,
 	currentRunId: null,
 	runs: {},
 	time: {},
@@ -34,12 +38,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe('BrowserView', () => {
 	it('connects again when it is opened a second time', async () => {
 		const { component, rerender } = render(BrowserView, { props });
-		component.setViewMode('vnc');
+		component.openLive();
 		await waitFor(() => expect(fetched).toHaveBeenCalledTimes(1));
 
 		await rerender({ open: false });
 		await rerender({ open: true });
-		component.setViewMode('vnc');
+		component.openLive();
 		await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
 	});
 
@@ -58,12 +62,48 @@ describe('BrowserView', () => {
 		expect(signIn.ondone).toHaveBeenLastCalledWith(false);
 	});
 
-	it('tries again when Interactive is chosen after it failed', async () => {
+	const asked = () => fetched.mock.calls.map(([, init]) => JSON.parse(init.body));
+
+	it('joins the browser of an import by itself, and never opens one', async () => {
+		render(BrowserView, { props });
+		expect(fetched).not.toHaveBeenCalled();
+		stream.picture('data:,');
+		await waitFor(() => expect(asked()).toEqual([{ taskId: 7, watch: true }]));
+	});
+
+	it.each([
+		['a demo', { isDemo: true }],
+		[
+			'the desktop app',
+			{ preferredDevice: { apiKeyId: 3, apiKeyName: 'Mac', isShared: false, desktop: true } }
+		]
+	])('keeps to pictures for %s', async (_who, over) => {
+		render(BrowserView, { props: { ...(props as object), ...over } as never });
+		stream.picture('data:,');
+		await screen.findByAltText('Browser screenshot');
+		expect(fetched).not.toHaveBeenCalled();
+	});
+
+	it('is only watched until the user takes control or the import needs them', async () => {
+		const { rerender } = render(BrowserView, { props });
+		stream.picture('data:,');
+		await fireEvent.click(await screen.findByRole('button', { name: 'Take control' }));
+		screen.getByRole('application');
+		await fireEvent.click(screen.getByRole('button', { name: 'Just watch' }));
+		expect(screen.queryByRole('application')).toBeNull();
+
+		await rerender({ isBlocked: true });
+		screen.getByRole('application');
+		await rerender({ isBlocked: false });
+		expect(screen.queryByRole('application')).toBeNull();
+	});
+
+	it('says why a browser could not be opened, and tries again', async () => {
 		fetched.mockImplementation(async () => Response.json({ message: 'No' }, { status: 502 }));
 		const { component, findByText } = render(BrowserView, { props });
-		component.setViewMode('vnc');
+		component.openLive();
 		await findByText('No');
-		component.setViewMode('vnc');
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 		await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
 	});
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { onMount, tick, untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import Card from '../../../../components/Card.svelte';
@@ -18,19 +18,24 @@
 	import { page } from '$app/state';
 	import { goto, refreshAll } from '$app/navigation';
 	import type { TimeFormat } from '#lib/format-date.ts';
+	import { hasFailedSaves, settleSaves } from '#lib/components/auto-save.svelte.ts';
 	import BrowserView from './BrowserView.svelte';
+	import HiddenBrowser from './HiddenBrowser.svelte';
+	import { previewHidden, rememberPreviewHidden } from './preview-hidden';
 	import TakeOver from './TakeOver.svelte';
 	import { takeOverOffer, type TakeOverOffer } from './take-over';
 	import OtherImport from './OtherImport.svelte';
 	import RunDetails from './RunDetails.svelte';
 	import RunHistory from './RunHistory.svelte';
 	import ScheduleOffer from './ScheduleOffer.svelte';
-	import SourceEditor from '../../components/SourceEditor.svelte';
+	import KeywordsField from '../../components/KeywordsField.svelte';
 	import SetupSteps from './SetupSteps.svelte';
 	import SiteSetup from './SiteSetup.svelte';
+	import { isSetUp } from '#lib/import-tasks/site-setup.ts';
 	import TaskControls from './TaskControls.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskFacts from './TaskFacts.svelte';
+	import TaskSettings from './TaskSettings.svelte';
 	import TaskStatus from './TaskStatus.svelte';
 	import { desktopStatus } from './desktop-status.svelte';
 	import { taskControl } from './task-control.svelte';
@@ -89,8 +94,9 @@
 		openBrowserMessage = null;
 		browserTakeOver = null;
 		signInOpenedOn = null;
+		setUpHere = false;
 
-		showBrowser = browserInPage;
+		showBrowser = browserInPage && !hidesPreview;
 		control.currentRunId = null;
 		runs.reset();
 		// Reload runs for the new search task
@@ -138,9 +144,20 @@
 	/** A run has a browser this user may see. A demo may not steer, which the local one can't prevent. */
 	const canWatch = $derived(control.browserLive && !isFeed && (isTunnelMode || !data.isDemo));
 	const browserInPage = $derived(canWatch && wide.current);
-	// Shown by itself for as long as a run has it; closing and opening it by hand holds
-	// until that changes.
-	let showBrowser = $derived(browserInPage);
+	/** The user hid it from the page before, and wants it that way for every import. */
+	let hidesPreview = $state(previewHidden());
+	// Shown by itself for as long as a run has it, unless they hid it. Closing and
+	// opening it by hand holds until that changes.
+	let showBrowser = $derived(browserInPage && !hidesPreview);
+	/** By hand, in the page. */
+	function showPreview(shown: boolean) {
+		// Shown because the run waits for them, or to sign in: that says nothing about the next one.
+		if (browserInPage && !control.isBlocked) {
+			hidesPreview = !shown;
+			rememberPreviewHidden(!shown);
+		}
+		showBrowser = shown;
+	}
 	let browserPlace = $state<HTMLDivElement>();
 
 	// Unmet requirements that stop this task from running (needs a connected
@@ -218,10 +235,10 @@
 				browserTakeOver = offer && { offer, toSignIn };
 				return;
 			}
-			// Surface the browser panel and switch to VNC so the user can
-			// interact with the new tab without a second click.
+			// Surface the browser panel, live and theirs to steer, so they can use
+			// the new tab without a second click.
 			showBrowser = true;
-			browserView?.setViewMode('vnc');
+			browserView?.openLive();
 			await tick();
 			if (wide.current) browserPlace?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 			if (toSignIn) signInOpenedOn = data.apiKeyId ?? null;
@@ -272,6 +289,12 @@
 			: null
 	);
 	const runUnderWay = $derived(control.browserLive || control.isQueued);
+	/** Queued, and another import has the browser now. */
+	const queuedBehind = $derived(
+		control.isQueued &&
+			!!data.otherImport &&
+			['running', 'stopping'].includes(data.otherImport.status ?? '')
+	);
 	const showBlockNotice = $derived(
 		!control.isStarting &&
 			!runUnderWay &&
@@ -291,25 +314,78 @@
 	});
 	const signInOpened = $derived(signInOpenedOn !== null && signInOpenedOn === deviceId);
 
-	/** The settings page, open on one of its rows. */
-	function openSettings(section: string) {
-		void goto(
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the query comes after it
-			`${resolve('/(app)/jobs/import/tasks/[id]/settings', { id: String(taskId) })}?open=${section}`
-		);
+	// The settings take the place of the import's own card. In the address, so that
+	// they can be linked to and the browser's back button closes them.
+	/** The group of them that was asked for, empty for none, or null while they are closed. */
+	const settingsGroup = $derived(page.url.searchParams.get('settings'));
+	const settingsOpen = $derived(settingsGroup !== null);
+	const taskPage = $derived(resolve('/(app)/jobs/import/tasks/[id]', { id: String(taskId) }));
+	/** Done was pressed, and a change had been refused. */
+	let settingsNotSaved = $state(false);
+
+	function openSettings(group = '') {
+		settingsNotSaved = false;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the query comes after it
+		void goto(`${taskPage}?settings=${group}`, { reset: false });
 	}
+	/** Once what was changed is saved. A refused change keeps them open the first time. */
+	async function closeSettings() {
+		await settleSaves(3000);
+		if (hasFailedSaves() && !settingsNotSaved) {
+			settingsNotSaved = true;
+			return;
+		}
+		await goto(taskPage, { replace: true });
+		await tick();
+	}
+	let settingsWereOpen = false;
+	$effect(() => {
+		if (settingsOpen === settingsWereOpen) return;
+		settingsWereOpen = settingsOpen;
+		untrack(() => {
+			// The browser goes out of sight with the card it is in.
+			if (settingsOpen) showBrowser = browserInPage && !hidesPreview;
+			// For when it runs next, which the server works out.
+			else void wasScheduled();
+		});
+	});
+	/** From the settings: the browser is shown in the card they are in the place of. */
+	async function openBrowserFromSettings(toSignIn: boolean) {
+		await closeSettings();
+		if (!settingsOpen) await openBrowser('facts', toSignIn);
+	}
+	const canOpenBrowser = $derived(
+		isTunnelMode &&
+			desktop.connected &&
+			!desktop.preferredDevice?.desktop &&
+			!!(searchTask.platform_id || searchTask.search_url) &&
+			!runUnderWay &&
+			!data.isDemo
+	);
 
 	// Setting up a site they added comes before the first import. After that it is
 	// one of the settings, unless the import could not find its way on the site.
 	const siteName = $derived(searchTask.job_platform?.name ?? 'the site');
 	const canSetUpSite = $derived(data.ownSite && isTunnelMode && !searchTask.search_url);
+	/** Set up on this visit, so what was found is still shown. Afterwards it is in the settings. */
+	let setUpHere = $state(false);
 	const setupUpFront = $derived(
 		canSetUpSite &&
 			blockers.length === 0 &&
 			!runUnderWay &&
-			(!searchTask.last_run || runs.featuredRun?.failure_kind === 'interaction_failed')
+			((!searchTask.last_run && !isSetUp(data.siteSetup)) ||
+				setUpHere ||
+				runs.featuredRun?.failure_kind === 'interaction_failed')
+	);
+	const setupNotNow = $derived(
+		desktop.checked && !desktop.connected
+			? 'Your device has to be connected.'
+			: runUnderWay
+				? 'Possible again after this import.'
+				: null
 	);
 	async function siteWasSetUp() {
+		setUpHere = true;
 		await refreshAll();
 		// This page keeps its own copy of the task (see `searchTask`).
 		if (searchTask.id === data.searchTask.id) {
@@ -392,27 +468,6 @@
 		}
 	}
 
-	// "Sign in now" and "Open its browser" on the settings page: the browser is shown here.
-	let browserAskedFor = $state<'sign_in' | 'open_browser' | null>(null);
-	onMount(() => {
-		const asked = (['sign_in', 'open_browser'] as const).find((name) =>
-			page.url.searchParams.has(name)
-		);
-		if (!asked) return;
-		browserAskedFor = asked;
-		void goto(resolve('/(app)/jobs/import/tasks/[id]', { id: String(taskId) }), {
-			replace: true,
-			reset: false
-		});
-	});
-	$effect(() => {
-		if (!browserAskedFor || !desktop.checked) return;
-		const toSignIn = browserAskedFor === 'sign_in';
-		browserAskedFor = null;
-		if (runUnderWay || data.isDemo) return;
-		if (!toSignIn || canSignInNow) untrack(() => void openBrowser('facts', toSignIn));
-	});
-
 	const intervention = $derived({
 		isMagicLink,
 		isVerification,
@@ -425,10 +480,18 @@
 	});
 </script>
 
+{#snippet startsAfterOther()}
+	{#if data.otherImport}
+		<OtherImport other={data.otherImport} startsAfter />
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>
-		{searchTaskDisplayName(searchTask.job_platform?.name, searchTask.note)} - Import Tasks - Smart Job
-		Seeker
+		{searchTaskDisplayName(
+			searchTask.job_platform?.name,
+			searchTask.note || searchTask.search_term
+		)} - Import Tasks - Smart Job Seeker
 	</title>
 </svelte:head>
 
@@ -450,169 +513,215 @@
 {/snippet}
 
 <div class="space-y-6">
-	<TaskHeader {searchTask} />
-
-	<SetupSteps
-		{blockers}
-		signIn={runUnderWay ? null : signInAsked}
-		signInCopy={signInStepCopy({
-			platformName: searchTask.job_platform?.name,
-			scheduled: !!searchTask.is_active && searchTask.schedule_interval_hours != null,
-			opened: signInOpened,
-			desktopApp: !!desktop.preferredDevice?.desktop
-		})}
-		platformName={searchTask.job_platform?.name ?? null}
-		{signInOpened}
-		{isOpeningBrowser}
-		onSignIn={() => signInNow('steps')}
-		belowSignIn={openedFrom === 'steps' ? openBrowserResult : undefined}
-		deviceSet={!!searchTask.sjsbrowser_api_key}
-		onChooseDevice={searchTask.sjsbrowser_api_key ||
-		desktop.devices.some((d) => d.shared && d.connected && !d.ownerOnly)
-			? () => openSettings('browser')
-			: null}
-		desktopApp={!!desktop.preferredDevice?.desktop}
+	<TaskHeader
+		{searchTask}
+		{settingsOpen}
+		ontoggle={() => (settingsOpen ? void closeSettings() : openSettings())}
 	/>
 
-	{#if setupUpFront}
+	{#if settingsOpen}
 		{#key taskId}
-			<Card padding="lg">
-				<h2 class="mb-1 font-medium text-[var(--dash-text)]">Set up {siteName}</h2>
-				<SiteSetup {taskId} {siteName} initial={data.siteSetup} onDone={siteWasSetUp} />
-			</Card>
+			<TaskSettings
+				{data}
+				{searchTask}
+				{desktop}
+				{deviceId}
+				group={settingsGroup ?? ''}
+				browserRuns={canWatch}
+				isBlocked={control.isBlocked}
+				setup={canSetUpSite ? { notNow: setupNotNow, ondone: siteWasSetUp } : null}
+				notSaved={settingsNotSaved}
+				onShowBrowser={async () => {
+					await closeSettings();
+					if (!settingsOpen) showPreview(true);
+				}}
+				onSignIn={canSignInNow && !runUnderWay ? () => void openBrowserFromSettings(true) : null}
+				onOpenBrowser={canOpenBrowser ? () => void openBrowserFromSettings(false) : null}
+				onDone={() => void closeSettings()}
+			/>
 		{/key}
-	{/if}
+	{:else}
+		<SetupSteps
+			{blockers}
+			signIn={runUnderWay ? null : signInAsked}
+			signInCopy={signInStepCopy({
+				platformName: searchTask.job_platform?.name,
+				scheduled: !!searchTask.is_active && searchTask.schedule_interval_hours != null,
+				opened: signInOpened,
+				desktopApp: !!desktop.preferredDevice?.desktop
+			})}
+			platformName={searchTask.job_platform?.name ?? null}
+			{signInOpened}
+			{isOpeningBrowser}
+			onSignIn={() => signInNow('steps')}
+			belowSignIn={openedFrom === 'steps' ? openBrowserResult : undefined}
+			deviceSet={!!searchTask.sjsbrowser_api_key}
+			onChooseDevice={searchTask.sjsbrowser_api_key ||
+			desktop.devices.some((d) => d.shared && d.connected && !d.ownerOnly)
+				? () => openSettings('browser')
+				: null}
+			desktopApp={!!desktop.preferredDevice?.desktop}
+		/>
 
-	<!-- Where it stands, and the one button that matters -->
-	<Card>
-		<div class="space-y-4 p-4 sm:p-6">
-			{#if control.errorMessage}
-				<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-3">
-					<p class="text-sm text-[var(--dash-error)]">{control.errorMessage}</p>
-				</div>
-			{/if}
+		{#if setupUpFront}
+			{#key taskId}
+				<Card padding="lg">
+					<h2 class="mb-1 font-medium text-[var(--dash-text)]">Set up {siteName}</h2>
+					<SiteSetup {taskId} {siteName} initial={data.siteSetup} onDone={siteWasSetUp} />
+				</Card>
+			{/key}
+		{/if}
 
-			<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-				<TaskStatus
-					{searchTask}
-					canStart={blockers.length === 0}
-					isStarting={control.isStarting}
-					progress={runProgress(shownStats)?.text}
-					result={runResult(shownStats)}
-					run={shownRun}
-					{time}
-					{intervention}
-					showForceStop={control.showForceStop}
-					forceStop={control.forceStop}
-				/>
-				<div class="flex flex-col gap-2 sm:shrink-0 sm:items-end">
-					<TaskControls
+		<!-- Where it stands, and the one button that matters -->
+		<Card>
+			<div class="space-y-4 p-4 sm:p-6">
+				{#if control.errorMessage}
+					<div
+						class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-3"
+					>
+						<p class="text-sm text-[var(--dash-error)]">{control.errorMessage}</p>
+					</div>
+				{/if}
+
+				<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+					<TaskStatus
 						{searchTask}
-						{control}
-						{blockers}
-						hasOtherRunning={!!data.otherImport}
-						{canWatch}
-						wide={wide.current}
-						bind:showBrowser
+						canStart={blockers.length === 0}
+						isStarting={control.isStarting}
+						progress={runProgress(shownStats)?.text}
+						result={runResult(shownStats)}
+						run={shownRun}
+						{time}
+						{intervention}
+						showForceStop={control.showForceStop}
+						forceStop={control.forceStop}
+						startsAfter={queuedBehind ? startsAfterOther : undefined}
 					/>
-					<!-- What "Add to queue" waits for. -->
-					{#if data.otherImport && !control.browserLive}
-						<OtherImport other={data.otherImport} />
-					{/if}
+					<div class="flex flex-col gap-2 sm:shrink-0 sm:items-end">
+						<TaskControls
+							{searchTask}
+							{control}
+							{blockers}
+							hasOtherRunning={!!data.otherImport}
+							{canWatch}
+							wide={wide.current}
+							bind:showBrowser
+						/>
+						<!-- What "Add to queue" waits for. Once queued, the status line says it,
+						     but one that waits for the user still asks for them here. -->
+						{#if data.otherImport && !control.browserLive && (!control.isQueued || data.otherImport.status === 'blocked')}
+							<OtherImport other={data.otherImport} />
+						{/if}
+					</div>
 				</div>
-			</div>
 
-			{#if showBlockNotice}
-				<!-- The status line above says "Failed — Platform login failed"; this
+				<!-- Under the result it follows from: below the jobs it found, nobody saw it. -->
+				{#if offerSchedule}
+					<ScheduleOffer
+						{taskId}
+						{siteName}
+						onScheduled={wasScheduled}
+						onDismiss={closeScheduleOffer}
+					/>
+				{/if}
+
+				{#if showBlockNotice}
+					<!-- The status line above says "Failed — Platform login failed"; this
 				     says what to do about it, which is the part nobody can work out
 				     from the error. A sign-in alone is asked for at the top instead. -->
-				<AuthBlockNotice
-					kind={searchTask.auth_block_kind}
-					disabled={!!searchTask.auto_disabled_at}
-					platform={searchTask.job_platform?.name ?? 'the platform'}
-					taskLabel={searchTask.note?.trim() || searchTask.search_term?.trim() || null}
-					deviceLabel={chosenDevice?.apiKeyName}
-				/>
-			{/if}
-
-			{#if askKeywords}
-				<div class="max-w-xl rounded-lg border border-[var(--dash-border)] p-4">
-					<p class="mb-3 text-sm text-[var(--dash-text)]">
-						What should it search for? Without keywords it imports everything {siteName} lists.
-					</p>
-					<SourceEditor
-						{taskId}
-						initial={{
-							platform_id: searchTask.platform_id ?? null,
-							search_term: searchTask.search_term ?? null,
-							search_filters: (searchTask.search_filters as Record<string, string | string[]>) ?? {}
-						}}
-						onSaved={(saved) => (searchTask.search_term = saved.search_term)}
+					<AuthBlockNotice
+						kind={searchTask.auth_block_kind}
+						disabled={!!searchTask.auto_disabled_at}
+						platform={searchTask.job_platform?.name ?? 'the platform'}
+						taskLabel={searchTask.note?.trim() || searchTask.search_term?.trim() || null}
+						deviceLabel={chosenDevice?.apiKeyName}
 					/>
+				{/if}
+
+				{#if askKeywords}
+					<div class="max-w-xl rounded-lg border border-[var(--dash-border)] p-4">
+						<p class="mb-3 text-sm text-[var(--dash-text)]">
+							What should it search for? Without keywords it imports everything {siteName} lists.
+						</p>
+						{#key taskId}
+							<KeywordsField
+								{taskId}
+								initial={searchTask.search_term ?? null}
+								onSaved={(keywords) => (searchTask.search_term = keywords)}
+							/>
+						{/key}
+					</div>
+				{/if}
+
+				<!-- Worked out for them when the task was made, so it is in sight before
+			     they press Start. -->
+				<p class="text-sm text-[var(--dash-text-secondary)]">
+					Search:
+					<span class="font-medium text-[var(--dash-text)]">
+						{searchSummary(searchTask, { isFeed, usesPlace: isSearched })}
+					</span>
+					<button
+						type="button"
+						onclick={() => openSettings('source')}
+						class="ml-2 text-[var(--dash-primary)] hover:underline"
+					>
+						Change
+					</button>
+				</p>
+
+				<TaskFacts {searchTask} {time} device={isTunnelMode ? desktop.preferredDevice : null} />
+
+				{#if openedFrom === 'facts'}
+					{@render openBrowserResult()}
+				{/if}
+			</div>
+
+			<div
+				bind:this={browserPlace}
+				class={(showBrowser && wide.current) || browserInPage
+					? 'overflow-hidden border-t border-[var(--dash-border)] last:rounded-b-[7px]'
+					: ''}
+			>
+				{#if browserInPage && !showBrowser}
+					<HiddenBrowser
+						deviceName={isTunnelMode ? desktop.preferredDevice?.apiKeyName : null}
+						isBlocked={control.isBlocked}
+						onshow={() => showPreview(true)}
+					/>
+				{/if}
+				{#key taskId}
+					<BrowserView
+						bind:this={browserView}
+						bind:open={showBrowser}
+						onhide={() => showPreview(false)}
+						inline={wide.current}
+						{searchTask}
+						preferredDevice={desktop.preferredDevice}
+						{isTunnelMode}
+						{localVncUrl}
+						isDemo={data.isDemo}
+						isBlocked={control.isBlocked}
+						{runUnderWay}
+						currentRunId={control.currentRunId}
+						{runs}
+						{time}
+						{intervention}
+						signIn={signInOpened && !runUnderWay
+							? {
+									site: searchTask.job_platform?.name ?? 'the site',
+									ondone: (startImport) => (startImport ? startSignedIn() : finishSignIn())
+								}
+							: null}
+					/>
+				{/key}
+			</div>
+
+			{#if shownRun}
+				<div class="border-t border-[var(--dash-border)] p-4 sm:p-6">
+					<RunDetails run={shownRun} {runs} {taskId} {profileSkillLevels} {time} standalone />
 				</div>
 			{/if}
-
-			<!-- Worked out for them when the task was made, so it is in sight before
-			     they press Start. -->
-			<p class="text-sm text-[var(--dash-text-secondary)]">
-				Search:
-				<span class="font-medium text-[var(--dash-text)]">
-					{searchSummary(searchTask, { isFeed, usesPlace: isSearched })}
-				</span>
-				<button
-					type="button"
-					onclick={() => openSettings('source')}
-					class="ml-2 text-[var(--dash-primary)] hover:underline"
-				>
-					Change
-				</button>
-			</p>
-
-			<TaskFacts {searchTask} {time} device={isTunnelMode ? desktop.preferredDevice : null} />
-
-			{#if openedFrom === 'facts'}
-				{@render openBrowserResult()}
-			{/if}
-		</div>
-
-		<div
-			bind:this={browserPlace}
-			class={showBrowser && wide.current ? 'border-t border-[var(--dash-border)]' : ''}
-		>
-			{#key taskId}
-				<BrowserView
-					bind:this={browserView}
-					bind:open={showBrowser}
-					inline={wide.current}
-					{searchTask}
-					preferredDevice={desktop.preferredDevice}
-					{isTunnelMode}
-					{localVncUrl}
-					isDemo={data.isDemo}
-					isBlocked={control.isBlocked}
-					currentRunId={control.currentRunId}
-					{runs}
-					{time}
-					{intervention}
-					signIn={signInOpened && !runUnderWay
-						? {
-								site: searchTask.job_platform?.name ?? 'the site',
-								ondone: (startImport) => (startImport ? startSignedIn() : finishSignIn())
-							}
-						: null}
-				/>
-			{/key}
-		</div>
-
-		{#if shownRun}
-			<div class="border-t border-[var(--dash-border)] p-4 sm:p-6">
-				<RunDetails run={shownRun} {runs} {taskId} {profileSkillLevels} {time} standalone />
-			</div>
-		{/if}
-	</Card>
-
-	{#if offerSchedule}
-		<ScheduleOffer {taskId} {siteName} onScheduled={wasScheduled} onDismiss={closeScheduleOffer} />
+		</Card>
 	{/if}
 
 	{#if runs.historyRuns.length > 0}

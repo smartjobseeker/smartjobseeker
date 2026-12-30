@@ -53,9 +53,12 @@ function show(wide: boolean, status: string, over: object = {}) {
 
 const browser = () => screen.queryByTitle('Hide the browser');
 const button = () => screen.queryByRole('button', { name: /^(Watch|Open) the browser$/ });
+/** The bar in its place, while it is hidden on a wide screen. */
+const bar = () => screen.queryByTitle('Show the browser');
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval'] }));
 afterEach(() => {
+	localStorage.clear();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 });
@@ -69,10 +72,11 @@ describe('the browser on the page of a task', () => {
 
 	it('shows by itself on a wide screen, and can be hidden', async () => {
 		show(true, 'running');
-		expect(button()).toBeNull();
+		expect(bar()).toBeNull();
 		await fireEvent.click(browser()!);
 		expect(browser()).toBeNull();
-		await fireEvent.click(button()!);
+		expect(bar()?.textContent).toContain('The browser is running');
+		await fireEvent.click(bar()!);
 		expect(browser()).toBeTruthy();
 	});
 
@@ -88,12 +92,33 @@ describe('the browser on the page of a task', () => {
 		expect(screen.getAllByRole('button', { name: 'Continue' })).toHaveLength(1);
 	});
 
-	it('is shown again for the next task, though it was hidden for this one', async () => {
+	it('stays hidden for the next task and the next visit, until it is shown again', async () => {
 		const { rerender } = show(true, 'running');
 		await fireEvent.click(browser()!);
 		await rerender({ data: task(2, 'running') });
-		expect(browser()).toBeTruthy();
+		expect(browser()).toBeNull();
+		expect(bar()).toBeTruthy();
 		await rerender({ data: task(3, 'idle') });
+		expect(bar()).toBeNull();
+
+		cleanup();
+		show(true, 'running');
+		await fireEvent.click(bar()!);
+		cleanup();
+		show(true, 'running');
+		expect(browser()).toBeTruthy();
+	});
+
+	it('says that a hidden one waits, and opening it then is for that once', async () => {
+		show(true, 'running');
+		await fireEvent.click(browser()!);
+		cleanup();
+		show(true, 'blocked');
+		expect(bar()?.textContent).toContain('waiting for you');
+		await fireEvent.click(button()!);
+		expect(browser()).toBeTruthy();
+		cleanup();
+		show(true, 'running');
 		expect(browser()).toBeNull();
 	});
 
@@ -152,4 +177,75 @@ it('stops asking for the jobs and the log of a run that has ended', async () => 
 	asked.length = 0;
 	await vi.advanceTimersByTimeAsync(20_000);
 	expect(asked).toEqual([]);
+});
+
+describe('starting an import right after typing its keywords', () => {
+	const calls: string[] = [];
+	function typeAndStart(saved: Response) {
+		show(true, 'idle', {
+			last_run: null,
+			search_term: null,
+			browser_provider: null,
+			// It needs no device to start.
+			job_platform: { name: 'Acme', fetch_mode: 'feed' }
+		});
+		calls.length = 0;
+		vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+			if (init?.method === 'PATCH') {
+				calls.push(`save ${String(init.body)}`);
+				await new Promise((done) => setTimeout(done, 80));
+				return saved;
+			}
+			if (init?.method === 'POST' && url.endsWith('/run')) calls.push('start');
+			return Response.json({ status: 'queued', runs: [], devices: [] });
+		});
+	}
+	async function typeKeywords() {
+		const field = screen.getByRole('textbox', { name: 'Keywords' });
+		await fireEvent.pointerDown(field);
+		await fireEvent.input(field, { target: { value: 'python' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+	}
+
+	it('saves them first', async () => {
+		typeAndStart(Response.json({}));
+		await typeKeywords();
+		await vi.waitFor(() => expect(calls).toEqual(['save {"search_term":"python"}', 'start']));
+	});
+
+	it('does not start when they are refused', async () => {
+		typeAndStart(new Response('No', { status: 400 }));
+		await typeKeywords();
+		expect(await screen.findByText(/the import was not started/)).toBeTruthy();
+		expect(calls).not.toContain('start');
+	});
+});
+
+it('goes on asking for the jobs of an import that is stopping', async () => {
+	show(true, 'stopping');
+	const asked = vi.fn();
+	vi.stubGlobal('fetch', async (url: string) => {
+		if (url.endsWith('/items')) asked();
+		return Response.json({
+			status: 'stopping',
+			runs: [{ id: 5, status: 'stopping' }],
+			items: [],
+			logs: [],
+			devices: []
+		});
+	});
+	await vi.advanceTimersByTimeAsync(3000);
+	await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+	const before = asked.mock.calls.length;
+	await vi.advanceTimersByTimeAsync(6000);
+	expect(asked.mock.calls.length).toBeGreaterThan(before);
+});
+
+it('offers not to start a queued import, and to stop one that runs', () => {
+	show(true, 'queued');
+	expect(screen.getByRole('button', { name: "Don't start" })).toBeTruthy();
+	expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+	cleanup();
+	show(true, 'running');
+	expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
 });

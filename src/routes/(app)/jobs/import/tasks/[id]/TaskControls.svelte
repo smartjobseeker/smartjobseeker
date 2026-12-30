@@ -3,7 +3,14 @@
 	// view of the browser while a run has it.
 	import type { PageData } from './$types';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCheck, faDesktop, faForward, faPlay, faStop } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faCheck,
+		faDesktop,
+		faForward,
+		faPlay,
+		faStop,
+		faXmark
+	} from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import type { ImportTaskBlocker } from '#lib/import-tasks/readiness.ts';
 	import type { TaskControl } from './task-control.svelte';
@@ -35,14 +42,12 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2 max-sm:*:flex-1 sm:shrink-0">
-	<!-- First: a run that waits for something wants it done there. -->
-	{#if canWatch && !showBrowser && !control.isStoppingStatus}
+	<!-- First: a run that waits for something wants it done there. In the page there is a
+	     bar where the browser was (HiddenBrowser), so this is for when it waits. -->
+	{#if canWatch && !showBrowser && !control.isStoppingStatus && (!wide || control.isBlocked)}
 		<button
 			onclick={() => (showBrowser = true)}
-			class="flex items-center justify-center gap-2 rounded-lg px-4 py-2 transition-colors max-sm:!basis-full {!wide ||
-			control.isBlocked
-				? 'bg-[var(--dash-primary)] font-medium text-white hover:bg-[var(--dash-primary-hover)]'
-				: 'border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
+			class="flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] max-sm:!basis-full"
 		>
 			<FontAwesomeIcon icon={faDesktop} class="h-4 w-4" />
 			<span class="whitespace-nowrap">
@@ -84,10 +89,10 @@
 		>
 			{#if control.isStopping || control.isStoppingStatus}
 				<Spinner size="w-4 h-4" />
-				<span>Stopping...</span>
+				<span>{control.isQueued ? 'Cancelling...' : 'Stopping...'}</span>
 			{:else}
-				<FontAwesomeIcon icon={faStop} class="h-4 w-4" />
-				<span>Stop</span>
+				<FontAwesomeIcon icon={control.isQueued ? faXmark : faStop} class="h-4 w-4" />
+				<span>{control.isQueued ? "Don't start" : 'Stop'}</span>
 			{/if}
 		</button>
 	{:else}

@@ -1,37 +1,24 @@
 <script lang="ts">
-	// Whether the task's browser is signed in to its site, and signing in there.
+	// Whether the task's browser is signed in to its site, and signing in there. The
+	// task's page asks for it by itself where an import needs it, so this is a line
+	// for who wants to anyway: on a site that also works without, or as somebody else.
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCheck, faCopy, faRightToBracket } from '@fortawesome/free-solid-svg-icons';
-	import Spinner from '#lib/components/Spinner.svelte';
-	import { signInHelp, signsInFirst } from '#lib/import-tasks/sign-in.ts';
-	import SignInPageField from '../SignInPageField.svelte';
+	import { faCheck, faCopy } from '@fortawesome/free-solid-svg-icons';
+	import { signInLine, signsInFirst } from '#lib/import-tasks/sign-in.ts';
 	import type { SearchTaskFieldsProps, SearchTaskFieldsRow } from './types';
 
 	let {
 		searchTask,
 		signInState,
-		canEditSignInPage,
 		onSignIn,
-		signingIn,
-		belowSignIn,
 		desktopApp,
-		deviceMissing,
 		verificationEmailAddress
 	}: Required<
 		Pick<
 			SearchTaskFieldsProps,
-			| 'signInState'
-			| 'canEditSignInPage'
-			| 'onSignIn'
-			| 'signingIn'
-			| 'desktopApp'
-			| 'verificationEmailAddress'
+			'signInState' | 'onSignIn' | 'desktopApp' | 'verificationEmailAddress'
 		>
-	> &
-		Pick<SearchTaskFieldsProps, 'belowSignIn'> & {
-			searchTask: SearchTaskFieldsRow;
-			deviceMissing: boolean;
-		} = $props();
+	> & { searchTask: SearchTaskFieldsRow } = $props();
 
 	const site = $derived(searchTask.job_platform);
 
@@ -44,36 +31,26 @@
 	}
 </script>
 
-<p class="text-sm text-[var(--dash-text-secondary)]">
-	{signInHelp(signsInFirst(site), site?.name)}
-</p>
-
-{#if onSignIn}
-	<button
-		type="button"
-		onclick={onSignIn}
-		disabled={signingIn}
-		class="flex items-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-3 py-1.5 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)] disabled:opacity-50"
-	>
-		{#if signingIn}
-			<Spinner size="w-3.5 h-3.5" />
-			Opening...
-		{:else}
-			<FontAwesomeIcon icon={faRightToBracket} class="h-3.5 w-3.5" />
-			{signInState === 'signed_in' ? 'Sign in again' : 'Sign in'}
+<!-- Without a browser to do it in there is nothing to say: that comes first, above. -->
+{#if onSignIn || desktopApp}
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		{signInLine(signInState, signsInFirst(site), site?.name)}
+		{#if onSignIn}
+			<button
+				type="button"
+				onclick={onSignIn}
+				class="ml-1 text-[var(--dash-primary)] hover:underline"
+			>
+				{signInState === 'signed_in' ? 'Sign in again' : 'Sign in'}
+			</button>
+		{:else if signInState !== 'signed_in'}
+			Click "Open Browser" in the desktop app to do that.
 		{/if}
-	</button>
-	{@render belowSignIn?.()}
-{:else if deviceMissing}
-	<p class="text-sm text-[var(--dash-text-muted)]">Connect a device to sign in.</p>
-{:else if desktopApp}
-	<p class="text-sm text-[var(--dash-text-muted)]">
-		Click "Open Browser" in the desktop app to sign in.
 	</p>
 {/if}
 
 {#if verificationEmailAddress}
-	<div class="border-t border-[var(--dash-border)] pt-3">
+	<div>
 		<h3 class="mb-1 text-xs font-medium text-[var(--dash-text-secondary)]">Emailed codes</h3>
 		<p class="mb-2 text-sm text-[var(--dash-text-secondary)]">
 			{site?.name ?? 'This site'} sometimes emails you a code when an import signs in. Forward those emails
@@ -98,21 +75,5 @@
 				/>
 			</button>
 		</div>
-	</div>
-{/if}
-
-<!-- Only for somebody who may change it: their own site, or staff. -->
-{#if canEditSignInPage && searchTask.platform_id && site}
-	<div class="border-t border-[var(--dash-border)] pt-3">
-		<SignInPageField
-			platformId={searchTask.platform_id}
-			platformName={site.name}
-			value={site.login_page_url ?? null}
-			onSaved={(url) => {
-				// As the server has it: adding the page says a run signs in first.
-				if (!!url !== !!site.login_page_url) site.sign_in_first = !!url;
-				site.login_page_url = url;
-			}}
-		/>
 	</div>
 {/if}

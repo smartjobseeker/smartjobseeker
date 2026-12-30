@@ -116,7 +116,7 @@
 	<div class="flex flex-col gap-2 border-t border-[var(--dash-border)] pt-2">
 		<p class="text-xs text-[var(--dash-text-muted)]">
 			Auto-focuses the relevant field (verification code, then any empty input) before typing. If it
-			picks the wrong field and interactive mode is on, click the field in the browser view first.
+			picks the wrong field, click the right one in the browser view first.
 		</p>
 		<div class="flex items-center gap-2">
 			<input

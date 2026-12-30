@@ -191,6 +191,14 @@ export function hasPendingSaves(): boolean {
 	return false;
 }
 
+/** Send what is typed and wait for it, until it is saved or refused, or `maxMs` is over. */
+export async function settleSaves(maxMs: number): Promise<void> {
+	flushPendingSaves();
+	for (let waited = 0; hasPendingSaves() && !hasFailedSaves() && waited < maxMs; waited += 50) {
+		await new Promise((done) => setTimeout(done, 50));
+	}
+}
+
 /** True when a live field's last save was refused and its value is not stored. */
 export function hasFailedSaves(): boolean {
 	for (const field of liveFields) {

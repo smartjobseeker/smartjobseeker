@@ -278,6 +278,9 @@ export function logsNotIn(existing: LogEntry[], logs: LogEntry[]): LogEntry[] {
 
 const ACTIVE_RUN_STATUSES = ['running', 'queued', 'blocked', 'stopping'];
 
+/** It can still change: one that is stopping saves the job it is at first. */
+export const isUnderWay = (status: string): boolean => ACTIVE_RUN_STATUSES.includes(status);
+
 /**
  * The run the status card shows: the active one, else the newest. It keeps the
  * one it has, until another goes live after that one ended.

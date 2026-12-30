@@ -1,12 +1,17 @@
 <script lang="ts">
-	// The browser an import runs in: a stream of pictures or a live view, its logs, and
-	// the controls for when the run waits for the user. Part of the page where there is
-	// room (`inline`), a popup where there is not.
+	// The browser an import runs in, its logs, and the controls for when the run waits
+	// for the user. Part of the page where there is room (`inline`), a popup where there
+	// is not.
+	//
+	// It is one view to the user. Pictures of the browser come first, since every device
+	// sends those, and the live view takes their place on a device that has one
+	// (live-view.svelte.ts). Either is only watched until the user takes control, or the
+	// run needs them to: a stray click would throw an import off its page.
 	import BrowserLogs from './BrowserLogs.svelte';
 	import InterventionControls from './InterventionControls.svelte';
 	import LiveScreen from './LiveScreen.svelte';
 	import TakeOver from './TakeOver.svelte';
-	import { takeOverOffer, type TakeOverOffer } from './take-over';
+	import { liveView } from './live-view.svelte';
 	import { browserInput } from './browser-input.svelte';
 	import type { InterventionProps } from './intervention';
 	import type { TimeStyle } from './run-format';
@@ -19,12 +24,11 @@
 	import { portalToBody } from '#lib/actions/portal.ts';
 	import type { TaskRuns } from './task-runs.svelte';
 	import {
-		faCamera,
+		faChevronUp,
 		faDesktop,
-		faEllipsisV,
 		faExclamationTriangle,
+		faEye,
 		faHandPointer,
-		faSync,
 		faTerminal,
 		faTimes
 	} from '@fortawesome/free-solid-svg-icons';
@@ -32,12 +36,14 @@
 	let {
 		open = $bindable(),
 		inline = false,
+		onhide,
 		searchTask,
 		preferredDevice,
 		isTunnelMode,
 		localVncUrl,
 		isDemo,
 		isBlocked,
+		runUnderWay,
 		currentRunId,
 		runs,
 		time,
@@ -47,17 +53,23 @@
 		open: boolean;
 		/** In the page, which has the run's log and status around it already. */
 		inline?: boolean;
+		/** The user hid it from the page. */
+		onhide?: () => void;
 		searchTask: { id: number; sjsbrowser_api_key: number | null };
 		preferredDevice: {
 			apiKeyId: number;
 			apiKeyName: string;
 			isShared: boolean;
 			ownerOnly?: boolean;
+			/** It runs the desktop app, which has no live view: pictures are all there is. */
+			desktop?: boolean;
 		} | null;
 		isTunnelMode: boolean;
 		localVncUrl: string | null;
 		isDemo: boolean;
 		isBlocked: boolean;
+		/** An import has the browser, or is about to. */
+		runUnderWay: boolean;
 		currentRunId: number | null;
 		runs: TaskRuns;
 		time: TimeStyle;
@@ -80,169 +92,122 @@
 	// Intervention controls overlay (auto-opens when run blocks; user can dismiss)
 	let showInterventionControls = $state(false);
 	let prevIsBlocked = false;
-	// Header overflow menu (kebab, mobile only)
-	let headerMenuOpen = $state(false);
 
 	$effect(() => {
 		if (isBlocked && !prevIsBlocked) showInterventionControls = true;
 		prevIsBlocked = isBlocked;
 	});
 
-	// Browser view mode for tunnel: "screenshot" (a picture stream) or "vnc" (interactive)
-	type BrowserViewMode = 'screenshot' | 'vnc';
-	let browserViewMode = $state<BrowserViewMode>('screenshot');
-
-	// VNC state (for tunnel mode — interactive browser control via noVNC)
-	let vncEnabled = $state(false);
-	let vncUrl = $state<string | null>(null);
-	let vncError = $state<string | null>(null);
-	let vncConnecting = $state(false);
-	/** Somebody else has the browser, and this user may end that. */
-	let vncTakeOver = $state<TakeOverOffer | null>(null);
-
-	async function startVnc() {
-		vncError = null;
-		vncTakeOver = null;
-		vncConnecting = true;
-
-		try {
-			// Pin VNC to the device configured on the search task — otherwise with
-			// multiple devices connected the dashboard can show a different one
-			// than the scraper is driving.
-			const targetApiKeyId = searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId;
-			if (!targetApiKeyId) {
-				stopVnc();
-				vncError = 'No connected device to drive VNC against';
-				return;
-			}
-			const res = await fetch(`/api/tunnel/vnc/${targetApiKeyId}`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				// Whose browser to open: the device keeps one per profile.
-				body: JSON.stringify({ taskId: searchTask.id })
-			});
-			if (!res.ok) {
-				const err = await res.json().catch(() => ({
-					message: 'Failed to start VNC'
-				}));
-				stopVnc();
-				vncError = err.message || err.error || 'Failed to start VNC';
-				vncTakeOver = takeOverOffer(err);
-				return;
-			}
-
-			// The token works once: a reconnect comes back here for a new one.
-			const { token, apiKeyId } = await res.json();
-			vncUrl = `/tunnel/vnc/${apiKeyId}?token=${encodeURIComponent(token)}`;
-			vncEnabled = true;
-		} catch {
-			stopVnc();
-			vncError = 'Failed to connect to VNC';
-		} finally {
-			vncConnecting = false;
-		}
-	}
-
-	function stopVnc() {
-		vncEnabled = false;
-		vncUrl = null;
-	}
-
-	export function setViewMode(mode: BrowserViewMode) {
-		// Interactive again is a retry, unless it is up or on its way.
-		if (mode === browserViewMode && (mode === 'screenshot' || vncEnabled || vncConnecting)) return;
-		// Stop the other mode
-		if (mode === 'screenshot' && vncEnabled) stopVnc();
-		browserViewMode = mode;
-		if (mode === 'vnc') startVnc();
-	}
-
-	// Closed, however that happened (the page closes it too): the live view ends,
-	// and the next opening starts from the pictures. Left on interactive it came
-	// back with no connection and a button that took it for already chosen.
-	$effect(() => {
-		if (open) return;
-		stopVnc();
-		vncError = null;
-		vncTakeOver = null;
-		browserViewMode = 'screenshot';
+	const signingIn = $derived(!!signIn);
+	/** The user is asked to do something in the browser, so it is theirs to steer. */
+	const needsUser = $derived(!isDemo && (isBlocked || signingIn));
+	/**
+	 * Whether what the user does in the view goes to the browser. Taken and let go by
+	 * hand, until the run needs them, goes on without them, or another one starts.
+	 */
+	let inControl = $derived.by(() => {
+		void currentRunId;
+		return needsUser;
 	});
 
-	// The device's screen in screenshot mode: a stream while the view is open
-	// (the $effect below), and one picture at a time from the refresh button.
+	// Derived numbers and booleans, not read off `searchTask` or `preferredDevice` in
+	// the effects: both are new objects after every data refresh and status check.
+	const apiKeyId = $derived(searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId ?? null);
+	const device = $derived(preferredDevice?.apiKeyId === apiKeyId ? preferredDevice : null);
+	/** Somebody else's device, which runs only their imports. */
+	const ownersEyesOnly = $derived(!!device?.isShared && !!device.ownerOnly);
+	/** A demo may not steer, and a live view passes on whatever it is sent. */
+	const hasLiveView = $derived(
+		isTunnelMode && !isDemo && !!device && !device.desktop && !ownersEyesOnly
+	);
+
 	let screenshotSrc = $state<string | null>(null);
 	let screenshotLoading = $state(false);
 	let takenBack = $state(false);
+	let tabVisible = $state(true);
+
+	const live = liveView({
+		taskId: () => searchTask.id,
+		apiKeyId: () => apiKeyId,
+		// A picture says that this user has the browser, so there is something to join.
+		ready: () => open && hasLiveView && !!screenshotSrc && (tabVisible || inControl),
+		onshown: () => (screenshotSrc = null)
+	});
+
+	/** For when the user opened the browser by hand: live, and theirs to steer. */
+	export function openLive() {
+		inControl = !isDemo;
+		void live.open();
+	}
+
+	function takeControl() {
+		inControl = true;
+		live.retry();
+	}
+
+	// Two tabs with the same browser would take the live view from each other.
+	$effect(() => {
+		if (live.elsewhere) inControl = false;
+	});
+
+	// Closed, however that happened (the page closes it too): the live view ends, and
+	// the next opening starts afresh.
+	$effect(() => {
+		if (open) return;
+		live.stop();
+		untrack(() => {
+			inControl = needsUser;
+			screenshotSrc = null;
+		});
+	});
+
+	// Nobody sees a hidden tab. While the user steers it stays: they may be in their
+	// mail for a code.
+	$effect(() => {
+		const update = () => (tabVisible = document.visibilityState === 'visible');
+		update();
+		document.addEventListener('visibilitychange', update);
+		return () => document.removeEventListener('visibilitychange', update);
+	});
+	$effect(() => {
+		if (!tabVisible && !inControl) untrack(() => live.pause());
+	});
 
 	function showScreenshot(src: string) {
-		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
 		screenshotSrc = src;
 		screenshotLoading = false;
+		takenBack = false;
 	}
 
 	/** Nothing of this user's is open on the device, or it is not connected. */
 	function showNothing(byOwner: boolean) {
 		takenBack = byOwner;
-		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
 		screenshotSrc = null;
 		screenshotLoading = false;
 	}
 
-	async function fetchScreenshot() {
-		try {
-			const targetApiKeyId = searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId;
-			if (!targetApiKeyId) return;
-			const res = await fetch(`/api/tunnel/screencast/${targetApiKeyId}`);
-			if (res.ok && res.status !== 204) {
-				showScreenshot(URL.createObjectURL(await res.blob()));
-			}
-		} catch {
-			// The stream brings the next one anyway.
-		}
-	}
-
-	// Interactive screenshot mode
-	let interactiveMode = $state(false);
-
 	function sendInput(body: Record<string, unknown>) {
-		const targetApiKeyId = searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId;
-		if (!targetApiKeyId) return;
-		fetch(`/api/tunnel/input/${targetApiKeyId}`, {
+		if (!apiKeyId) return;
+		fetch(`/api/tunnel/input/${apiKeyId}`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(body)
 		}).catch(() => {});
 	}
 
-	// Follow the device's screen while the browser view is open in screenshot
-	// mode: a new picture every 2 s, or every 500 ms in interactive mode. The
-	// cleanup closes the stream when the view closes, the mode changes or the
-	// page goes. The device is a derived number, not read off `searchTask` or
-	// `preferredDevice` in the effect: both are new objects after every data
-	// refresh and status check, which would reopen the stream each time.
-	const screenApiKeyId = $derived(
-		searchTask.sjsbrowser_api_key ?? preferredDevice?.apiKeyId ?? null
-	);
-	/** Somebody else's device, which runs only their imports. */
-	const ownersEyesOnly = $derived(
-		!!preferredDevice?.isShared &&
-			!!preferredDevice.ownerOnly &&
-			preferredDevice.apiKeyId === screenApiKeyId
-	);
+	// Pictures while there is no live view: a new one every 2 s, or every 500 ms while
+	// the user steers. The cleanup closes the stream.
 	$effect(() => {
-		const apiKeyId = screenApiKeyId;
-		if (!(open && isTunnelMode && browserViewMode === 'screenshot' && apiKeyId)) return;
-		const steer = interactiveMode;
+		const id = apiKeyId;
+		if (!(open && isTunnelMode && id && !live.shown)) return;
+		const steer = inControl;
 		untrack(() => {
 			screenshotLoading = !screenshotSrc;
 		});
-		return followScreen(apiKeyId, steer, showScreenshot, showNothing);
+		return followScreen(id, steer, showScreenshot, showNothing);
 	});
 
-	onDestroy(() => {
-		if (vncEnabled) stopVnc();
-		if (screenshotSrc?.startsWith('blob:')) URL.revokeObjectURL(screenshotSrc);
-	});
+	onDestroy(() => live.stop());
 
 	// Moving between the page and the popup (a tablet that is turned) draws the live
 	// view anew, and its address works once.
@@ -250,15 +215,14 @@
 	$effect.pre(() => {
 		if (inline === wasInline) return;
 		wasInline = inline;
-		untrack(() => {
-			if (!vncEnabled) return;
-			stopVnc();
-			void startVnc();
-		});
+		untrack(() => live.rejoin());
 	});
+
+	const somethingShown = $derived(live.shown || !!screenshotSrc);
 
 	function close() {
 		open = false;
+		if (inline) onhide?.();
 	}
 </script>
 
@@ -278,59 +242,25 @@
 			{/if}
 		</div>
 		<div class="flex items-center gap-2">
-			{#if isTunnelMode}
-				<div class="flex overflow-hidden rounded border border-[var(--dash-border)]">
-					<button
-						onclick={() => setViewMode('screenshot')}
-						class="flex items-center gap-1 px-2 py-1 text-xs transition-colors {browserViewMode ===
-						'screenshot'
-							? 'bg-[var(--dash-primary)] text-white'
-							: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
-						title="Screenshot mode (auto-refreshing)"
-					>
-						<FontAwesomeIcon icon={faCamera} class="h-3 w-3" />
-						<span class="hidden sm:inline">Screenshot</span>
-					</button>
-					{#if !isDemo}
-						<button
-							onclick={() => setViewMode('vnc')}
-							disabled={vncConnecting}
-							class="flex items-center gap-1 border-l border-[var(--dash-border)] px-2 py-1 text-xs transition-colors {browserViewMode ===
-							'vnc'
-								? 'bg-[var(--dash-primary)] text-white'
-								: 'bg-[var(--dash-bg)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
-							title="Interactive VNC mode"
-						>
-							<FontAwesomeIcon icon={faDesktop} class="h-3 w-3" />
-							<span class="hidden sm:inline">
-								{vncConnecting ? 'Connecting...' : 'Interactive'}
-							</span>
-						</button>
+			{#if isTunnelMode && !isDemo && somethingShown && !(inControl && needsUser)}
+				<button
+					type="button"
+					onclick={() => (inControl ? (inControl = false) : takeControl())}
+					class="flex items-center gap-1.5 rounded px-3 py-1 text-xs transition-colors {inControl
+						? 'border border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'
+						: 'bg-[var(--dash-primary)] text-white hover:bg-[var(--dash-primary-hover)]'}"
+					title={inControl
+						? 'Your mouse and keys stop going to the browser'
+						: 'Use your mouse and keys in the browser. The import goes on meanwhile.'}
+				>
+					{#if inControl}
+						<FontAwesomeIcon icon={faEye} class="h-3 w-3" />
+						Just watch
+					{:else}
+						<FontAwesomeIcon icon={faHandPointer} class="h-3 w-3" />
+						Take control
 					{/if}
-				</div>
-				{#if browserViewMode === 'screenshot'}
-					<!-- Inline (desktop) -->
-					{#if !isDemo}
-						<button
-							onclick={() => {
-								interactiveMode = !interactiveMode;
-							}}
-							class="hidden p-1 transition-colors sm:inline-flex {interactiveMode
-								? 'text-[var(--dash-primary)]'
-								: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'}"
-							title="{interactiveMode ? 'Disable' : 'Enable'} interactive mode"
-						>
-							<FontAwesomeIcon icon={faHandPointer} class="h-3.5 w-3.5" />
-						</button>
-					{/if}
-					<button
-						onclick={fetchScreenshot}
-						class="hidden p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)] sm:inline-flex"
-						title="Refresh screenshot"
-					>
-						<FontAwesomeIcon icon={faSync} class="h-3.5 w-3.5" />
-					</button>
-				{/if}
+				</button>
 			{/if}
 			{#if !inline}
 				<button
@@ -351,69 +281,19 @@
 					Logs
 				</button>
 			{/if}
-			<!-- Kebab menu for situational buttons on small screens -->
-			{#if isTunnelMode && browserViewMode === 'screenshot'}
-				<div class="relative sm:hidden">
-					<button
-						onclick={() => {
-							headerMenuOpen = !headerMenuOpen;
-						}}
-						class="p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
-						aria-label="More actions"
-					>
-						<FontAwesomeIcon icon={faEllipsisV} class="h-4 w-4" />
-					</button>
-					{#if headerMenuOpen}
-						<!-- backdrop -->
-						<button
-							type="button"
-							class="fixed inset-0 z-30 cursor-default"
-							aria-label="Close menu"
-							onclick={() => {
-								headerMenuOpen = false;
-							}}
-						>
-						</button>
-						<div
-							class="absolute top-full right-0 z-40 mt-1 min-w-[180px] rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] py-1 shadow-lg"
-						>
-							{#if isTunnelMode && browserViewMode === 'screenshot'}
-								{#if !isDemo}
-									<button
-										onclick={() => {
-											interactiveMode = !interactiveMode;
-											headerMenuOpen = false;
-										}}
-										class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--dash-bg)] {interactiveMode
-											? 'text-[var(--dash-primary)]'
-											: 'text-[var(--dash-text)]'}"
-									>
-										<FontAwesomeIcon icon={faHandPointer} class="h-3.5 w-3.5" />
-										{interactiveMode ? 'Disable' : 'Enable'} interactive
-									</button>
-								{/if}
-								<button
-									onclick={() => {
-										fetchScreenshot();
-										headerMenuOpen = false;
-									}}
-									class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
-								>
-									<FontAwesomeIcon icon={faSync} class="h-3.5 w-3.5" />
-									Refresh screenshot
-								</button>
-							{/if}
-						</div>
-					{/if}
-				</div>
-			{/if}
 			<button
 				onclick={close}
 				title="Hide the browser"
 				aria-label="Hide the browser"
-				class="p-1 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+				class="flex items-center gap-1.5 p-1 text-xs text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
 			>
-				<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
+				{#if inline}
+					<!-- Not a cross: in the page that reads as closing the browser itself. -->
+					Hide
+					<FontAwesomeIcon icon={faChevronUp} class="h-3 w-3" />
+				{:else}
+					<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
+				{/if}
 			</button>
 		</div>
 	</div>
@@ -440,22 +320,87 @@
 			</button>
 		</div>
 	{/if}
+	{#if live.note && screenshotSrc}
+		<p
+			class="shrink-0 border-b border-[var(--dash-border)] px-3 py-1.5 text-xs text-[var(--dash-text-secondary)]"
+			role="status"
+		>
+			{#if live.note === 'elsewhere'}
+				The live view is open in another tab or window. Here you see a picture every few seconds.
+			{:else}
+				The live view does not connect. You see a picture every few seconds instead.
+				<button
+					type="button"
+					class="text-[var(--dash-primary)] hover:underline"
+					onclick={() => live.retry()}
+				>
+					Try again
+				</button>
+			{/if}
+		</p>
+	{/if}
 	<!-- Browser view: flex-fills on mobile, 16:9 aspect on desktop -->
 	<div class="relative min-h-0 w-full flex-1 sm:aspect-video sm:flex-initial">
-		{#if isTunnelMode && browserViewMode === 'screenshot'}
-			{#if screenshotSrc}
-				<LiveScreen src={screenshotSrc} interactive={interactiveMode} send={sendInput} />
+		{#if isTunnelMode}
+			{#if live.url}
+				<!-- Under the pictures until it has a picture of its own. -->
+				<div class="absolute inset-0" class:invisible={!live.shown}>
+					<VncView
+						url={live.url}
+						password="secret"
+						title="Browser view"
+						viewOnly={!inControl}
+						onreconnect={() => live.renew()}
+						onstatus={live.onstatus}
+					/>
+				</div>
+			{/if}
+			{#if live.shown}
+				<!-- The live view is all there is to see. -->
+			{:else if screenshotSrc}
+				<LiveScreen src={screenshotSrc} interactive={inControl} send={sendInput} />
+			{:else if live.opening || (live.url && inControl)}
+				<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+					<div class="text-center">
+						<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
+						<p class="text-sm text-[var(--dash-text-muted)]">Opening your browser...</p>
+						<p class="mt-1 text-xs text-[var(--dash-text-muted)]">This can take half a minute</p>
+					</div>
+				</div>
+			{:else if live.error}
+				<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)] p-4">
+					<div class="text-center">
+						<p class="text-sm text-[var(--dash-error)]">{live.error}</p>
+						{#if live.takeOver}
+							<div class="mt-2">
+								<TakeOver
+									offer={live.takeOver}
+									onfree={openLive}
+									onrefused={(message, offer) => live.refused(message, offer)}
+								/>
+							</div>
+						{:else}
+							<button
+								type="button"
+								onclick={openLive}
+								class="mt-2 text-sm text-[var(--dash-primary)] hover:underline"
+							>
+								Try again
+							</button>
+						{/if}
+					</div>
+				</div>
 			{:else if screenshotLoading}
 				<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
 					<div class="text-center">
 						<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-						<p class="text-sm text-[var(--dash-text-muted)]">Loading screenshot...</p>
+						<p class="text-sm text-[var(--dash-text-muted)]">Loading the browser...</p>
 					</div>
 				</div>
 			{:else}
-				<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
+				<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)] p-4">
 					<div class="text-center">
-						<FontAwesomeIcon icon={faCamera} class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]" />
+						<FontAwesomeIcon icon={faDesktop} class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]" />
 						<p class="text-sm text-[var(--dash-text-muted)]">
 							{#if takenBack}
 								The owner of this device took the browser back
@@ -468,63 +413,25 @@
 						<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
 							{#if ownersEyesOnly}
 								Choose another device for this task.
-							{:else if isDemo}
-								You see it here while your import runs
 							{:else}
-								You see it here while your import runs. To open it yourself, choose Interactive.
+								You see it here while your import runs.
 							{/if}
 						</p>
+						{#if hasLiveView && !runUnderWay}
+							<button
+								type="button"
+								onclick={openLive}
+								class="mt-2 text-sm text-[var(--dash-primary)] hover:underline"
+							>
+								Open it now
+							</button>
+						{/if}
 					</div>
 				</div>
 			{/if}
-		{:else if vncEnabled && vncUrl}
-			<div class="absolute inset-0">
-				<VncView
-					url={vncUrl}
-					password="secret"
-					title="Interactive browser view"
-					onreconnect={startVnc}
-				/>
-			</div>
-		{:else if vncConnecting}
-			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-				<div class="text-center">
-					<Spinner size="w-6 h-6" color="var(--dash-text-muted)" class="mb-2" />
-					<p class="text-sm text-[var(--dash-text-muted)]">Opening your browser...</p>
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">This can take half a minute</p>
-				</div>
-			</div>
 		{:else if localVncUrl}
 			<div class="absolute inset-0">
 				<VncView url={localVncUrl} title="Browser view for manual intervention" />
-			</div>
-		{:else if isTunnelMode}
-			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">
-				<div class="text-center">
-					<FontAwesomeIcon icon={faDesktop} class="mb-2 h-6 w-6 text-[var(--dash-text-muted)]" />
-					{#if vncError}
-						<p class="text-sm text-[var(--dash-error)]">
-							{vncError}
-						</p>
-						{#if vncTakeOver}
-							<div class="mt-2">
-								<TakeOver
-									offer={vncTakeOver}
-									onfree={startVnc}
-									onrefused={(message, offer) => {
-										vncError = message;
-										vncTakeOver = offer;
-									}}
-								/>
-							</div>
-						{/if}
-					{:else}
-						<p class="text-sm text-[var(--dash-text-muted)]">Browser running on your device</p>
-						<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-							Switch to "Interactive" for VNC browser control
-						</p>
-					{/if}
-				</div>
 			</div>
 		{:else}
 			<div class="absolute inset-0 flex items-center justify-center bg-[var(--dash-bg)]">

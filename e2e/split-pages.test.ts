@@ -53,14 +53,15 @@ describe('an import task', () => {
 	});
 
 	it('saves its note, and shows it on the page of the task', async () => {
-		await b.page.goto(`/jobs/import/tasks/${first}/settings?open=note`);
+		await b.page.goto(`/jobs/import/tasks/${first}?settings`);
 		await b.page.waitForLoadState('networkidle');
+		await b.page.getByRole('button', { name: 'More options' }).click();
 		expect(await noteInput().inputValue()).toBe('E2E first');
 		// A field saves once somebody touched it, which `fill` alone is not.
 		await noteInput().click();
 		await noteInput().fill('E2E first, changed');
 		// Straight back: the page waits for the save.
-		await b.page.getByRole('link', { name: 'Back to the import' }).click();
+		await b.page.getByRole('button', { name: 'Done' }).first().click();
 		await b.page.getByText('E2E first, changed').first().waitFor();
 		expect(storedNote(first)).toBe('E2E first, changed');
 	});

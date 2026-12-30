@@ -44,15 +44,15 @@
 		{localBrowserAllowed}
 		{devices}
 	/>
-	<div class="mt-1 min-h-[1rem]">
+	{#if browserConfigField.status !== 'idle'}
 		<AutoSaveIndicator field={browserConfigField} />
-	</div>
+	{/if}
 
 	<!-- Desktop connection status -->
 	{#if isTunnelMode && desktopConnected !== null}
 		<div
 			class="
-              flex items-center gap-2 text-xs {isTunnelMode && !desktopConnected
+              flex flex-wrap items-center gap-2 text-sm {isTunnelMode && !desktopConnected
 				? 'text-amber-600'
 				: 'text-[var(--dash-text-secondary)]'}
             "
@@ -62,7 +62,7 @@
 				class="h-3 w-3 {desktopConnected ? 'text-green-500' : ''}"
 			/>
 			{#if preferredDevice}
-				{preferredDevice.apiKeyName}
+				{preferredDevice.apiKeyName} is connected
 				{#if preferredDevice.isShared && preferredDevice.ownerLabel}
 					<span class="text-[var(--dash-text-muted)]">
 						(shared by {preferredDevice.ownerLabel})
@@ -73,11 +73,11 @@
 			{:else if fields.sjsBrowserApiKey}
 				This device is not connected. Turn it on, or choose another one above.
 			{:else}
-				No device connected — <a
+				No device is connected. <a
 					href={resolve('jobs/import/devices')}
 					class="underline hover:text-amber-700"
 				>
-					Setup guide
+					Connect one
 				</a>
 			{/if}
 			{#if onOpenBrowser}

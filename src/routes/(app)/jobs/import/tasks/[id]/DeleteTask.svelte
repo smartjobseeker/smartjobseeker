@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Deleting the task: a quiet last row of its settings, which asks before it does it.
+	// Deleting the task: quietly at the end of its settings, which asks before it does it.
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { resolve } from '$app/paths';
@@ -33,7 +33,7 @@
 	}
 </script>
 
-<div class="px-4 py-3 sm:px-6">
+<div>
 	{#if showDeleteConfirm}
 		<div class="flex flex-wrap items-center gap-3">
 			<span class="text-sm text-[var(--dash-text)]">

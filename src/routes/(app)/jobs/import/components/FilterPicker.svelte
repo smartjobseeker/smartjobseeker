@@ -24,14 +24,11 @@
 
 	interface Props {
 		filters: Record<string, SearchFilterValue>;
-		/** Compact layout for inline use in the add form vs roomier layout for
-		 *  the dedicated edit-page section. */
-		compact?: boolean;
 		/** The chosen site, to say which of the choices it has no filter for. */
 		site?: { name: string; unsupported_filters?: Record<string, string[]> | null } | null;
 	}
 
-	let { filters = $bindable({}), compact = false, site = null }: Props = $props();
+	let { filters = $bindable({}), site = null }: Props = $props();
 
 	const notes = $derived(
 		site ? missingFilterNotes(filters, site.unsupported_filters, site.name) : []
@@ -93,21 +90,13 @@
 	}
 </script>
 
-<!-- Two columns on wider screens either way. Non-compact (the task page's
-     own section) lets the multi-select rows span both columns, since it has
-     the room; compact (the add form) keeps every group to one column, so the
-     block stays about as tall as the search fields above it. Multi-select
-     values are pill toggles rather than bare checkboxes: they read as "pick
-     any of these" at a glance and take a third of the width. -->
-<div
-	class={compact
-		? 'grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2'
-		: 'grid grid-cols-1 gap-x-6 gap-y-3 lg:grid-cols-2'}
->
+<!-- Pill toggles rather than bare checkboxes: they read as "pick any of these" at
+     a glance and take a third of the width. -->
+<div class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
 	{#each SEARCH_FILTER_NAMES as name (name)}
 		{@const def = SEARCH_FILTER_DEFINITIONS[name]}
 		{#if MULTI_SELECT.has(name)}
-			<div class={compact ? '' : 'lg:col-span-2'} role="group" aria-label={def.label}>
+			<div role="group" aria-label={def.label}>
 				<p class="mb-1.5 block text-xs font-medium text-[var(--dash-text-secondary)]">
 					{def.label} <span class="font-normal text-[var(--dash-text-muted)]">(any of)</span>
 				</p>

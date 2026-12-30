@@ -3,7 +3,6 @@
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCalendar } from '@fortawesome/free-solid-svg-icons';
-	import Card from '../../../../components/Card.svelte';
 
 	let {
 		taskId,
@@ -43,41 +42,42 @@
 	}
 </script>
 
-<Card>
-	<div class="flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:px-6">
-		<FontAwesomeIcon icon={faCalendar} class="h-4 w-4 text-[var(--dash-primary)]" />
-		<p class="min-w-0 flex-1 text-sm text-[var(--dash-text)]">
-			Get new jobs from {siteName} every week, without pressing Start?
-		</p>
-		<div class="flex flex-wrap items-center gap-4 text-sm">
-			<button
-				type="button"
-				onclick={runWeekly}
-				disabled={saving}
-				class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
-			>
-				{saving ? 'Saving...' : 'Every week'}
-			</button>
-			<a
-				href="{resolve('/(app)/jobs/import/tasks/[id]/settings', {
-					id: String(taskId)
-				})}?open=schedule"
-				class="text-[var(--dash-primary)] hover:underline"
-			>
-				Another schedule
-			</a>
-			<button
-				type="button"
-				onclick={onDismiss}
-				class="text-[var(--dash-text-secondary)] hover:underline"
-			>
-				No thanks
-			</button>
-		</div>
-		{#if failed}
-			<p role="alert" class="w-full text-sm text-[var(--dash-error)]">
-				Couldn't save the schedule. Please try again.
-			</p>
-		{/if}
+<!-- In the import's card, beside its Start button, which stays the one filled button there. -->
+<div
+	class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-[var(--dash-primary)]/30 bg-[var(--dash-primary)]/5 p-4"
+>
+	<FontAwesomeIcon icon={faCalendar} class="h-4 w-4 text-[var(--dash-primary)]" />
+	<p class="min-w-48 flex-1 text-sm text-[var(--dash-text)]">
+		Get new jobs from {siteName} every week, without pressing Start?
+	</p>
+	<div class="flex flex-wrap items-center gap-4 text-sm">
+		<button
+			type="button"
+			onclick={runWeekly}
+			disabled={saving}
+			class="rounded-lg border border-[var(--dash-primary)] px-4 py-2 text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary)]/10 disabled:opacity-50"
+		>
+			{saving ? 'Saving...' : 'Every week'}
+		</button>
+		<a
+			href="{resolve('/(app)/jobs/import/tasks/[id]', {
+				id: String(taskId)
+			})}?settings=schedule"
+			class="text-[var(--dash-primary)] hover:underline"
+		>
+			Another schedule
+		</a>
+		<button
+			type="button"
+			onclick={onDismiss}
+			class="text-[var(--dash-text-secondary)] hover:underline"
+		>
+			No thanks
+		</button>
 	</div>
-</Card>
+	{#if failed}
+		<p role="alert" class="w-full text-sm text-[var(--dash-error)]">
+			Couldn't save the schedule. Please try again.
+		</p>
+	{/if}
+</div>

@@ -45,24 +45,17 @@ export function signInStateOn(
 	return there.some((one) => one.signedIn) ? 'signed_in' : 'signed_out';
 }
 
-/** The task's sign-in row while it is folded. */
-export function signInSummary(
+/** The sign-in as one line of the task's settings. */
+export function signInLine(
 	state: SignInState,
 	signInFirst: boolean,
-	deviceName?: string | null
+	platformName?: string | null
 ): string {
-	if (state === 'signed_in') return deviceName ? `Signed in on ${deviceName}` : 'Signed in';
-	const said = state === 'signed_out' ? 'Not signed in' : 'Not checked yet';
-	return signInFirst ? said : `${said} · optional`;
-}
-
-/** What signing in does on this site, for the open row. */
-export function signInHelp(signInFirst: boolean, platformName?: string | null): string {
-	const site = platformName?.trim() || 'This site';
-	const what = signInFirst
-		? `Imports from ${site} run signed in.`
-		: `${site} shows its jobs to anyone, so signing in is up to you. If you do, it may show you more jobs, and ones that fit you better.`;
-	return `${what} You sign in yourself, in the browser on your device, which stays signed in for later runs. Your password never leaves it.`;
+	const site = platformName?.trim() || 'this site';
+	if (state === 'signed_in') return `Signed in to ${site}.`;
+	const said =
+		state === 'signed_out' ? `Not signed in to ${site}.` : `No sign-in to ${site} seen yet.`;
+	return signInFirst ? said : `${said} Not needed, but it may show you more jobs.`;
 }
 
 /**

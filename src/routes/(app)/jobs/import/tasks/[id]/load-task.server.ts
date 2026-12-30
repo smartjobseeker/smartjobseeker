@@ -76,7 +76,7 @@ export async function loadTask(id: string, layoutData: Layout) {
 			ne(search_tasks.id, searchTaskId),
 			inArray(search_tasks.status, ['running', 'queued', 'blocked', 'stopping'])
 		),
-		columns: { id: true, status: true, note: true },
+		columns: { id: true, status: true, note: true, search_term: true },
 		with: { job_platform: { columns: { name: true } } }
 	});
 	const other = othersUnderWay.find((task) => task.status !== 'queued') ?? othersUnderWay[0];
@@ -150,7 +150,8 @@ export async function loadTask(id: string, layoutData: Layout) {
 			? {
 					id: other.id,
 					status: other.status,
-					note: other.note,
+					// What tells it from another on the same site.
+					note: other.note || other.search_term,
 					site: other.job_platform?.name ?? null
 				}
 			: null,

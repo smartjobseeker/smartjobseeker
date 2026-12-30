@@ -4,9 +4,9 @@
 	// their own site. An import works without it, so it is offered and never asked for.
 	import { onDestroy, untrack } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
+	import { faCircleCheck, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import { setupFindings, type SiteSetup } from '#lib/import-tasks/site-setup.ts';
+	import { isSetUp, setupFindings, type SiteSetup } from '#lib/import-tasks/site-setup.ts';
 
 	interface Props {
 		taskId: number;
@@ -29,6 +29,7 @@
 
 	const working = $derived(starting || setup?.status === 'working');
 	const findings = $derived(setup?.check ? setupFindings(setup.check) : []);
+	const ready = $derived(!working && isSetUp(setup));
 	const url = $derived(`/api/import-tasks/${taskId}/site-setup`);
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -83,6 +84,12 @@
 				page.
 			</p>
 		{:else if setup?.status === 'done'}
+			{#if ready}
+				<p class="flex items-center gap-2 text-base font-medium text-[var(--dash-text)]">
+					<FontAwesomeIcon icon={faCircleCheck} class="h-5 w-5 text-[var(--dash-success)]" />
+					Ready to import
+				</p>
+			{/if}
 			{#each findings as finding (finding)}
 				<p>{finding}</p>
 			{/each}
@@ -98,29 +105,40 @@
 		{/if}
 	</div>
 
-	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+	{#if ready}
 		<button
 			type="button"
 			onclick={start}
-			disabled={working || !!notNow}
-			class="flex items-center gap-2 rounded-lg px-4 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 {setup
-				? 'border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'
-				: 'bg-[var(--dash-primary)] text-white hover:bg-[var(--dash-primary-hover)]'}"
+			disabled={!!notNow}
+			class="text-xs text-[var(--dash-text-muted)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-50"
 		>
-			{#if working}
-				<Spinner size="w-4 h-4" />
-				Setting up...
-			{:else}
-				<FontAwesomeIcon icon={faWandMagicSparkles} class="h-4 w-4" />
-				{setup ? 'Set up again' : 'Set up this site'}
-			{/if}
+			Check the site again
 		</button>
-		{#if !working}
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				{notNow ?? "Takes a little of your plan's usage."}
-			</p>
-		{/if}
-	</div>
+	{:else}
+		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+			<button
+				type="button"
+				onclick={start}
+				disabled={working || !!notNow}
+				class="flex items-center gap-2 rounded-lg px-4 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 {setup
+					? 'border border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'
+					: 'bg-[var(--dash-primary)] text-white hover:bg-[var(--dash-primary-hover)]'}"
+			>
+				{#if working}
+					<Spinner size="w-4 h-4" />
+					Setting up...
+				{:else}
+					<FontAwesomeIcon icon={faWandMagicSparkles} class="h-4 w-4" />
+					{setup ? 'Set up again' : 'Set up this site'}
+				{/if}
+			</button>
+			{#if !working}
+				<p class="text-xs text-[var(--dash-text-muted)]">
+					{notNow ?? "Takes a little of your plan's usage."}
+				</p>
+			{/if}
+		</div>
+	{/if}
 	{#if error}
 		<p class="text-sm text-[var(--dash-error)]">{error}</p>
 	{/if}

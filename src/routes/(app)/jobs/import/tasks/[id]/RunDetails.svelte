@@ -140,11 +140,14 @@
 
 		<div
 			data-jobs-container={run.id}
-			class="border-t border-[var(--dash-border)] {standalone ? '' : 'max-h-80 overflow-y-auto'}"
+			class="border-t border-[var(--dash-border)] {standalone
+				? ''
+				: 'max-h-[70vh] overflow-y-auto'}"
 		>
 			{#if !runs.runItems[run.id]?.items || runs.runItems[run.id].items.length === 0}
 				<div class="p-4 text-center text-sm text-[var(--dash-text-muted)]">
-					{#if runs.loadingItems[run.id]}
+					<!-- Only the first time: they are asked for again every 2 seconds. -->
+					{#if runs.loadingItems[run.id] && !runs.runItems[run.id]}
 						Loading jobs...
 					{:else if run.finished_at}
 						No jobs imported
@@ -193,7 +196,9 @@
 		<div
 			bind:this={runs.logContainerRefs[run.id]}
 			onscroll={(e) => runs.handleLogScroll(run.id, e)}
-			class="max-h-64 overflow-y-auto border-t border-[var(--dash-border)]"
+			class="overflow-y-auto border-t border-[var(--dash-border)] {standalone
+				? 'max-h-64'
+				: 'max-h-[70vh]'}"
 		>
 			{#if !runs.runLogs[run.id] || runs.runLogs[run.id].length === 0}
 				<div class="p-4 text-center text-sm text-[var(--dash-text-muted)]">

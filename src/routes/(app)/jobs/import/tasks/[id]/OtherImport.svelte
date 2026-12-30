@@ -5,7 +5,14 @@
 	import { searchTaskDisplayName } from '#lib/format.ts';
 	import type { PageData } from './$types';
 
-	let { other }: { other: NonNullable<PageData['otherImport']> } = $props();
+	let {
+		other,
+		startsAfter = false
+	}: {
+		other: NonNullable<PageData['otherImport']>;
+		/** This import is queued behind it: said as a line of text, not a pill. */
+		startsAfter?: boolean;
+	} = $props();
 
 	const CHECK_MS = 10_000;
 
@@ -34,20 +41,30 @@
 	});
 </script>
 
-<a
-	href={resolve('/(app)/jobs/import/tasks/[id]', { id: String(other.id) })}
-	class="group flex w-fit max-w-full items-center gap-2 rounded-full px-3 py-1 text-sm max-sm:self-center sm:max-w-xs {status ===
-	'blocked'
-		? 'bg-[var(--dash-warning-light)] text-[var(--dash-warning)]'
-		: 'bg-[var(--dash-primary-light)] text-[var(--dash-primary)]'}"
->
-	<span
-		class="h-2 w-2 shrink-0 rounded-full bg-current {status === 'queued'
-			? ''
-			: 'motion-safe:animate-pulse'}"
-	></span>
-	<span class="truncate group-hover:underline">
-		<span class="font-medium">{searchTaskDisplayName(other.site, other.note)}</span>
-		{says}
-	</span>
-</a>
+{#if startsAfter}
+	Starts after
+	<a
+		href={resolve('/(app)/jobs/import/tasks/[id]', { id: String(other.id) })}
+		class="text-[var(--dash-primary)] hover:underline"
+	>
+		{searchTaskDisplayName(other.site, other.note)}
+	</a>
+{:else}
+	<a
+		href={resolve('/(app)/jobs/import/tasks/[id]', { id: String(other.id) })}
+		class="group flex w-fit max-w-full items-center gap-2 rounded-full px-3 py-1 text-sm max-sm:self-center sm:max-w-xs {status ===
+		'blocked'
+			? 'bg-[var(--dash-warning-light)] text-[var(--dash-warning)]'
+			: 'bg-[var(--dash-primary-light)] text-[var(--dash-primary)]'}"
+	>
+		<span
+			class="h-2 w-2 shrink-0 rounded-full bg-current {status === 'queued'
+				? ''
+				: 'motion-safe:animate-pulse'}"
+		></span>
+		<span class="truncate group-hover:underline">
+			<span class="font-medium">{searchTaskDisplayName(other.site, other.note)}</span>
+			{says}
+		</span>
+	</a>
+{/if}

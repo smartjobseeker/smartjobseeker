@@ -4,10 +4,19 @@
 	import type { PageData } from './$types';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faArrowLeft, faGear } from '@fortawesome/free-solid-svg-icons';
+	import { faArrowLeft, faCheck, faGear } from '@fortawesome/free-solid-svg-icons';
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
 
-	let { searchTask }: { searchTask: PageData['searchTask'] } = $props();
+	let {
+		searchTask,
+		settingsOpen,
+		ontoggle
+	}: {
+		searchTask: PageData['searchTask'];
+		settingsOpen: boolean;
+		/** Opens the settings, or closes them. */
+		ontoggle: () => void;
+	} = $props();
 </script>
 
 <div class="space-y-3">
@@ -30,12 +39,20 @@
 				{/if}
 			</div>
 		</div>
-		<a
-			href={resolve('/(app)/jobs/import/tasks/[id]/settings', { id: String(searchTask.id) })}
-			class="flex shrink-0 items-center gap-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-2 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg-hover)]"
+		<button
+			type="button"
+			onclick={ontoggle}
+			class="flex shrink-0 items-center gap-2 rounded-lg border px-4 py-2 text-sm transition-colors {settingsOpen
+				? 'border-[var(--dash-primary)] bg-[var(--dash-primary)] text-white hover:bg-[var(--dash-primary-hover)]'
+				: 'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
 		>
-			<FontAwesomeIcon icon={faGear} class="h-4 w-4" />
-			Settings
-		</a>
+			{#if settingsOpen}
+				<FontAwesomeIcon icon={faCheck} class="h-4 w-4" />
+				Done
+			{:else}
+				<FontAwesomeIcon icon={faGear} class="h-4 w-4" />
+				Settings
+			{/if}
+		</button>
 	</div>
 </div>
