@@ -11,10 +11,12 @@
  * that save is logged like any other. `keepBeforeRestore` first makes a version
  * of the text it replaces.
  */
-import { and, asc, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	agent_message_proposals,
+	agent_messages,
 	capability_edits,
 	capability_requests,
 	profile_field_variants,
@@ -24,6 +26,7 @@ import { FIELD_VARIANT_VALUE } from '#lib/field-variants.ts';
 import { BASIC_INFO_COLUMNS, PROFILE_ROW } from './basic-info';
 import { lockChangeLog, recordRestore, type EditSource } from './change-log';
 import { replacedMost, withinSession } from './edit-session';
+import { presentNames, renameInHistory } from './history-names';
 import {
 	currentTranslations,
 	currentWording,
@@ -274,34 +277,56 @@ export async function keepBeforeRestore(
 /**
  * Remove a field's old texts for good, whoever replaced them.
  *
- * From the log, and from the requests and proposals those changes were made of,
- * which hold the same text. A change of the applicant's own that held nothing
- * else goes; an agent's stays as a record that it happened, without its text and
- * without an undo. A request or proposal still waiting for an answer is left
- * alone: it is not history yet.
+ * From the log, and from the requests and proposals about the item, which hold
+ * the same text: a change, or a delete that was turned down. A change of the
+ * applicant's own that held nothing else goes; an agent's stays as a record that
+ * it happened, without its text and without an undo. Where the text was part of
+ * the item's name, the records get the present name (`history-names.ts`).
+ *
+ * A request still waiting for an answer keeps its texts: it is not history yet.
+ * A proposal in the chat has no "declined", so one nobody applied loses the old
+ * text and keeps the new one. It can still be applied, since that reads the
+ * field again.
  */
 export async function clearFieldHistory(item: HistoryItem, field: string): Promise<void> {
 	const [column, wire] = spellings(item.entity, field);
-	const without = (values: typeof capability_edits.fields | typeof capability_edits.previous) =>
-		sql`${values} - ${column}::text - ${wire}::text`;
+	const without = (values: PgColumn) => sql`${values} - ${column}::text - ${wire}::text`;
 
 	const edits = editActions(item.entity);
 	// An add is where a row's first text is.
 	const actions = item.entity === PROFILE_ROW ? edits : [...edits, `add_${item.entity}`];
+	// Asked, and not done: the item is still there.
+	const asked = [...edits, `delete_${item.entity}`];
 	const targetId = String(item.id);
+	const names = await presentNames(item, field);
 
 	await db.transaction(async (tx) => {
 		await lockChangeLog(tx, item.profileId);
 
-		const rows = await tx
+		const before = await tx
+			.select({
+				id: capability_edits.id,
+				proposal: capability_edits.proposal_id,
+				fields: capability_edits.fields,
+				previous: capability_edits.previous
+			})
+			.from(capability_edits)
+			.where(onItem(item, actions));
+		if (names) {
+			const oldTexts = before
+				.flatMap((row) => [row.fields, row.previous])
+				.map((values) => valueOf(values, item.entity, field))
+				.filter((value) => typeof value === 'string' && value !== '');
+			await renameInHistory(tx, item, names, oldTexts as string[]);
+		}
+
+		await tx
 			.update(capability_edits)
 			.set({
 				fields: without(capability_edits.fields),
 				previous: without(capability_edits.previous)
 			})
-			.where(onItem(item, actions))
-			.returning({ id: capability_edits.id, proposal: capability_edits.proposal_id });
-		if (rows.length === 0) return;
+			.where(onItem(item, actions));
 
 		await tx
 			.delete(capability_edits)
@@ -317,8 +342,8 @@ export async function clearFieldHistory(item: HistoryItem, field: string): Promi
 		await tx
 			.update(capability_requests)
 			.set({
-				fields: sql`${capability_requests.fields} - ${column}::text - ${wire}::text`,
-				previous: sql`${capability_requests.previous} - ${column}::text - ${wire}::text`
+				fields: without(capability_requests.fields),
+				previous: without(capability_requests.previous)
 			})
 			.where(
 				and(
@@ -327,31 +352,47 @@ export async function clearFieldHistory(item: HistoryItem, field: string): Promi
 					or(
 						inArray(
 							capability_requests.edit_id,
-							rows.map((row) => row.id)
+							before.map((row) => row.id)
 						),
 						and(
-							inArray(capability_requests.capability, edits),
+							inArray(capability_requests.capability, asked),
 							sql`${capability_requests.target}->>'id' = ${targetId}`
 						)
 					)
 				)
 			);
 
-		const proposals = rows.map((row) => row.proposal).filter((id) => id !== null);
-		if (proposals.length > 0) {
-			await tx
-				.update(agent_message_proposals)
-				.set({
-					fields: sql`${agent_message_proposals.fields} - ${column}::text - ${wire}::text`,
-					previous: sql`${agent_message_proposals.previous} - ${column}::text - ${wire}::text`
-				})
-				.where(
-					and(
-						inArray(agent_message_proposals.id, proposals),
-						isNotNull(agent_message_proposals.applied_at)
+		const applied = before.map((row) => row.proposal).filter((id) => id !== null);
+		await tx
+			.update(agent_message_proposals)
+			.set({
+				fields: without(agent_message_proposals.fields),
+				previous: without(agent_message_proposals.previous)
+			})
+			.where(
+				and(
+					inArray(agent_message_proposals.id, applied),
+					isNotNull(agent_message_proposals.applied_at)
+				)
+			);
+
+		await tx
+			.update(agent_message_proposals)
+			.set({ previous: without(agent_message_proposals.previous) })
+			.where(
+				and(
+					inArray(agent_message_proposals.capability, asked),
+					sql`${agent_message_proposals.target}->>'id' = ${targetId}`,
+					isNull(agent_message_proposals.applied_at),
+					inArray(
+						agent_message_proposals.message_id,
+						tx
+							.select({ id: agent_messages.id })
+							.from(agent_messages)
+							.where(eq(agent_messages.profile_id, item.profileId))
 					)
-				);
-		}
+				)
+			);
 	});
 }
 

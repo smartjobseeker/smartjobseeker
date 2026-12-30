@@ -88,7 +88,7 @@ export async function recordChange(change: RecordedChange): Promise<number> {
 	return row.id;
 }
 
-type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** One writer at a time on a profile's history, for a read that decides a write. */
 export async function lockChangeLog(tx: Transaction, profileId: number): Promise<void> {

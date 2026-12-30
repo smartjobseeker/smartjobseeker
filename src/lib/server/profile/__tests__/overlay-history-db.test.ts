@@ -8,7 +8,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeDb, MIGRATIONS, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
 
 vi.unmock('#lib/server/db/index.ts');
@@ -249,5 +249,134 @@ describeDb('history of translations and wordings', () => {
 			wording
 		);
 		expect(await history.ownedHistoryItem('profile_field_variant', WORDING, 'other')).toBeNull();
+	});
+
+	describe('clearing a text that is part of the name', () => {
+		const OLD_NAME = 'Harbour master at Oldport Ltd';
+		const NEW_NAME = 'Harbour master at Acme Corp';
+		const insert = async (table: string, row: Record<string, unknown>) => {
+			const keys = Object.keys(row);
+			const { rows } = await client.query(
+				`insert into ${table} (${keys.join(', ')})
+				 values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
+				Object.values(row)
+			);
+			return rows[0].id as number;
+		};
+		const record = (table: string, capability: string, more: Record<string, unknown>) =>
+			insert(table, {
+				...(table !== 'agent_message_proposals' && { profile_id: PROFILE, source: 'mcp' }),
+				capability,
+				target: { id: ROLE, label: OLD_NAME },
+				fields: {},
+				previous: {},
+				...more
+			});
+		const all = async () =>
+			JSON.stringify([
+				(await client.query('select * from capability_edits order by id')).rows,
+				(await client.query('select * from capability_requests order by id')).rows,
+				(await client.query('select * from agent_message_proposals order by id')).rows
+			]);
+		let message: number;
+		let project: number;
+
+		beforeEach(async () => {
+			project = await insert('work_experience_projects', {
+				work_experience_id: ROLE,
+				name: 'New quay'
+			});
+			const conversation = await insert('agent_conversations', {
+				user_id: 'owner',
+				profile_id: PROFILE
+			});
+			message = await insert('agent_messages', {
+				conversation_id: conversation,
+				role: 'assistant',
+				content: 'Shall I?',
+				profile_id: PROFILE
+			});
+			await record('capability_edits', 'edit_work_experience', {
+				fields: { 'work_experience.name': 'Acme Corp' },
+				previous: { 'work_experience.name': 'Oldport Ltd' }
+			});
+			await record('capability_edits', 'hide_work_experience', { previous: { tags: null } });
+		});
+
+		it('leaves it in no record of the item, or of what is under it', async () => {
+			await record('capability_edits', 'edit_work_experience_project', {
+				target: { id: project, label: `New quay — ${OLD_NAME}` },
+				fields: { 'work_experience_project.outcome': 'Built' },
+				previous: { 'work_experience_project.outcome': 'Planned' }
+			});
+			await record('capability_edits', 'add_work_experience_project', {
+				target: { id: project, label: `New quay — ${OLD_NAME}` },
+				fields: { name: 'New quay', work_experience: 'Oldport Ltd' }
+			});
+			await record('capability_edits', 'reorder_work_experience', {
+				target: { id: PROFILE, label: 'Work experience' },
+				fields: { 'work_experience.order': [ROLE] },
+				previous: { order: [ROLE], names: { [ROLE]: OLD_NAME } }
+			});
+			await record('capability_edits', 'reorder_work_experience_project', {
+				target: { id: PROFILE, label: 'Role projects' },
+				fields: { 'work_experience_project.order': [project] },
+				previous: {
+					order: [project],
+					names: { [project]: 'New quay' },
+					groups: [{ name: OLD_NAME, ids: [project] }]
+				}
+			});
+			for (const status of ['rejected', 'replaced']) {
+				await record('capability_requests', 'delete_work_experience', {
+					status,
+					previous: { 'work_experience.name': 'Oldport Ltd', deleted_with: [] }
+				});
+			}
+			await record('agent_message_proposals', 'edit_work_experience', {
+				message_id: message,
+				fields: { 'work_experience.name': 'Acme Harbours' },
+				previous: { 'work_experience.name': 'Oldport Ltd' }
+			});
+			expect(await all()).toContain('Oldport');
+
+			await history.clearFieldHistory(role, 'name');
+
+			const after = await all();
+			expect(after).not.toContain('Oldport');
+			expect(after).toContain(`New quay — ${NEW_NAME}`);
+			// What nobody applied can still be applied.
+			const { rows } = await client.query('select * from agent_message_proposals');
+			expect(rows[0]).toMatchObject({
+				target: { label: NEW_NAME },
+				fields: { 'work_experience.name': 'Acme Harbours' },
+				previous: {}
+			});
+		});
+
+		it('leaves the texts of a request that is waiting, and of other profiles', async () => {
+			const waiting = { 'work_experience.name': 'Oldport Ltd' };
+			await record('capability_requests', 'delete_work_experience', { previous: waiting });
+			await client.query(
+				`insert into profiles (id, user_id, name) values ($1, 'owner', 'Alex Morgan')`,
+				[PROFILE + 1]
+			);
+			await record('capability_edits', 'hide_work_experience', { profile_id: PROFILE + 1 });
+
+			await history.clearFieldHistory(role, 'name');
+
+			const requests = await client.query('select previous from capability_requests');
+			expect(requests.rows).toEqual([{ previous: waiting }]);
+			const other = await client.query(
+				'select target from capability_edits where profile_id = $1',
+				[PROFILE + 1]
+			);
+			expect(other.rows[0].target.label).toBe(OLD_NAME);
+		});
+
+		it('leaves the names alone when another field is cleared', async () => {
+			await history.clearFieldHistory(role, 'summary');
+			expect((await log()).map((row) => row.target.label)).toEqual([OLD_NAME, OLD_NAME]);
+		});
 	});
 });
