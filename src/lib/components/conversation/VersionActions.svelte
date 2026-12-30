@@ -2,7 +2,7 @@
 	/**
 	 * The buttons under a version: edit, review, delete, and saying it is the one.
 	 *
-	 * They say one word, so they fit a phone on one line. What each does in full is
+	 * They say one word on a phone, so they fit it on one line. What each does in full is
 	 * its tooltip and its accessible name.
 	 */
 	import Spinner from '#lib/components/Spinner.svelte';
@@ -70,6 +70,19 @@
 				AI review
 			</button>
 		{:else}
+			{#if host.onOpenAssistant}
+				<button
+					type="button"
+					onclick={() => turns.toAssistant(host.onOpenAssistant!)}
+					disabled={turns.busy}
+					aria-label="Ask for changes"
+					title="Tell your assistant what to change"
+					class="flex items-center gap-1 rounded border border-transparent bg-[var(--dash-primary)] px-2 py-1 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
+					<span>Ask<span class="max-sm:hidden"> for changes</span></span>
+				</button>
+			{/if}
 			<button
 				type="button"
 				onclick={() => turns.askAssistant('review')}
