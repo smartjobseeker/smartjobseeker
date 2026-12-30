@@ -1,0 +1,253 @@
+/**
+ * The history of translations and alternative wordings, through the routes that
+ * write them, against a scratch database built from the migrations.
+ *
+ * Skipped without SJS_POSTGRES_URL_HOST (`test-utils/scratch-db.ts`).
+ */
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { describeDb, MIGRATIONS, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
+
+vi.unmock('#lib/server/db/index.ts');
+vi.unmock('#lib/tools/get-env.ts');
+
+const SCRATCH = 'sjs_test_overlay_history';
+const PROFILE = 101;
+const ROLE = 201;
+const WORDING = 301;
+
+vi.mock('#lib/server/profile/selected-profile.ts', () => ({
+	getSelectedProfileId: async () => 101
+}));
+vi.mock('#lib/server/billing/require-credits.ts', () => ({ requireCredits: async () => {} }));
+vi.mock('#lib/server/profile/auto-translate.ts', () => ({
+	translationChunks: (targets: unknown[]) => [targets],
+	translateFields: async (targets: { base: string }[]) =>
+		new Map(targets.map((target, i) => [i, `AI: ${target.base}`]))
+}));
+
+describeDb('history of translations and wordings', () => {
+	let admin: pg.Client;
+	let client: pg.Client;
+	let history: typeof import('../field-history.ts');
+	let editLog: typeof import('#lib/server/ai-chat/edit-log.ts');
+	let translations: typeof import('../../../../routes/api/translations/+server.ts');
+	let auto: typeof import('../../../../routes/api/translations/auto/+server.ts');
+	let wordings: typeof import('../../../../routes/api/field-variants/+server.ts');
+
+	const role = { entity: 'work_experience' as const, id: ROLE, profileId: PROFILE };
+	const wording = { entity: 'profile_field_variant' as const, id: WORDING, profileId: PROFILE };
+	const profile = { entity: 'profile' as const, id: PROFILE, profileId: PROFILE };
+	const actor = { profileId: PROFILE, isStaff: false };
+
+	async function send(handler: unknown, body: Record<string, unknown>) {
+		const response = await (handler as (event: unknown) => Promise<Response>)({
+			locals: { user: { id: 'owner' } },
+			cookies: {},
+			request: new Request('http://localhost/', { method: 'POST', body: JSON.stringify(body) })
+		});
+		expect(response.status).toBe(200);
+	}
+	const translate = (entity: string, id: number, field: string, value: string) =>
+		send(translations.PUT, { entity, id, field, locale: 'nl', value });
+	const dutch = async (entity: string, field: string) =>
+		(
+			await client.query(
+				'select value from profile_translations where entity_type = $1 and field = $2',
+				[entity, field]
+			)
+		).rows[0]?.value;
+	const wordingText = async () =>
+		(await client.query('select value from profile_field_variants')).rows[0].value;
+	const log = async () =>
+		(await client.query('select * from capability_edits order by id')).rows as {
+			capability: string;
+			target: Record<string, unknown>;
+			fields: Record<string, unknown>;
+			previous: Record<string, unknown>;
+		}[];
+	const values = async (item: Parameters<typeof history.readFieldHistory>[0], field: string) =>
+		(await history.readFieldHistory(item, field)).map((version) => version.value);
+	const ago = (seconds: number) =>
+		client.query(
+			`update capability_edits set date_created = date_created - make_interval(secs => $1),
+				date_updated = date_updated - make_interval(secs => $1)`,
+			[seconds]
+		);
+
+	beforeAll(async () => {
+		admin = await openScratch(SCRATCH);
+		client = new pg.Client({ connectionString: urlFor(SCRATCH) });
+		await client.connect();
+		await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
+		await client.query(
+			`insert into users (id, name, email) values ('owner', 'Alex Morgan', 'alex@example.com')`
+		);
+		process.env.SJS_POSTGRES_URL_HOST = urlFor(SCRATCH);
+		process.env.SJS_POSTGRES_URL_DOCKER = urlFor(SCRATCH);
+		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
+		// These tests delete history, so nothing runs before this says where.
+		const { dbDirect } = await import('#lib/server/db/index.ts');
+		const { rows } = await dbDirect.execute(sql`select current_database() as name`);
+		if (rows[0].name !== SCRATCH) throw new Error(`Connected to ${rows[0].name}, not ${SCRATCH}`);
+
+		history = await import('../field-history.ts');
+		editLog = await import('#lib/server/ai-chat/edit-log.ts');
+		translations = await import('../../../../routes/api/translations/+server.ts');
+		auto = await import('../../../../routes/api/translations/auto/+server.ts');
+		wordings = await import('../../../../routes/api/field-variants/+server.ts');
+	}, 60_000);
+
+	beforeEach(async () => {
+		await client.query('delete from profiles');
+		await client.query(
+			`insert into profiles (id, user_id, name, location) values ($1, 'owner', 'Alex Morgan', 'The Hague')`,
+			[PROFILE]
+		);
+		await client.query(
+			`insert into work_experiences (id, profile_id, name, position, location, description, summary, start_date)
+			 values ($1, $2, 'Acme Corp', 'Harbour master', '', '', 'Ran the harbour.', '2020-01-01')`,
+			[ROLE, PROFILE]
+		);
+		await client.query(
+			`insert into profile_translations (profile_id, entity_type, entity_id, field, locale, value)
+			 values ($1, 'work_experience', $2, 'summary', 'nl', 'Leidde de haven.')`,
+			[PROFILE, ROLE]
+		);
+		await client.query(
+			`insert into profile_field_variants (id, profile_id, entity_type, entity_id, field, label, value)
+			 values ($1, $2, 'work_experience', $3, 'summary', 'Budget', 'Ran the harbour budget.')`,
+			[WORDING, PROFILE, ROLE]
+		);
+	});
+
+	afterAll(async () => {
+		await client?.end();
+		await admin?.query(`drop database if exists ${SCRATCH} with (force)`);
+		await admin?.end();
+	});
+
+	it('keeps an emptied translation apart from the English, and restores it', async () => {
+		await translate('work_experience', ROLE, 'summary', '');
+		expect(await dutch('work_experience', 'summary')).toBeUndefined();
+		expect(await history.fieldsWithHistory(role)).toEqual(['summary.nl']);
+		expect(await values(role, 'summary.nl')).toEqual(['Leidde de haven.']);
+
+		await translate('work_experience', ROLE, 'summary', 'Iets anders');
+		expect(await history.keepBeforeRestore(role, 'summary.nl', 'Leidde de haven.')).toBe(true);
+		await translate('work_experience', ROLE, 'summary', 'Leidde de haven.');
+		expect(await values(role, 'summary.nl')).toEqual(['Iets anders']);
+	});
+
+	it("undoes a translation from Recent Changes, as an agent's is undone", async () => {
+		await translate('work_experience', ROLE, 'summary', 'x');
+		const [entry] = await editLog.readEditLog(PROFILE);
+		expect(entry.capability).toBe('edit_work_experience');
+		expect(editLog.describeLoggedChange(entry)).toMatchObject([
+			{ label: 'Summary (Dutch)', from: 'Leidde de haven.', to: 'x' }
+		]);
+		expect(await editLog.revertEdit(entry.id, actor)).toEqual({ ok: true });
+		expect(await dutch('work_experience', 'summary')).toBe('Leidde de haven.');
+	});
+
+	it('logs a translated location with the details, which no agent sees', async () => {
+		await translate('profile', PROFILE, 'location', 'Den Haag');
+		await ago(20);
+		await translate('profile', PROFILE, 'location', 'z');
+		expect(await values(profile, 'location.nl')).toEqual(['Den Haag']);
+		const [entry] = await editLog.readEditLog(PROFILE);
+		expect(entry.capability).toBe('edit_basic_info');
+		expect(editLog.describeLoggedChange(entry)).toMatchObject([{ from: 'Den Haag', to: 'z' }]);
+		expect(await editLog.readEditLog(PROFILE, 20, { forAgent: true })).toEqual([]);
+
+		expect(await editLog.revertEdit(entry.id, actor)).toEqual({ ok: true });
+		expect(await dutch('profile', 'location')).toBe('Den Haag');
+	});
+
+	it('keeps, undoes and restores the text of a wording', async () => {
+		await send(wordings.PUT, { id: WORDING, label: 'Budget', value: 'y', note: '' });
+		expect(await values(wording, 'value')).toEqual(['Ran the harbour budget.']);
+
+		const [entry] = await editLog.readEditLog(PROFILE);
+		expect(entry).toMatchObject({
+			title: 'Edit an alternative wording',
+			revertible: true,
+			target: { id: WORDING, label: 'Summary: Budget' }
+		});
+		expect(entry.target.path).toContain(String(ROLE));
+		expect(editLog.describeLoggedChange(entry)).toMatchObject([
+			{ label: 'Text', from: 'Ran the harbour budget.', to: 'y' }
+		]);
+		expect(await editLog.readEditLog(PROFILE, 20, { forAgent: true })).toEqual([]);
+		expect(await editLog.revertEdit(entry.id, actor)).toEqual({ ok: true });
+		expect(await wordingText()).toBe('Ran the harbour budget.');
+
+		expect(await history.keepBeforeRestore(wording, 'value', 'y')).toBe(true);
+	});
+
+	it('undoes a translation of a wording by removing it again', async () => {
+		await translate('profile_field_variant', WORDING, 'value', 'Beheerde het budget.');
+		const [entry] = await editLog.readEditLog(PROFILE);
+		expect(editLog.describeLoggedChange(entry)).toMatchObject([{ label: 'Text (Dutch)' }]);
+		expect(await editLog.revertEdit(entry.id, actor)).toEqual({ ok: true });
+		expect(await dutch('profile_field_variant', 'value')).toBeUndefined();
+		expect(await wordingText()).toBe('Ran the harbour budget.');
+	});
+
+	it('logs no wording whose text stayed the same', async () => {
+		await send(wordings.PUT, {
+			id: WORDING,
+			label: 'Money',
+			value: 'Ran the harbour budget.',
+			note: ''
+		});
+		expect(await log()).toEqual([]);
+	});
+
+	it('keeps what an AI translation replaces, and logs none that filled an empty field', async () => {
+		await send(auto.POST, { locale: 'nl', overwrite: true });
+		expect(await dutch('work_experience', 'summary')).toBe('AI: Ran the harbour.');
+		expect(await dutch('work_experience', 'position')).toBe('AI: Harbour master');
+
+		const rows = await log();
+		expect(rows).toHaveLength(1);
+		expect(rows[0].previous).toEqual({ 'work_experience.summary.nl': 'Leidde de haven.' });
+	});
+
+	it('logs the first AI translation of one field asked for by itself', async () => {
+		const field = { entity: 'work_experience', id: ROLE, field: 'position' };
+		await send(auto.POST, { locale: 'nl', ...field });
+		expect((await log())[0].previous).toEqual({ 'work_experience.position.nl': null });
+	});
+
+	it('clears a translation without touching the English', async () => {
+		await client.query(
+			`insert into capability_edits (profile_id, source, capability, target, fields, previous)
+			 values ($1, 'mcp', 'edit_work_experience', $2,
+				'{"work_experience.summary":"b","work_experience.summary.nl":"c"}',
+				'{"work_experience.summary":"English","work_experience.summary.nl":"Dutch"}')`,
+			[PROFILE, { id: ROLE, label: 'Harbour master' }]
+		);
+		await history.clearFieldHistory(role, 'summary.nl');
+		expect(await history.fieldsWithHistory(role)).toEqual(['summary']);
+		expect((await log())[0].previous).toEqual({ 'work_experience.summary': 'English' });
+	});
+
+	it('cleans up the history of a wording only once it is deleted', async () => {
+		await send(wordings.PUT, { id: WORDING, value: 'y' });
+		await ago(91 * 24 * 60 * 60);
+		expect(await history.pruneFieldHistory(90)).toBe(0);
+		await send(wordings.DELETE, { id: WORDING });
+		expect(await history.pruneFieldHistory(90)).toBe(1);
+	});
+
+	it("is nobody else's to read", async () => {
+		expect(await history.ownedHistoryItem('profile_field_variant', WORDING, 'owner')).toEqual(
+			wording
+		);
+		expect(await history.ownedHistoryItem('profile_field_variant', WORDING, 'other')).toBeNull();
+	});
+});

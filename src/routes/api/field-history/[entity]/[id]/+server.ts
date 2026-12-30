@@ -7,8 +7,9 @@
  *    field holds now, so that version can be put back over it
  *  - `DELETE ?field=summary` removes them for good
  *
- * `entity` is a profile section, or `profile` for the profile's own texts and
- * details, whose id is the profile's. Restoring itself goes through the field's
+ * `entity` is a profile section, `profile` for the profile's own texts and
+ * details, whose id is the profile's, or `profile_field_variant` for an
+ * alternative wording. A translation is the field in its language: `summary.nl`. Restoring itself goes through the field's
  * own save.
  */
 import { error, json } from '@sveltejs/kit';

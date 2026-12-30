@@ -44,15 +44,43 @@ describe('TranslatableField multiline', () => {
 		expect(el.value).toBe('Nederlandse tekst');
 	});
 
-	test('an auto-translated value pushed into the store shows up in the field', async () => {
-		// Auto-translate writes through setLocal rather than the input event,
-		// so the field only updates if the prop still drives the element.
+	test('an AI translation shows up in the field, and Undo puts the old one back', async () => {
+		translations.values = { 'profile:7:summary:nl': 'Zelf geschreven' };
 		translations.setActive('nl');
+		const saved: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string, init?: RequestInit) => {
+				if (init?.method === 'PUT') saved.push(JSON.parse(String(init.body)).value);
+				return Response.json(
+					url === '/api/translations/auto'
+						? { translations: [{ value: 'Automatisch vertaald' }] }
+						: {}
+				);
+			})
+		);
+		vi.stubGlobal('confirm', () => true);
 		render(TranslatableField, { ...FIELD, value: 'Base text' });
 
 		const el = screen.getByPlaceholderText('Base text') as HTMLTextAreaElement;
-		translations.setLocal('profile', 7, 'summary', 'Automatisch vertaald');
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto-translate' }));
 		await vi.waitFor(() => expect(el.value).toBe('Automatisch vertaald'));
+
+		await fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+		await vi.waitFor(() => expect(saved).toEqual(['Automatisch vertaald', 'Zelf geschreven']));
+		expect(el.value).toBe('Zelf geschreven');
+	});
+
+	test('what is typed goes out when the field leaves the page, and its Undo goes with it', async () => {
+		translations.setActive('nl');
+		const { unmount } = render(TranslatableField, { ...FIELD, value: 'Base text' });
+		await fireEvent.input(screen.getByPlaceholderText('Base text'), { target: { value: 'Weg' } });
+		unmount();
+
+		const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT');
+		expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ value: 'Weg', locale: 'nl' });
+		expect(translations.get('profile', 7, 'summary')).toBe('Weg');
+		expect(translations.saveOf('profile', 7, 'summary')).toBeUndefined();
 	});
 
 	test('a translation keeps the English box’s place, with the English to translate from', async () => {

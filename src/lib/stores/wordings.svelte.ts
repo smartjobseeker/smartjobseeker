@@ -7,12 +7,19 @@
  * here too: a field that is re-created (a list reordered, a tab switched)
  * keeps showing the wording it was on.
  *
- * Edits are drafts held here and saved a moment after they stop changing,
- * like the rest of the profile's fields. Browser-only: never mutated during
+ * Edits are drafts held here and saved a moment after they stop changing, each
+ * through an `autoSaveField` made on its first edit, which gives it an Undo like
+ * the rest of the profile's fields. Browser-only: never mutated during
  * SSR.
  */
 
 import { browser } from '$app/env';
+import { SvelteMap } from 'svelte/reactivity';
+import {
+	autoSaveField,
+	type AutoSaveField,
+	type SaveStatus
+} from '#lib/components/auto-save.svelte.ts';
 import { variantTargetKey, wordingName, type FieldVariant } from '#lib/field-variants.ts';
 
 /** One of the profile's versions; `application_id` set is a tailored one. */
@@ -35,8 +42,6 @@ export interface WordingDraft {
 	note: string;
 }
 
-export type WordingSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
-
 const SAVE_DEBOUNCE_MS = 700;
 
 /**
@@ -46,6 +51,21 @@ const SAVE_DEBOUNCE_MS = 700;
  * showing the list as it was when the session started.
  */
 const STALE_AFTER_MS = 30_000;
+
+const draftOf = (v: FieldVariant): WordingDraft => ({
+	label: v.label,
+	value: v.value,
+	note: v.note ?? ''
+});
+
+const sameDraft = (a: WordingDraft, b: WordingDraft) =>
+	a.label === b.label && a.value === b.value && a.note === b.note;
+
+const trimmed = (d: WordingDraft): WordingDraft => ({
+	label: d.label.trim(),
+	value: d.value.trim(),
+	note: d.note.trim()
+});
 
 const bySort = (a: FieldVariant, b: FieldVariant) => (a.sort ?? 0) - (b.sort ?? 0) || a.id - b.id;
 
@@ -63,13 +83,11 @@ class WordingStore {
 	loaded = $state(false);
 	/** The wording each field shows, by target key; absent or null is the field's own text. */
 	selected = $state<Record<string, number | null>>({});
-	/** What is being typed, per alternative, once its wording has been opened. */
-	drafts = $state<Record<number, WordingDraft>>({});
-	status = $state<Record<number, WordingSaveStatus>>({});
+	/** What is being typed, per alternative that was edited on this page. */
+	#drafts = new SvelteMap<number, AutoSaveField<WordingDraft>>();
 
 	#loadPromise: Promise<void> | null = null;
 	#loadedAt = 0;
-	#timers: Record<number, ReturnType<typeof setTimeout>> = {};
 
 	/**
 	 * Fetch the profile's alternatives; calls while one fetch is out, or soon
@@ -79,7 +97,7 @@ class WordingStore {
 	ensureLoaded(): Promise<void> {
 		if (!browser) return Promise.resolve();
 		const stale = Date.now() - this.#loadedAt > STALE_AFTER_MS;
-		if (this.loaded && stale && Object.keys(this.#timers).length === 0) {
+		if (this.loaded && stale && !this.#unsaved()) {
 			this.#loadPromise = null;
 		}
 		if (!this.#loadPromise) {
@@ -92,11 +110,7 @@ class WordingStore {
 						this.templates = Array.isArray(data.templates) ? data.templates : [];
 						this.defaults = Array.isArray(data.defaults) ? data.defaults : [];
 						this.#takeUses(data);
-						// Drafts of rows that are gone go with them; the rest stay, since
-						// they are what the applicant last typed.
-						for (const id of Object.keys(this.drafts)) {
-							if (!this.list.some((v) => v.id === Number(id))) delete this.drafts[Number(id)];
-						}
+						this.#syncDrafts();
 					}
 				} finally {
 					this.loaded = true;
@@ -105,6 +119,26 @@ class WordingStore {
 			})();
 		}
 		return this.#loadPromise;
+	}
+
+	#unsaved(): boolean {
+		return [...this.#drafts.values()].some((draft) => draft.dirty);
+	}
+
+	/** Drafts of rows that are gone go with them, and one with nothing unsaved follows its row. */
+	#syncDrafts(): void {
+		for (const [id, draft] of this.#drafts) {
+			const row = this.list.find((v) => v.id === id);
+			if (!row) this.#drop(id);
+			else if (!draft.dirty && !sameDraft(trimmed(draft.saved), trimmed(draftOf(row)))) {
+				draft.reset(draftOf(row));
+			}
+		}
+	}
+
+	#drop(variantId: number): void {
+		this.#drafts.get(variantId)?.destroy();
+		this.#drafts.delete(variantId);
 	}
 
 	#takeUses(data: { versions?: unknown; uses?: unknown }): void {
@@ -134,84 +168,82 @@ class WordingStore {
 
 	/** Show one of a field's alternatives, or its own text (null). */
 	select(entity: string, id: number, field: string, variantId: number | null): void {
-		if (variantId !== null) this.draft(variantId);
 		this.selected[variantTargetKey(entity, id, field)] = variantId;
 	}
 
-	/**
-	 * The draft of one alternative, made from the row the first time. Owned
-	 * here from then on: the row is refreshed by saves, and re-seeding from it
-	 * would put back what was there a keystroke ago.
-	 */
+	/** One alternative as it is being typed, or as it is stored. */
 	draft(variantId: number): WordingDraft | null {
-		if (!this.drafts[variantId]) {
-			const v = this.list.find((row) => row.id === variantId);
-			if (!v) return null;
-			this.drafts[variantId] = { label: v.label, value: v.value, note: v.note ?? '' };
-		}
-		return this.drafts[variantId];
+		const typed = this.#drafts.get(variantId)?.value;
+		if (typed) return typed;
+		const row = this.list.find((v) => v.id === variantId);
+		return row ? draftOf(row) : null;
 	}
 
 	/** The name a wording is listed by: what is being typed, or the row's. */
 	nameOf(v: FieldVariant): string {
-		const d = this.drafts[v.id];
+		const d = this.#drafts.get(v.id)?.value;
 		return wordingName(d ? { ...v, label: d.label } : v, this.list);
 	}
 
-	statusOf(variantId: number): WordingSaveStatus {
-		return this.status[variantId] ?? 'idle';
+	/** How saving an alternative goes, once it was edited on this page. */
+	saveOf(variantId: number): SaveStatus | undefined {
+		return this.#drafts.get(variantId);
 	}
 
 	/** Change a draft and save it a moment after it stops changing. */
 	edit(variantId: number, patch: Partial<WordingDraft>): void {
-		const d = this.draft(variantId);
-		if (!d) return;
-		Object.assign(d, patch);
-		if (this.#timers[variantId]) clearTimeout(this.#timers[variantId]);
-		this.#timers[variantId] = setTimeout(() => void this.#save(variantId), SAVE_DEBOUNCE_MS);
+		let draft = this.#drafts.get(variantId);
+		if (!draft) {
+			const row = this.list.find((v) => v.id === variantId);
+			if (!row) return;
+			draft = autoSaveField<WordingDraft>({
+				initial: draftOf(row),
+				equal: sameDraft,
+				// The server refuses an empty wording (the way to say "use my own
+				// text" is to pick none), so an emptied box waits for text instead.
+				canSave: (d) => d.value.trim() !== '',
+				debounceMs: SAVE_DEBOUNCE_MS,
+				save: (d) => this.#save(variantId, d)
+			});
+			this.#drafts.set(variantId, draft);
+		}
+		draft.set({ ...draft.value, ...patch });
 	}
 
 	/** Save now what is still waiting (on blur, on leaving the page). */
 	flush(variantId: number): void {
-		if (!this.#timers[variantId]) return;
-		clearTimeout(this.#timers[variantId]);
-		void this.#save(variantId);
+		this.#drafts.get(variantId)?.flush();
 	}
 
-	flushAll(): void {
-		for (const id of Object.keys(this.#timers)) this.flush(Number(id));
+	/**
+	 * The field left the page, and its Undo with it. What is still unsaved goes
+	 * out first; a wording that could not be saved stays, with its Retry.
+	 */
+	release(variantId: number): void {
+		const draft = this.#drafts.get(variantId);
+		if (!draft) return;
+		draft.flush();
+		if (draft.status === 'error') return;
+		if (draft.value.value.trim()) this.#toRow(variantId, draft.value);
+		this.#drop(variantId);
 	}
 
-	async #save(variantId: number): Promise<void> {
-		delete this.#timers[variantId];
-		const d = this.drafts[variantId];
-		// The server refuses an empty wording (the way to say "use my own
-		// text" is to pick none), so an emptied box waits for text instead.
-		if (!d || !d.value.trim()) return;
-		this.status[variantId] = 'saving';
-		try {
-			const res = await fetch('/api/field-variants', {
-				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ id: variantId, label: d.label, value: d.value, note: d.note })
-			});
-			this.status[variantId] = res.ok ? 'saved' : 'error';
-			if (res.ok) {
-				const row = this.list.find((v) => v.id === variantId);
-				if (row) {
-					row.label = d.label.trim();
-					row.value = d.value.trim();
-					row.note = d.note.trim() || null;
-				}
-			}
-		} catch {
-			this.status[variantId] = 'error';
-		}
-		if (this.status[variantId] === 'saved') {
-			setTimeout(() => {
-				if (this.status[variantId] === 'saved') this.status[variantId] = 'idle';
-			}, 1500);
-		}
+	#toRow(variantId: number, d: WordingDraft): void {
+		const row = this.list.find((v) => v.id === variantId);
+		if (!row) return;
+		row.label = d.label.trim();
+		row.value = d.value.trim();
+		row.note = d.note.trim() || null;
+	}
+
+	async #save(variantId: number, d: WordingDraft): Promise<void> {
+		const res = await fetch('/api/field-variants', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ id: variantId, label: d.label, value: d.value, note: d.note })
+		});
+		if (!res.ok) throw new Error('Save failed');
+		this.#toRow(variantId, d);
 	}
 
 	/** The templates a wording is the default in. */
@@ -347,8 +379,6 @@ class WordingStore {
 	 * error to show, or null.
 	 */
 	async remove(variant: FieldVariant): Promise<string | null> {
-		if (this.#timers[variant.id]) clearTimeout(this.#timers[variant.id]);
-		delete this.#timers[variant.id];
 		try {
 			const res = await fetch('/api/field-variants', {
 				method: 'DELETE',
@@ -362,7 +392,7 @@ class WordingStore {
 		this.list = this.list.filter((v) => v.id !== variant.id);
 		this.defaults = this.defaults.filter((d) => d.variant_id !== variant.id);
 		this.uses = this.uses.filter((u) => u.variant_id !== variant.id);
-		delete this.drafts[variant.id];
+		this.#drop(variant.id);
 		const key = variantTargetKey(variant.entity, variant.entity_id, variant.field);
 		if (this.selected[key] === variant.id) this.selected[key] = null;
 		return null;

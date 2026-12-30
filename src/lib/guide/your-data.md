@@ -11,7 +11,8 @@ back the last change for as long as you stay on the page.
 For anything older, use the clock above a text field. It's there once the field
 has an older version: point at the field or click in it, and on a phone it always
 shows. It lists what the field said before, and when that was replaced.
-**Restore** puts a text back, and the text it replaces joins the list.
+**Restore** puts a text back, and the text it replaces joins the list. A
+translation and an alternative wording each have their own: open that one first.
 
 Older versions are kept for 90 days, and the ten newest of each field for longer.
 You can delete those of a field yourself with **Clear history** in the same list.

@@ -75,6 +75,8 @@ export interface AutoSaveOptions<T> {
 	/** Custom equality for deciding whether `set` is a real change. Default
 	 *  is Object.is. Text fields usually want `(a,b) => (a??'').trim() === (b??'').trim()`. */
 	equal?: (a: T, b: T) => boolean;
+	/** Whether a value can be saved at all. One that can't stays in the box, unsaved. */
+	canSave?: (value: T) => boolean;
 	/** Wait this long after the most recent set() before saving. Default 0
 	 *  (save immediately on change). Use ~700ms for free-text inputs. */
 	debounceMs?: number;
@@ -277,6 +279,7 @@ export function patchBody<T extends Record<string, unknown>>(
 
 export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 	const equal = opts.equal ?? Object.is;
+	const canSave = opts.canSave ?? (() => true);
 	const debounceMs = opts.debounceMs ?? 0;
 	const savedFlashMs = opts.savedFlashMs ?? 5000;
 	const armOnInteraction = opts.armOnInteraction ?? false;
@@ -343,7 +346,7 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 		// debounceMs=0). We untrack them so the caller doesn't depend on our
 		// internal state — otherwise our own writes (value=…, saved=…) would
 		// re-fire the calling effect.
-		if (untrack(() => equal(value, saved))) return;
+		if (untrack(() => equal(value, saved) || !canSave(value))) return;
 		const seq = ++latestSeq;
 		running = true;
 		status = 'saving';
@@ -367,7 +370,7 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 
 		// Typed meanwhile, whether or not its pause is over: save that too before
 		// onSaved, which puts what was sent in the inputs.
-		const next = (again || !destroyed) && !equal(value, sending);
+		const next = (again || !destroyed) && !equal(value, sending) && canSave(value);
 		again = false;
 		if (next) {
 			clearDebounce();
@@ -439,6 +442,10 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			if (untrack(() => equal(v, saved))) {
 				// Snapped back to the saved value (e.g. user retyped the original).
 				// Drop any pending save; leave a lingering "saved" flash alone.
+				clearDebounce();
+				return;
+			}
+			if (!canSave(v)) {
 				clearDebounce();
 				return;
 			}

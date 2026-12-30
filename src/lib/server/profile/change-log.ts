@@ -59,7 +59,7 @@ export interface RecordedChange {
 	 * reading side resolves it to a title and, where there is one, an undo.
 	 */
 	action: string;
-	target: { id: number; label: string; restored?: boolean };
+	target: { id: number; label: string; path?: string; restored?: boolean };
 	fields: Record<string, unknown>;
 	previous: Record<string, unknown>;
 }

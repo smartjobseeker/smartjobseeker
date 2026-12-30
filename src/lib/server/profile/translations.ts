@@ -325,6 +325,58 @@ export async function isEntityOwned(
 }
 
 /**
+ * Write one translation, or remove it when `value` is empty. Returns the text it
+ * replaced, or null. The caller has asked `isEntityOwned`.
+ */
+export async function storeTranslation(
+	profileId: number,
+	at: { entity: string; id: number; field: string; locale: string },
+	value: string
+): Promise<string | null> {
+	const text = value.trim();
+	const own = and(
+		eq(profile_translations.profile_id, profileId),
+		eq(profile_translations.entity_type, at.entity),
+		eq(profile_translations.entity_id, at.id),
+		eq(profile_translations.field, at.field),
+		eq(profile_translations.locale, at.locale)
+	);
+	const [before] = await db
+		.select({ value: profile_translations.value })
+		.from(profile_translations)
+		.where(own);
+
+	if (!text) {
+		await db.delete(profile_translations).where(own);
+		return before?.value ?? null;
+	}
+	const now = new Date();
+	await db
+		.insert(profile_translations)
+		.values({
+			profile_id: profileId,
+			entity_type: at.entity,
+			entity_id: at.id,
+			field: at.field,
+			locale: at.locale,
+			value: text,
+			date_created: now,
+			date_updated: now
+		})
+		.onConflictDoUpdate({
+			target: [
+				profile_translations.profile_id,
+				profile_translations.entity_type,
+				profile_translations.entity_id,
+				profile_translations.field,
+				profile_translations.locale
+			],
+			set: { value: text, date_updated: now }
+		});
+	return before?.value ?? null;
+}
+
+/**
  * Batch variant of {@link isEntityOwned}: the set of owned entity ids per type
  * for a profile (one query per entity type, independent of how many rows are being saved).
  * Used by the overview page which writes many fields at once.

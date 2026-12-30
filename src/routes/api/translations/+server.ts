@@ -1,11 +1,16 @@
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { profile_translations, profiles } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
-import { isEntityOwned } from '#lib/server/profile/translations.ts';
+import { isEntityOwned, storeTranslation } from '#lib/server/profile/translations.ts';
+import {
+	historyEntityOf,
+	inLanguage,
+	recordOverlayEdits
+} from '#lib/server/profile/overlay-history.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import {
 	BASE_LOCALE,
@@ -75,42 +80,12 @@ export const PUT: RequestHandler = async ({ locals, cookies, request }) => {
 		error(403, 'Access denied');
 	}
 
-	const now = new Date();
-	if (value) {
-		await db
-			.insert(profile_translations)
-			.values({
-				profile_id: profileId,
-				entity_type: entity,
-				entity_id: id,
-				field,
-				locale,
-				value,
-				date_created: now,
-				date_updated: now
-			})
-			.onConflictDoUpdate({
-				target: [
-					profile_translations.profile_id,
-					profile_translations.entity_type,
-					profile_translations.entity_id,
-					profile_translations.field,
-					profile_translations.locale
-				],
-				set: { value, date_updated: now }
-			});
-	} else {
-		await db
-			.delete(profile_translations)
-			.where(
-				and(
-					eq(profile_translations.profile_id, profileId),
-					eq(profile_translations.entity_type, entity),
-					eq(profile_translations.entity_id, id),
-					eq(profile_translations.field, field),
-					eq(profile_translations.locale, locale)
-				)
-			);
+	const before = await storeTranslation(profileId, { entity, id, field, locale }, value);
+	const owner = historyEntityOf(entity);
+	if (owner) {
+		await recordOverlayEdits({ entity: owner, id, profileId }, [
+			{ field: inLanguage(field, locale), before, after: value || null }
+		]);
 	}
 
 	await touchProfile(profileId);

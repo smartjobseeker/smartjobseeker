@@ -38,7 +38,7 @@
 	import type { SaveStatus } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
-	import type { Snippet } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import {
 		faCircleInfo,
 		faPlus,
@@ -48,7 +48,8 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import FieldHistory from '#lib/components/FieldHistory.svelte';
 	import LocaleTabs from '#lib/components/LocaleTabs.svelte';
-	import { BASE_LOCALE } from '#lib/resume-translations.ts';
+	import { BASE_LOCALE, localeLabel } from '#lib/resume-translations.ts';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import { translations } from '#lib/stores/translations.svelte.ts';
 	import { wordings } from '#lib/stores/wordings.svelte.ts';
 	import {
@@ -152,7 +153,7 @@
 
 	const alternatives = $derived(canWord ? wordings.for(entity, id, field) : []);
 	const current = $derived(canWord ? wordings.current(entity, id, field) : null);
-	const draft = $derived(current ? (wordings.drafts[current.id] ?? null) : null);
+	const draft = $derived(current ? wordings.draft(current.id) : null);
 
 	const active = $derived(translations.activeLocale);
 	const onBase = $derived(active === BASE_LOCALE);
@@ -183,10 +184,51 @@
 	const chipOff =
 		'border-[var(--dash-border)] bg-[var(--dash-card)] text-[var(--dash-text-muted)] hover:border-[var(--dash-primary)]';
 
-	const status = $derived(
-		canTranslate ? translations.statusFor(target.entity, target.id, target.field) : 'idle'
+	const translationSave = $derived(
+		canTranslate && !onBase
+			? translations.saveOf(target.entity, target.id, target.field)
+			: undefined
 	);
-	const wordingStatus = $derived(current ? wordings.statusOf(current.id) : 'idle');
+	const wordingSave = $derived(current ? wordings.saveOf(current.id) : undefined);
+
+	/** The history of the text in the box: of the field or a wording, in the open language. */
+	const versions = $derived.by(() => {
+		if (!history || !canTranslate) return null;
+		const of = current
+			? target
+			: { entity: typeof history === 'object' ? history.entity : entity, id, field };
+		if (onBase) return { ...of, label };
+		return {
+			...of,
+			field: `${of.field}.${active}`,
+			label: `${label ?? 'this field'} (${localeLabel(active)})`
+		};
+	});
+
+	// The page reports the saves of the field's own text; these two are saved here.
+	const overlaySaved = $derived((onBase ? wordingSave : translationSave)?.status === 'saved');
+	$effect(() => {
+		if (!overlaySaved) return;
+		untrack(() => versions && fieldHistory.saved(versions.entity, versions.id));
+	});
+
+	onDestroy(() => {
+		translations.release(entity, id, field);
+		for (const v of alternatives) {
+			wordings.release(v.id);
+			translations.release(FIELD_VARIANT_ENTITY, v.id, FIELD_VARIANT_VALUE);
+		}
+	});
+
+	function restore(text: string) {
+		if (!onBase) {
+			editTranslation(text);
+			flushTranslation();
+		} else if (current) {
+			wordings.edit(current.id, { value: text });
+			wordings.flush(current.id);
+		} else value = text;
+	}
 
 	function editTranslation(v: string) {
 		translations.edit(target.entity, target.id, target.field, v);
@@ -212,6 +254,7 @@
 	async function aiTranslate() {
 		if (aiBusy) return;
 		const { entity: e, id: i, field: f } = target;
+		const locale = active;
 		// Don't silently clobber an existing translation — confirm first.
 		if (
 			translations.get(e, i, f).trim() &&
@@ -225,12 +268,16 @@
 			const res = await fetch('/api/translations/auto', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ entity: e, id: i, field: f, locale: active })
+				body: JSON.stringify({ entity: e, id: i, field: f, locale })
 			});
 			if (res.ok) {
 				const data = await res.json();
 				const v = data.translations?.[0]?.value;
-				if (typeof v === 'string') translations.setLocal(e, i, f, v);
+				// Stored by now. Saved once more, which changes nothing, for its Undo.
+				if (typeof v === 'string') {
+					translations.edit(e, i, f, v, locale);
+					translations.flush(e, i, f, locale);
+				}
 			} else {
 				const body = await res.json().catch(() => null);
 				aiError = body?.message ?? 'Translation failed.';
@@ -319,16 +366,10 @@
 			</label>
 		{/if}
 		<div class="ml-auto flex min-w-0 items-center gap-1.5">
-			<!-- Of the field's own text, so only while that is what the box holds. -->
-			{#if history && canTranslate && onBase && !current}
-				<FieldHistory
-					{entity}
-					{id}
-					{field}
-					{label}
-					{...typeof history === 'object' ? history : {}}
-					onrestore={(v) => (value = v)}
-				/>
+			{#if versions}
+				{#key `${versions.entity}:${versions.id}:${versions.field}`}
+					<FieldHistory {...versions} onrestore={restore} />
+				{/key}
 			{/if}
 			{#if alternatives.length > 0}
 				<select
@@ -345,15 +386,6 @@
 				</select>
 			{/if}
 			{#if !onBase && canTranslate}
-				{#if status !== 'idle'}
-					<span
-						class="text-[11px] {status === 'error'
-							? 'text-[var(--dash-error)]'
-							: 'text-[var(--dash-text-muted)]'}"
-					>
-						{status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : 'Save failed'}
-					</span>
-				{/if}
 				<button
 					type="button"
 					onclick={aiTranslate}
@@ -410,6 +442,15 @@
 				onblur: flushTranslation,
 				own: false
 			})}
+			<!--
+				Under the box, since the English covers the bar while you type. Over the
+				space below where the field has no line there, for the same reason of height.
+			-->
+			{#if translationSave && !current && !hint && !save}
+				<div class="absolute top-full right-0 z-10 mt-0.5 bg-[var(--dash-card)] pl-2">
+					<AutoSaveIndicator field={translationSave} />
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -423,6 +464,8 @@
 			<p class="min-w-0 truncate text-xs text-[var(--dash-text-muted)]">{hint}</p>
 			{#if save && onBase}
 				<AutoSaveIndicator field={save} />
+			{:else if translationSave}
+				<AutoSaveIndicator field={translationSave} />
 			{/if}
 		</div>
 	{/if}
@@ -566,21 +609,11 @@
 					</div>
 				</details>
 				<span class="flex shrink-0 items-center gap-2">
-					<span
-						class="text-[11px] {wordingStatus === 'error'
-							? 'text-[var(--dash-error)]'
-							: 'text-[var(--dash-text-muted)]'}"
-					>
-						{#if !draft.value.trim()}
-							Needs some text
-						{:else if wordingStatus === 'saving'}
-							Saving…
-						{:else if wordingStatus === 'error'}
-							Save failed
-						{:else if wordingStatus === 'saved'}
-							Saved
-						{/if}
-					</span>
+					{#if !draft.value.trim()}
+						<span class="text-[11px] text-[var(--dash-text-muted)]">Needs some text</span>
+					{:else if onBase ? wordingSave : translationSave}
+						<AutoSaveIndicator field={(onBase ? wordingSave : translationSave)!} />
+					{/if}
 					<button
 						type="button"
 						onclick={() => removeWording(current)}

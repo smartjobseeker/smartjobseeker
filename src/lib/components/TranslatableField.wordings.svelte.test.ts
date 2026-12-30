@@ -53,7 +53,6 @@ async function given(
 	versions = more.versions ?? [];
 	uses = more.uses ?? [];
 	wordings.selected = {};
-	wordings.drafts = {};
 	await wordings.reload();
 }
 
@@ -146,6 +145,36 @@ describe('TranslatableField wordings', () => {
 			const put = calls.find((c) => c.method === 'PUT' && c.url === '/api/field-variants');
 			expect(put?.body).toMatchObject({ id: 41, value: 'Senior Backend Engineer' });
 			expect(props.value).toBe('Engineer');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test('an emptied alternative is not saved, and Undo brings the text before a change back', async () => {
+		await given([ALT]);
+		vi.useFakeTimers();
+		try {
+			render(TranslatableField, { ...base, value: 'Engineer' });
+			await fireEvent.change(wordingSwitch()!, { target: { value: '41' } });
+			const box = screen.getByDisplayValue('Backend Engineer');
+			const saved = () =>
+				calls
+					.filter((c) => c.method === 'PUT' && c.url === '/api/field-variants')
+					.map((c) => c.body?.value);
+
+			// One letter waiting to be saved, and then none.
+			await fireEvent.input(box, { target: { value: 'B' } });
+			await fireEvent.input(box, { target: { value: '' } });
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(saved()).toEqual([]);
+			expect(screen.getByText('Needs some text')).toBeTruthy();
+
+			await fireEvent.input(box, { target: { value: 'Platform Engineer' } });
+			await vi.advanceTimersByTimeAsync(1000);
+			await fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(saved()).toEqual(['Platform Engineer', 'Backend Engineer']);
+			expect(screen.getByDisplayValue('Backend Engineer')).toBeTruthy();
 		} finally {
 			vi.useRealTimers();
 		}

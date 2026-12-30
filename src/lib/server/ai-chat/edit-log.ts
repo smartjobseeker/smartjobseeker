@@ -76,20 +76,28 @@
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, notInArray } from 'drizzle-orm';
 import { agent_message_proposals, capability_edits } from '#lib/server/db/schema.ts';
 import { recordChange, type EditSource } from '#lib/server/profile/change-log.ts';
 import {
 	EDIT_BASIC_INFO,
+	isDetailColumn,
 	PROFILE_DETAIL_COLUMNS,
 	revertBasicInfo
 } from '#lib/server/profile/profile-row-history.ts';
+import {
+	EDIT_WORDING,
+	revertWording,
+	translatedFields,
+	WORDING
+} from '#lib/server/profile/overlay-history.ts';
 import { scoreProposalTurn } from '#lib/server/monitoring/product-scores.ts';
 import { deletedWithChange } from './delete-capabilities';
 import { isTextCapability, kindForTextCapability } from './text-version-capabilities';
 import { isTextCommitCapability, kindForTextCommitCapability } from './text-commit-capabilities';
 import { PROFILE_RESOURCES, type ProfileResourceName } from '#lib/server/profile/resources.ts';
 import { translatableColumns } from '#lib/server/profile/section-translations.ts';
+import { FIELD_VARIANT_VALUE } from '#lib/field-variants.ts';
 import { TRANSLATION_LOCALES } from '#lib/resume-translations.ts';
 import {
 	CAPABILITIES,
@@ -177,7 +185,7 @@ function textScope(action: string): string | null {
 function canBeReverted(action: string, previous: Record<string, unknown>): boolean {
 	// An edit whose old text was cleared (`clearFieldHistory`) has nothing left.
 	if (action.startsWith('edit_') && Object.keys(previous ?? {}).length === 0) return false;
-	if (action === EDIT_BASIC_INFO) return true;
+	if (action === EDIT_BASIC_INFO || action === EDIT_WORDING) return true;
 	const def = action in CAPABILITIES ? CAPABILITIES[action as Capability] : null;
 	return !!def?.revert && (def.canRevert?.(previous) ?? true);
 }
@@ -273,8 +281,9 @@ export async function recordEdit(opts: {
  * row still describes what happened; it just cannot be named or undone.
  */
 function definitionFor(action: string): { title: string; revert?: unknown } | null {
-	// The one edit only a person makes, so it has no capability to be named by.
+	// The edits only a person makes, so they have no capability to be named by.
 	if (action === EDIT_BASIC_INFO) return { title: 'Change your name, contact or business details' };
+	if (action === EDIT_WORDING) return { title: 'Edit an alternative wording' };
 	return action in CAPABILITIES ? CAPABILITIES[action as Capability] : null;
 }
 
@@ -336,7 +345,21 @@ export function describeLoggedChange(entry: EditLogEntry): ProposedChange[] {
 	const section = sectionOf(entry.capability);
 
 	if ((entry.capability as string) === EDIT_BASIC_INFO) {
-		return describeFieldChanges([...PROFILE_DETAIL_COLUMNS], entry.fields, entry.previous);
+		return describeFieldChanges(
+			[
+				...PROFILE_DETAIL_COLUMNS,
+				...translatedFields('profile').filter((field) => isDetailColumn(field.split('.')[0]))
+			],
+			entry.fields,
+			entry.previous
+		);
+	}
+	if ((entry.capability as string) === EDIT_WORDING) {
+		return describeFieldChanges(
+			[FIELD_VARIANT_VALUE, ...translatedFields(WORDING)],
+			entry.fields,
+			entry.previous
+		).map((change) => ({ ...change, label: change.label.replace('Value', 'Text') }));
 	}
 
 	// A job or an application capability: not a section, so its own field list is
@@ -397,7 +420,7 @@ function byColumn(values: Record<string, unknown>): Record<string, unknown> {
 export async function readEditLog(
 	profileId: number,
 	limit = DEFAULT_LIMIT,
-	/** Without the applicant's own details, for a reader that may not see old ones. */
+	/** Without the edits only a person makes, for a reader that may not see old details. */
 	{ forAgent = false }: { forAgent?: boolean } = {}
 ): Promise<EditLogEntry[]> {
 	const rows = await db
@@ -406,7 +429,9 @@ export async function readEditLog(
 		.where(
 			and(
 				eq(capability_edits.profile_id, profileId),
-				forAgent ? ne(capability_edits.capability, EDIT_BASIC_INFO) : undefined
+				forAgent
+					? notInArray(capability_edits.capability, [EDIT_BASIC_INFO, EDIT_WORDING])
+					: undefined
 			)
 		)
 		.orderBy(desc(capability_edits.date_created), desc(capability_edits.id))
@@ -490,7 +515,10 @@ export async function revertEdit(editId: number, actor: CapabilityActor): Promis
 		row.capability === EDIT_BASIC_INFO
 			? (_target: unknown, previous: Record<string, unknown>) =>
 					revertBasicInfo(actor.profileId, previous)
-			: capability?.revert;
+			: row.capability === EDIT_WORDING
+				? (target: { id: number }, previous: Record<string, unknown>) =>
+						revertWording(actor.profileId, target.id, previous)
+				: capability?.revert;
 
 	if (!revert || !canBeReverted(action, row.previous)) {
 		return {

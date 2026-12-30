@@ -15,8 +15,10 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles } from '#lib/server/db/schema.ts';
+import { TRANSLATION_LOCALES } from '#lib/resume-translations.ts';
 import { isBasicInfoColumn, PROFILE_ROW } from './basic-info';
 import { recordChangeQuietly, type RecordedChange } from './change-log';
+import { storeTranslation } from './translations';
 
 export const EDIT_BASIC_INFO = 'edit_basic_info';
 
@@ -99,7 +101,14 @@ export async function revertBasicInfo(
 	const patch = Object.fromEntries(
 		Object.entries(previous).filter(([column]) => isDetailColumn(column))
 	);
-	if (Object.keys(patch).length === 0) {
+	// A location in Dutch is `location.nl`.
+	const translated = Object.entries(previous).flatMap(([key, value]) => {
+		const [field, locale] = key.split('.');
+		return isDetailColumn(field) && TRANSLATION_LOCALES.includes(locale)
+			? [{ field, locale, value: String(value ?? '') }]
+			: [];
+	});
+	if (Object.keys(patch).length === 0 && translated.length === 0) {
 		throw new Error('This change recorded nothing that can be put back.');
 	}
 
@@ -115,4 +124,7 @@ export async function revertBasicInfo(
 		.update(profiles)
 		.set({ ...patch, date_updated: new Date(), printed_updated: new Date() })
 		.where(eq(profiles.id, profileId));
+	for (const { field, locale, value } of translated) {
+		await storeTranslation(profileId, { entity: PROFILE_ROW, id: profileId, field, locale }, value);
+	}
 }

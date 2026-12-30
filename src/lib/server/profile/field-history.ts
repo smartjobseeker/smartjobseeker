@@ -1,5 +1,7 @@
 /**
- * The older versions of one text field, read from the change log.
+ * The older versions of one text field, read from the change log. A field in
+ * another language is a field too (`summary.nl`), and so is an alternative
+ * wording's text; see `overlay-history.ts`.
  *
  * Nothing is stored for this: `capability_edits` holds what every edit replaced,
  * whoever made it, and Recent Changes shows the same rows by change where this
@@ -15,30 +17,34 @@ import {
 	agent_message_proposals,
 	capability_edits,
 	capability_requests,
+	profile_field_variants,
 	profiles
 } from '#lib/server/db/schema.ts';
+import { FIELD_VARIANT_VALUE } from '#lib/field-variants.ts';
 import { BASIC_INFO_COLUMNS, PROFILE_ROW } from './basic-info';
 import { lockChangeLog, recordRestore, type EditSource } from './change-log';
 import { replacedMost, withinSession } from './edit-session';
+import {
+	currentTranslations,
+	currentWording,
+	overlayEdits,
+	ownedWording,
+	translatedFields,
+	WORDING,
+	type HistoryEntity,
+	type HistoryItem
+} from './overlay-history';
 import { EDIT_BASIC_INFO, PROFILE_DETAIL_COLUMNS, profileRowEdits } from './profile-row-history';
-import { PROFILE_RESOURCES, type ProfileResourceName, type SectionRow } from './resources';
+import { PROFILE_RESOURCES, type SectionRow } from './resources';
 import { actorForRow, readOwnedRow } from './write';
 
-/** What a field belongs to: a row of a section, or the profile itself. */
-export type HistoryEntity = ProfileResourceName | typeof PROFILE_ROW;
+export type { HistoryEntity, HistoryItem };
 
 export interface FieldVersion {
 	value: string;
 	/** When it was replaced, and by whom. */
 	replacedAt: Date;
 	replacedBy: EditSource;
-}
-
-/** One item whose fields have a history, checked to be the user's own. */
-export interface HistoryItem {
-	entity: HistoryEntity;
-	id: number;
-	profileId: number;
 }
 
 type LoggedRow = Pick<
@@ -58,12 +64,17 @@ export const FIELD_HISTORY_DAYS = 90;
 export const VERSIONS_ALWAYS_KEPT = 10;
 
 export function isHistoryEntity(value: string): value is HistoryEntity {
-	return value === PROFILE_ROW || Object.hasOwn(PROFILE_RESOURCES, value);
+	return value === PROFILE_ROW || value === WORDING || Object.hasOwn(PROFILE_RESOURCES, value);
 }
 
 /** The fields of an item that hold text. A date or a switch is set back by hand. */
 export function historyFields(entity: HistoryEntity): string[] {
+	return [...ownFields(entity), ...translatedFields(entity)];
+}
+
+function ownFields(entity: HistoryEntity): string[] {
 	if (entity === PROFILE_ROW) return [...BASIC_INFO_COLUMNS, ...PROFILE_DETAIL_COLUMNS];
+	if (entity === WORDING) return [FIELD_VARIANT_VALUE];
 	return Object.entries(PROFILE_RESOURCES[entity].fields)
 		.filter(([, spec]) => spec.kind === 'string' || spec.kind === 'url')
 		.map(([column]) => column);
@@ -75,6 +86,7 @@ export async function ownedHistoryItem(
 	id: number,
 	userId: string
 ): Promise<HistoryItem | null> {
+	if (entity === WORDING) return ownedWording(id, userId);
 	if (entity !== PROFILE_ROW) {
 		const actor = await actorForRow(entity, id, userId);
 		return actor ? { entity, id, profileId: actor.profileId } : null;
@@ -191,7 +203,7 @@ async function readItem(item: HistoryItem): Promise<{
 	rows: LoggedRow[];
 	current: Record<string, unknown>;
 }> {
-	const [rows, current] = await Promise.all([
+	const [rows, own, translations] = await Promise.all([
 		db
 			.select()
 			.from(capability_edits)
@@ -199,9 +211,12 @@ async function readItem(item: HistoryItem): Promise<{
 			.orderBy(asc(capability_edits.id)),
 		item.entity === PROFILE_ROW
 			? db.query.profiles.findFirst({ where: eq(profiles.id, item.id) })
-			: readOwnedRow(item.entity, { profileId: item.profileId }, item.id)
+			: item.entity === WORDING
+				? currentWording(item)
+				: readOwnedRow(item.entity, { profileId: item.profileId }, item.id),
+		currentTranslations(item)
 	]);
-	return { rows, current: (current ?? {}) as Record<string, unknown> };
+	return { rows, current: { ...(own as Record<string, unknown> | undefined), ...translations } };
 }
 
 /** Which fields of an item have an older version: where to show the button. */
@@ -232,6 +247,13 @@ export async function keepBeforeRestore(
 	if (!versions.some((version) => version.value === value)) return false;
 
 	const { profileId, entity, id } = item;
+	if (entity === WORDING || translatedFields(entity).includes(field)) {
+		const before = (current[field] as string | undefined) ?? null;
+		for (const edit of await overlayEdits(item, [{ field, before, after: value }])) {
+			await recordRestore(edit);
+		}
+		return true;
+	}
 	if (entity === PROFILE_ROW) {
 		for (const edit of profileRowEdits(profileId, { [field]: value }, current)) {
 			await recordRestore(edit);
@@ -363,8 +385,14 @@ function replacedText(row: PrunableRow): boolean {
  * An edit of something deleted that long ago keeps nothing, since there is no
  * field left to restore it in. Agents' rows always stay: approvals and answers
  * link to them, and there are few.
+ *
+ * Deleting a wording is not in the log, so `wordings` says which there still are.
  */
-export function prunableEdits(rows: PrunableRow[], cutoff: Date): number[] {
+export function prunableEdits(
+	rows: PrunableRow[],
+	cutoff: Date,
+	wordings: ReadonlySet<number> = new Set()
+): number[] {
 	const kept = new Set<number>();
 	const deleted = new Set<string>();
 	const items = new Map<string, { entity: HistoryEntity; rows: PrunableRow[] }>();
@@ -383,6 +411,7 @@ export function prunableEdits(rows: PrunableRow[], cutoff: Date): number[] {
 
 	for (const [key, item] of items) {
 		if (deleted.has(key)) continue;
+		if (item.entity === WORDING && !wordings.has(item.rows[0].target.id)) continue;
 		for (const field of historyFields(item.entity)) {
 			for (const row of sessionStarts(item.rows, item.entity, field).slice(-VERSIONS_ALWAYS_KEPT)) {
 				kept.add(row.id);
@@ -416,7 +445,11 @@ export async function pruneFieldHistory(days = FIELD_HISTORY_DAYS): Promise<numb
 			.from(capability_edits)
 			.where(eq(capability_edits.profile_id, id))
 			.orderBy(asc(capability_edits.id));
-		const ids = prunableEdits(rows, cutoff);
+		const wordings = await db
+			.select({ id: profile_field_variants.id })
+			.from(profile_field_variants)
+			.where(eq(profile_field_variants.profile_id, id));
+		const ids = prunableEdits(rows, cutoff, new Set(wordings.map((wording) => wording.id)));
 		for (let at = 0; at < ids.length; at += 1000) {
 			const batch = ids.slice(at, at + 1000);
 			await db.delete(capability_edits).where(inArray(capability_edits.id, batch));
