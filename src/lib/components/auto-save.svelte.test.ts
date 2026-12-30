@@ -137,28 +137,62 @@ describe('autoSaveField', () => {
 		field.destroy();
 	});
 
-	it('discards a stale save that resolves after a newer one', async () => {
-		const slow = deferred();
-		const fast = deferred();
-		const save = vi.fn().mockReturnValueOnce(slow.promise).mockReturnValueOnce(fast.promise);
+	it('runs one save at a time, the next against what the last one wrote', async () => {
+		const first = deferred();
+		const save = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
 		const onSaved = vi.fn();
 		const field = autoSaveField({ initial: 'a', save, onSaved });
 
-		field.set('b'); // starts the slow save
-		field.set('c'); // supersedes it
-		await settle();
+		field.set('b');
+		field.set('bc');
+		field.set('bcd');
+		await vi.advanceTimersByTimeAsync(0);
+		// Sent now, they would name 'a' as what they replace, and be refused.
+		expect(save).toHaveBeenCalledTimes(1);
+		expect(field.status).toBe('saving');
 
-		fast.resolve();
-		await settle();
-		expect(field.saved).toBe('c');
+		first.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(save.mock.calls).toEqual([
+			['b', 'a'],
+			['bcd', 'b']
+		]);
+		expect(field.saved).toBe('bcd');
+		expect(onSaved.mock.calls).toEqual([['bcd']]);
 
-		slow.resolve(); // late arrival from the superseded call
-		await settle();
-		expect(field.saved).toBe('c');
-		expect(onSaved).toHaveBeenCalledTimes(1);
-		expect(onSaved).toHaveBeenCalledWith('c');
-
+		// One step back is to before the typing, not to half of it.
+		field.undo();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(save).toHaveBeenLastCalledWith('a', 'bcd');
 		field.destroy();
+	});
+
+	it('still sends the last edit when the one before it fails', async () => {
+		const first = deferred();
+		const save = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+		const field = autoSaveField({ initial: 'a', save });
+		field.set('b');
+		field.set('bc');
+		first.reject(new Error('offline'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(save).toHaveBeenLastCalledWith('bc', 'a');
+		expect(field.status).toBe('saved');
+		field.destroy();
+	});
+
+	it('sends an edit that waited for a save, also after the field is gone', async () => {
+		const first = deferred();
+		const save = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+		const field = autoSaveField({ initial: 'a', save, debounceMs: 700 });
+		field.set('b');
+		field.flush();
+		field.set('bc');
+		// What leaving the page does.
+		field.flush();
+		field.destroy();
+		first.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(save).toHaveBeenLastCalledWith('bc', 'b');
 	});
 
 	it('re-runs when the value changed while a save was in flight', async () => {
