@@ -290,6 +290,35 @@ describe('writing', () => {
 	});
 });
 
+describe('the block for the review of a tailored CV', () => {
+	it('carries what applies to it, in their words, and what it means for a verdict', () => {
+		const text = formatDirectives(
+			[
+				directive('positioning', 'Play down my management work.', ['chat', 'documents']),
+				directive('writing_style', 'No em dashes.', ['chat', 'letters'])
+			],
+			'documents'
+		);
+		expect(text).toContain('- Play down my management work.');
+		expect(text).toContain('unless it is the only one showing a skill this job requires');
+		expect(text).not.toContain('No em dashes.');
+	});
+
+	it('is nothing at all when there is nothing, so the prompt is unchanged', () => {
+		expect(
+			formatDirectives([directive('writing_style', 'No em dashes.', ['letters'])], 'documents')
+		).toBe('');
+	});
+
+	it('is reached by positioning alone: the review writes nothing and hides no fact', () => {
+		expect(
+			DIRECTIVE_TOPIC_NAMES.filter((topic) =>
+				(DIRECTIVE_TOPICS[topic].appliesTo as string[]).includes('documents')
+			)
+		).toEqual(['positioning']);
+	});
+});
+
 describe('the topics on the AI Instructions page', () => {
 	it.each(DIRECTIVE_TOPIC_NAMES)('%s speaks to the person, not of them', (topic) => {
 		// The model's clause says "them"; shown as it was, the page read as the

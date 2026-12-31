@@ -46,15 +46,16 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profile_directives } from '#lib/server/db/schema.ts';
 
 /** Who reads a directive. The generator says which it is; nothing infers it. */
-export type DirectiveConsumer = 'chat' | 'letters' | 'answers';
+export type DirectiveConsumer = 'chat' | 'letters' | 'answers' | 'documents';
 
-export const DIRECTIVE_CONSUMERS: DirectiveConsumer[] = ['chat', 'letters', 'answers'];
+export const DIRECTIVE_CONSUMERS: DirectiveConsumer[] = ['chat', 'letters', 'answers', 'documents'];
 
 /** For the page, which names where a directive is used. */
 export const CONSUMER_LABELS: Record<DirectiveConsumer, string> = {
 	chat: 'Assistant chat',
 	letters: 'Letters & cheat sheets',
-	answers: 'Application answers'
+	answers: 'Application answers',
+	documents: 'CVs & resumes'
 };
 
 export interface DirectiveTopicDef {
@@ -77,6 +78,11 @@ export interface DirectiveTopicDef {
 	 * is one more thing for a model to get wrong on a card nobody reads twice.
 	 * Stored on the row all the same, so it can widen per row later without a
 	 * migration. The matcher is in none of them: see Rule 4 in the plan.
+	 *
+	 * `documents` is the review that picks a tailored CV's lines, and only
+	 * positioning reaches it. That review keeps or drops lines and writes none,
+	 * so a writing rule has nothing to act on there, and "never my age" would be
+	 * shown as kept on a document this cannot take it off.
 	 */
 	appliesTo: DirectiveConsumer[];
 }
@@ -92,7 +98,7 @@ export const DIRECTIVE_TOPICS = {
 		label: 'Positioning',
 		what: 'how to present them: what to lead with, what to play up or down',
 		shown: 'How to present you: what to lead with, what to play up or down.',
-		appliesTo: ['chat', 'letters', 'answers']
+		appliesTo: ['chat', 'letters', 'answers', 'documents']
 	},
 	writing_style: {
 		label: 'Writing style',
@@ -373,6 +379,37 @@ function formatForWriter(directives: Directive[], ceiling: number): string {
 }
 
 /**
+ * The block for the review that picks a tailored CV's lines. It judges lines
+ * and writes none, so it needs to know what following one means for a verdict.
+ *
+ * Opens with a line break, and is nothing at all when there is nothing: the
+ * review prompt then reads as if the slot were not there, which is the prompt
+ * the tailoring golden set measures.
+ */
+function formatForDocuments(directives: Directive[], ceiling: number): string {
+	if (directives.length === 0) return '';
+
+	const frame = (lines: string[]) =>
+		[
+			'',
+			'How the applicant asked to be presented, in their own words:',
+			'',
+			...lines,
+			'',
+			'Follow it in your verdicts. A line showing what they want to lead with or play up is ' +
+				'a KEEP, and a MUST before other lines when it also helps for this job. A line that is ' +
+				'mainly about what they want played down is a DROP, unless it is the only one showing a ' +
+				'skill this job requires. It says nothing about the other lines: judge those as you ' +
+				'would without it. Where it decides a verdict, say in the reason that they asked for it.',
+			''
+		].join('\n');
+
+	const line = (d: Directive) => `- ${d.statement}`;
+	const fitted = fitStatements(directives, frame([]).length + directives.length * 20, ceiling);
+	return frame(fitted.directives.map(line));
+}
+
+/**
  * The block for one consumer. Pure: data in, prompt text out.
  *
  * Filters on the rows' own `applies_to`, not on the topic's default, because
@@ -384,9 +421,9 @@ export function formatDirectives(
 	ceiling = DIRECTIVES_CEILING_CHARS
 ): string {
 	const applicable = directives.filter((d) => d.appliesTo.includes(consumer));
-	return consumer === 'chat'
-		? formatForChat(applicable, ceiling)
-		: formatForWriter(applicable, ceiling);
+	if (consumer === 'chat') return formatForChat(applicable, ceiling);
+	if (consumer === 'documents') return formatForDocuments(applicable, ceiling);
+	return formatForWriter(applicable, ceiling);
 }
 
 /**

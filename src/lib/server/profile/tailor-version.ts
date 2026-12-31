@@ -31,6 +31,7 @@ import {
 	chooseFieldVariants,
 	variantDecisions
 } from '#lib/server/profile/tailor-field-variants.ts';
+import { directivesText } from '#lib/server/ai-chat/directives.ts';
 import { createAndGenerateAiChat } from '#lib/server/ai-chat/utils.ts';
 import { COMPACT_COLUMNS } from '#lib/server/jobs/compact-description.ts';
 import { defaultBaseSlug, upsertTailoredVersion, persistDecisions } from './tailor-version/store';
@@ -162,7 +163,9 @@ export async function tailorVersionForApplication(opts: {
 		job,
 		docType,
 		baseSlug: effectiveBase,
-		sections: await documentSectionsFor(profileId, template)
+		sections: await documentSectionsFor(profileId, template),
+		// '' on a failed read: a document made without it beats none.
+		positioning: await directivesText(profileId, 'documents')
 	});
 	const { ranker, budgetChars, targetPages, query } = prepared;
 

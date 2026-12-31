@@ -10,6 +10,7 @@
 		faClipboardList,
 		faComments,
 		faEnvelopeOpenText,
+		faFileLines,
 		faHandshake,
 		faIndustry,
 		faListCheck,
@@ -69,7 +70,8 @@
 	const USED_IN: Record<string, IconDefinition> = {
 		chat: faComments,
 		letters: faEnvelopeOpenText,
-		answers: faListCheck
+		answers: faListCheck,
+		documents: faFileLines
 	};
 
 	const held = $derived(data.topics.filter((topic) => topic.live));

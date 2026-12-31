@@ -119,8 +119,8 @@ const editDirectives: CapabilityDef = {
 	},
 
 	contract: `Their AI Instructions: what they want kept to from now on, across every
-job and application — by you, and by the app's cover letters and
-application answers. One statement per topic:
+job and application — by you, the app's letters and answers and, for
+positioning, its tailored CVs. One statement per topic:
 
 ${topicLines}
 

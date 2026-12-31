@@ -510,6 +510,31 @@ describe('selectionPromptVariables', () => {
 		expect(user).toContain(shortlist.text);
 	});
 
+	it('shows how they asked to be presented, between the job and the shortlist', () => {
+		const template = promptTemplates.tailor_resume_selection;
+		const vars = selectionPromptVariables({
+			title: 'Engineer',
+			company: 'Acme Corp',
+			description: { text: 'x', compacted: false },
+			required: ['Go'],
+			preferred: ['Rust'],
+			positioning: '\nLead with my open-source work.\n',
+			shortlist
+		});
+		expect(renderPrompt(template.user_prompt, vars)).toContain(
+			'as a plus: Rust\n\nLead with my open-source work.\n\nThe shortlist.'
+		);
+	});
+
+	it('leaves no trace of it when they asked for nothing', () => {
+		// The golden set measures the prompt without it, so that has to be the
+		// prompt everyone who gave no instruction gets.
+		const vars = fill({ text: 'x', compacted: false });
+		expect(renderPrompt(promptTemplates.tailor_resume_selection.user_prompt, vars)).toContain(
+			'as a plus: Team Coaching\n\nThe shortlist.'
+		);
+	});
+
 	it('says an empty list is empty rather than leaving a blank', () => {
 		const vars = fill({ text: null, compacted: false }, [], []);
 		expect(vars['job.skills_required']).toBe('none listed');
