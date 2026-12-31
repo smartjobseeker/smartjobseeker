@@ -6,7 +6,8 @@
  * too ("Go — Harbour master at Acme Corp"). So a text cleared from the log would
  * still be read there as a name, and the records take the present name instead.
  *
- * Records of something deleted keep theirs: what was deleted stays on record.
+ * What was deleted stays on record by its own name, with the present name of what
+ * it was in.
  */
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
@@ -29,8 +30,14 @@ import { readOwnedRow, readOwnedRows } from './write';
 type Values = Record<string, unknown>;
 type Target = { id: number; label: string };
 
-/** The present names of one item and of everything under it, by section and id. */
-export type PresentNames = Map<ProfileResourceName, Map<number, { label: string; name: string }>>;
+/**
+ * The present names of one item and of everything under it, by section and id.
+ * Null for a row of such a section that is under something else.
+ */
+export type PresentNames = Map<
+	ProfileResourceName,
+	Map<number, { label: string; name: string } | null>
+>;
 
 /** Null when the field is no part of the item's name, so no record has it there. */
 export async function presentNames(item: HistoryItem, field: string): Promise<PresentNames | null> {
@@ -45,41 +52,62 @@ export async function presentNames(item: HistoryItem, field: string): Promise<Pr
 	if (labelWith('a') === labelWith('b')) return null;
 
 	const names: PresentNames = new Map();
-	const add = async (name: ProfileResourceName, rows: SectionRow[]) => {
+	const add = async (
+		name: ProfileResourceName,
+		all: SectionRow[],
+		isUnder: (row: SectionRow) => boolean = () => true
+	) => {
 		const { rowLabel, shortLabel } = PROFILE_RESOURCES[name];
 		names.set(
 			name,
 			new Map(
-				rows.map((r) => [Number(r.id), { label: rowLabel(r), name: (shortLabel ?? rowLabel)(r) }])
+				all.map((r) => [
+					Number(r.id),
+					isUnder(r) ? { label: rowLabel(r), name: (shortLabel ?? rowLabel)(r) } : null
+				])
 			)
 		);
-		const ids = new Set(rows.map((r) => Number(r.id)));
+		const ids = new Set(all.filter(isUnder).map((r) => Number(r.id)));
 		for (const child of PROFILE_RESOURCE_NAMES) {
 			const { owner } = PROFILE_RESOURCES[child];
 			if (owner.via !== 'parent' || owner.parent !== name) continue;
-			const under = await readOwnedRows(child, actor);
-			await add(
-				child,
-				under.filter((r) => ids.has(Number(r[owner.key])))
-			);
+			await add(child, await readOwnedRows(child, actor), (r) => ids.has(Number(r[owner.key])));
 		}
 	};
 	await add(section, [row]);
 	return names;
 }
 
-function split(capability: string): [verb: string, section: ProfileResourceName] {
+/** What a verb does to a picture, the logo or a link of an entry, after the entry's section. */
+const ON_ENTRY = '_(screenshots?|logo|related_link)$';
+
+/**
+ * The verb and the section of a record. `onEntry`: it is about something the
+ * entry has, and its target is that entry whatever the verb.
+ */
+function split(capability: string) {
 	const at = capability.indexOf('_');
-	return [capability.slice(0, at), capability.slice(at + 1) as ProfileResourceName];
+	const rest = capability.slice(at + 1);
+	const section = rest.replace(new RegExp(ON_ENTRY), '');
+	return {
+		verb: capability.slice(0, at),
+		section: section as ProfileResourceName,
+		onEntry: section !== rest
+	};
 }
 
-/** The records about these sections, whatever was done to them. */
+/** An edit or a delete of a related link, whose target is the link itself. */
+const isLink = (capability: string) =>
+	capability.endsWith('_related_link') && !split(capability).onEntry;
+
+/** The records about these sections, whatever was done to them, and about links. */
 function about(column: PgColumn, names: PresentNames): SQL {
 	const sections = sql.join(
-		[...names.keys()].map((name) => sql`${name}`),
+		[...names.keys(), 'related_link'].map((name) => sql`${name}`),
 		sql`, `
 	);
-	return sql`substring(${column} from position('_' in ${column}) + 1) in (${sections})`;
+	const rest = sql`substring(${column} from position('_' in ${column}) + 1)`;
+	return sql`regexp_replace(${rest}, ${ON_ENTRY}, '') in (${sections})`;
 }
 
 /**
@@ -122,7 +150,14 @@ export async function renameInHistory(
 		);
 
 	const presentOf = (capability: string, id: number) =>
-		names.get(split(capability)[1])?.get(Number(id));
+		names.get(split(capability).section)?.get(Number(id));
+
+	// A reorder is about the profile, and so is a request or a proposal to add:
+	// their target's id is no row of the section.
+	const namesRow = (capability: string, verbs: string[]) => {
+		const { verb, onEntry } = split(capability);
+		return onEntry || !verbs.includes(verb);
+	};
 
 	// What these items were called before, for the records that name one as the
 	// parent of something else.
@@ -130,18 +165,28 @@ export async function renameInHistory(
 	const renamed = new Map(oldTexts.map((text) => [text, present]));
 	for (const { capability, target } of edits) {
 		const now = presentOf(capability, target.id)?.label;
-		if (now && split(capability)[0] !== 'reorder') renamed.set(target.label, now);
+		if (now && namesRow(capability, ['reorder'])) renamed.set(target.label, now);
 	}
 	const parentName = (value: unknown) =>
 		typeof value === 'string' ? (renamed.get(value) ?? value) : value;
 
 	const relabel = <T extends Target>(capability: string, target: T): T => {
 		const now = presentOf(capability, target.id);
-		return now ? { ...target, label: now.label } : target;
+		if (now) return { ...target, label: now.label };
+		const { section } = split(capability);
+		// Not there any more: its own name stays, and what it was in is renamed.
+		const gone = names.has(section) && now === undefined;
+		if (!gone || PROFILE_RESOURCES[section].owner.via !== 'parent') return target;
+		const old = [...renamed.keys()].find((name) => target.label.endsWith(` — ${name}`));
+		if (!old) return target;
+		return { ...target, label: target.label.slice(0, -old.length) + renamed.get(old) };
 	};
 
 	const values = (capability: string, held: Values): Values => {
-		const [verb, section] = split(capability);
+		const { verb, section, onEntry } = split(capability);
+		if (isLink(capability))
+			return 'entry' in held ? { ...held, entry: parentName(held.entry) } : held;
+		if (onEntry) return held;
 		const next = { ...held };
 		const { owner } = PROFILE_RESOURCES[section];
 		if (owner.via === 'parent') {
@@ -174,10 +219,6 @@ export async function renameInHistory(
 			? (Object.fromEntries(keys.map((key) => [key, after[key]])) as Partial<T>)
 			: null;
 	};
-
-	// A reorder is about the profile, and so is a request or a proposal to add:
-	// their target's id is no row of the section.
-	const namesRow = (capability: string, verbs: string[]) => !verbs.includes(split(capability)[0]);
 
 	for (const row of edits) {
 		const set = changed(row, {
