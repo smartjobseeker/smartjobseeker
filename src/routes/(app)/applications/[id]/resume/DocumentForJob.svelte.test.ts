@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import type { WordingState } from '#lib/field-variants.ts';
 import type { ItemGroup } from '#lib/tailoring.ts';
 import type { DocumentForJobProps } from './document-for-job';
 
@@ -191,6 +192,52 @@ describe('what the page leads with', () => {
 		await fireEvent.click(useGeneral());
 		const form = screen.getByRole('button', { name: 'Backend Engineer' }).closest('form');
 		expect(new FormData(form!).get('template')).toBe('citrus');
+	});
+
+	test('goes out as recorded, whatever the options were left on', async () => {
+		mount({
+			app: { cv_type_sent: 'resume', cv_version_sent: 'frontend' },
+			items: [SKILLS],
+			document: DOCUMENT
+		});
+		await fireEvent.click(options());
+		await fireEvent.click(screen.getByRole('button', { name: 'CV' }));
+
+		const edit = document.querySelector<HTMLFormElement>('form[action="?/setItemState"]');
+		expect(new FormData(edit!).get('doc_type')).toBe('resume');
+		await fireEvent.click(screen.getByRole('button', { name: 'Use another version' }));
+		const form = screen.getByRole('button', { name: 'Backend Engineer' }).closest('form');
+		expect(new FormData(form!).get('cv_type_sent')).toBe('resume');
+	});
+
+	test('a version deleted after it was sent, by name and without a document', () => {
+		mount({ app: { cv_type_sent: 'resume', cv_version_sent: 'old-one' } });
+		expect(screen.getByRole('heading', { name: /old-one/ })).toBeTruthy();
+		expect(screen.getByText(/deleted since, so it can't be shown/)).toBeTruthy();
+	});
+
+	test('says which text stays in its own language, when that is being changed', async () => {
+		mount({
+			tailored: TAILORED,
+			app: { cv_type_sent: 'resume', cv_version_sent: 'app-25' },
+			wordings: [
+				{
+					key: 'profile:1:title',
+					label: 'Professional Title',
+					context: null,
+					options: [{ id: 5, onlyHere: true }],
+					pickedId: 5
+				} as unknown as WordingState
+			],
+			availableLocales: [
+				{ code: 'en', label: 'English', nativeLabel: 'English' },
+				{ code: 'nl', label: 'Dutch', nativeLabel: 'Nederlands' }
+			]
+		});
+		await fireEvent.click(options());
+		expect(screen.queryByText(/won't be translated/)).toBeNull();
+		await fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'nl' } });
+		expect(screen.getByText(/won't be translated: Professional Title/)).toBeTruthy();
 	});
 
 	test('a general version that goes out instead, and the way back', () => {

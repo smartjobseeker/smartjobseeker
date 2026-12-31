@@ -13,12 +13,13 @@
 	import type { DocumentForJobData } from './document-for-job';
 
 	let {
+		app,
 		choice,
 		versions,
 		defaultBase,
 		current = null,
 		disabled = false
-	}: Pick<DocumentForJobData, 'versions' | 'defaultBase'> & {
+	}: Pick<DocumentForJobData, 'app' | 'versions' | 'defaultBase'> & {
 		choice: DocumentChoice;
 		/** The general version that goes out now, '' for the plain document. */
 		current?: string | null;
@@ -26,14 +27,30 @@
 	} = $props();
 
 	/**
+	 * How it goes out now. Not what the options stand on: that may not be saved,
+	 * and nothing here shows it.
+	 */
+	const goesOut = $derived(
+		app.cv_type_sent
+			? {
+					type: app.cv_type_sent === 'cv' ? ('cv' as const) : ('resume' as const),
+					template: app.cv_template_sent ?? '',
+					locale: app.cv_locale_sent ?? ''
+				}
+			: { type: choice.docType, template: choice.templateSlug, locale: choice.localeCode }
+	);
+
+	/**
 	 * The plain document only where it can be sent: with a public version set,
 	 * its address shows that one instead.
 	 */
 	const listed = $derived(
 		[
-			...(defaultBase?.[choice.docType]
+			...(defaultBase?.[goesOut.type]
 				? []
-				: [{ slug: '', name: `Your plain ${choice.docLabel} (no version)` }]),
+				: [
+						{ slug: '', name: `Your plain ${goesOut.type === 'cv' ? 'CV' : 'resume'} (no version)` }
+					]),
 			...versions
 		].filter((version) => version.slug !== current)
 	);
@@ -89,9 +106,9 @@
 				}}
 				class="absolute top-full left-0 z-40 mt-1 w-64 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-1 text-left shadow-lg"
 			>
-				<input type="hidden" name="cv_type_sent" value={choice.docType} />
-				<input type="hidden" name="template" value={choice.templateSlug} />
-				<input type="hidden" name="locale" value={choice.localeCode} />
+				<input type="hidden" name="cv_type_sent" value={goesOut.type} />
+				<input type="hidden" name="template" value={goesOut.template} />
+				<input type="hidden" name="locale" value={goesOut.locale} />
 				<div class="max-h-64 overflow-y-auto">
 					{#each listed as version (version.slug)}
 						<button

@@ -246,6 +246,27 @@ describe.each([
 		expect(button('Show COBOL')).toBeTruthy();
 	});
 
+	test('a group with nothing but skills kept off every document stays, so they can be put on', () => {
+		const [role, group] = ITEMS;
+		mount(template, {
+			items: [role, { ...group, words: [], rows: group.rows.filter((r) => r.profileOnly) }],
+			document: {
+				profile: {
+					...profile,
+					tech_skill_categories: [
+						{ id: 4, name: 'Backend', tech_skills: [{ id: 41, name: 'COBOL' }] }
+					]
+				},
+				template,
+				type: 'resume',
+				versionId: null,
+				locale: 'en'
+			}
+		});
+		expect(button('Show COBOL')).toBeTruthy();
+		expect(button('+1 more')).toBeNull();
+	});
+
 	test('lets a title be typed in where it stands', async () => {
 		mount(template);
 		await fireEvent.click(button('Change the professional title')!);
