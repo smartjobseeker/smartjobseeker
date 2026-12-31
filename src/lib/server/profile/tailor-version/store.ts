@@ -48,7 +48,13 @@ interface TailoredVersion {
 	baseSlug: string;
 	jobTitle: string;
 	company: string;
+	/** The version the application had when a run began, null for none. A run that
+	 *  finds it gone by the end makes no other. */
+	began?: number | null;
 }
+
+/** What a run ends with when its version is not the application's any more. */
+const VERSION_GONE = 'This version was deleted, or kept as a general one, during tailoring.';
 
 /**
  * Create the application's version, or reuse the one it already has.
@@ -88,6 +94,8 @@ async function writeTailoredVersion(opts: TailoredVersion): Promise<number> {
 		columns: { id: true },
 		with: { extension_links: { columns: { extended_id: true } } }
 	});
+
+	if (opts.began && existing?.id !== opts.began) throw new Error(VERSION_GONE);
 
 	if (existing) {
 		// Regenerating against a different library version has to move the
@@ -156,9 +164,11 @@ export function persistDecisions(versionId: number, decisions: Decision[]): Prom
 			.select({ applicationId: profile_versions.application_id })
 			.from(profile_versions)
 			.where(eq(profile_versions.id, versionId))
-			.for('update');
+			// Not `update`: that also holds up the foreign key of a row the applicant
+			// adds, and the two could then wait for each other.
+			.for('no key update');
 		if (!version?.applicationId) {
-			throw new Error('This version was deleted, or kept as a general one, during tailoring.');
+			throw new Error(VERSION_GONE);
 		}
 
 		// By what the row is now: one the applicant changed since is theirs.

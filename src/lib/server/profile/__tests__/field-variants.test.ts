@@ -691,6 +691,12 @@ describe('the tailoring run’s choice', () => {
 		expect(scoreFor(9)).toBeLessThan(scoreFor(10) ?? 0);
 	});
 
+	it('passes over a wording that is written in another language only', async () => {
+		const choices = await choose([ofRole(1, 9, { value: '', note: 'Python' }), python(9, 2)]);
+		expect(choices.map((c) => c.variant.id)).toEqual([2]);
+		expect(await choose([ofRole(1, 9, { value: '', note: 'Python' })])).toEqual([]);
+	});
+
 	it('keeps the profile’s own value on a tie', async () => {
 		// A wording that says nothing the job asks for scores the same nothing as
 		// the title it would replace, and a tie is not evidence.

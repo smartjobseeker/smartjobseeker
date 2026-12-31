@@ -125,6 +125,40 @@ describeDb('a job’s document, changed by the applicant', () => {
 			expect(await languages()).toEqual(['nl']);
 		});
 
+		it('is refused for another profile’s application or row', async () => {
+			await client.query(`insert into profiles (id, user_id, name) values (202, 'alex', 'Sam')`);
+			await client.query(
+				`insert into work_experiences (id, profile_id, name, position, location, description, summary)
+				 values (2, 202, 'Acme Corp', 'Baker', '', '', '')`
+			);
+			const by = (profileId: number, entityId: number) =>
+				sjs.edits.setWordingForApplication({
+					...{ profileId, applicationId: APP, baseSlug: '', ...position, entityId },
+					choice: { text: 'Mine now' }
+				});
+			await expect(by(202, 2)).rejects.toThrow('Application not found');
+			await expect(by(ALEX, 2)).rejects.toThrow('Item not found');
+			expect(await texts()).toEqual([]);
+		});
+
+		it('is English when the language is none we know', async () => {
+			await write('Tech Lead', 'xx');
+			expect(await prints('en')).toBe('Tech Lead');
+			expect(await rows(`select 1 from profile_translations where locale = 'xx'`)).toEqual([]);
+		});
+
+		it('reads no translation that is another profile’s', async () => {
+			await client.query(`insert into profiles (id, user_id, name) values (202, 'alex', 'Sam')`);
+			await client.query(
+				`insert into profile_translations (profile_id, entity_type, entity_id, field, locale, value)
+				 values (202, 'work_experience', ${ROLE}, 'position', 'fr', 'Chef')`
+			);
+			await write('Technisch leider', 'nl');
+			expect(await rows(`select value from profile_translations where locale = 'fr'`)).toEqual([
+				{ value: 'Chef' }
+			]);
+		});
+
 		it('leaves the wording picked here in English', async () => {
 			await sjs.edits.setWordingForApplication({
 				profileId: ALEX,
@@ -228,6 +262,49 @@ describeDb('a job’s document, changed by the applicant', () => {
 			expect(await prints('en')).toBe('Lead Engineer');
 		});
 
+		it('stays when the profile’s own is chosen after another wording', async () => {
+			await sjs.store.persistDecisions(VERSION, decisions);
+			await chooses(22);
+			await chooses(null);
+			await sjs.store.persistDecisions(VERSION, decisions);
+			expect(await prints('en')).toBe('Lead Engineer');
+		});
+
+		it('does not wait on the version for an item that is hidden meanwhile', async () => {
+			await client.query('begin');
+			await client.query(`select id from profile_versions where id = ${VERSION} for no key update`);
+			await sjs.edits.setItemStateForApplication({
+				profileId: ALEX,
+				applicationId: APP,
+				baseSlug: '',
+				entityType: 'work_experience',
+				entityId: ROLE,
+				on: false
+			});
+			await client.query('commit');
+			expect(await stored()).toHaveLength(1);
+		});
+
+		it('makes no other version for a run that began with one that is gone', async () => {
+			const run = (began: number | null) =>
+				sjs.store.upsertTailoredVersion({
+					profileId: ALEX,
+					applicationId: APP,
+					baseSlug: '',
+					jobTitle: 'Developer',
+					company: 'Acme Corp',
+					began
+				});
+			expect(await run(VERSION)).toBe(VERSION);
+			await sjs.library.promoteToLibrary({ profileId: ALEX, applicationId: APP });
+			await expect(run(VERSION)).rejects.toThrow('was deleted');
+			await client.query(`delete from profile_versions where id = ${VERSION}`);
+			await expect(run(VERSION)).rejects.toThrow('was deleted');
+			expect(await rows('select id from profile_versions')).toEqual([]);
+			// An application that never had one gets its first.
+			expect(await run(null)).toBeGreaterThan(0);
+		});
+
 		it('waits for a change that is being saved, and does not fail on it', async () => {
 			await sjs.store.persistDecisions(VERSION, decisions);
 			await client.query('begin');
@@ -273,6 +350,23 @@ describeDb('a job’s document, changed by the applicant', () => {
 				await client.query(`update applications set cv_locale_sent = 'de'`);
 				await sjs.sent.recordTailored(ALEX, APP, before, made);
 				expect(await record()).toEqual({ ...made, cv_locale_sent: 'de' });
+			});
+
+			it('is read and recorded for the profile’s own application alone', async () => {
+				await client.query(`update applications set cv_version_sent = 'general'`);
+				const before = await sjs.sent.readSentRecord(ALEX, APP);
+				expect(await sjs.sent.readSentRecord(202, APP)).toBeUndefined();
+				await sjs.sent.recordTailored(202, APP, before, made);
+				expect(await record()).toMatchObject({ cv_version_sent: 'general' });
+			});
+
+			it('records nothing for a version that is another application’s', async () => {
+				await client.query(`update applications set cv_version_sent = 'general'`);
+				const before = await sjs.sent.readSentRecord(ALEX, APP);
+				await client.query(`insert into applications (id, profile_id) values (32, ${ALEX})`);
+				await client.query(`update profile_versions set application_id = 32`);
+				await sjs.sent.recordTailored(ALEX, APP, before, made);
+				expect(await record()).toMatchObject({ cv_version_sent: 'general' });
 			});
 
 			it('records nothing for a version that is gone', async () => {

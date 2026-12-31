@@ -144,6 +144,14 @@ export async function tailorVersionForApplication(opts: {
 		opts.template !== undefined ? opts.template : (application.cv_template_sent ?? null);
 	const locale = opts.locale !== undefined ? opts.locale : (application.cv_locale_sent ?? null);
 
+	const began = await db.query.profile_versions.findFirst({
+		where: and(
+			eq(profile_versions.profile_id, profileId),
+			eq(profile_versions.application_id, applicationId)
+		),
+		columns: { id: true }
+	});
+
 	const profile = await getProfileByIdentifier(profileId);
 	if (!profile) throw new Error('Profile not found.');
 
@@ -245,7 +253,8 @@ export async function tailorVersionForApplication(opts: {
 		applicationId,
 		baseSlug: effectiveBase,
 		jobTitle: text(job.title),
-		company: text(job.company)
+		company: text(job.company),
+		began: began?.id ?? null
 	});
 	await persistDecisions(versionId, decisions);
 

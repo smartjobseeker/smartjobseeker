@@ -365,7 +365,10 @@ describe('an application, exported and imported again', () => {
 	it('brings back what it says in other languages, also where it has no English', async () => {
 		const own = { ...rows.text, value: '' };
 		stored.set('profile_field_variants', [own]);
-		stored.set('profile_translations', [{ id: 70, locale: 'nl', value: 'Hoofdontwikkelaar' }]);
+		stored.set('profile_translations', [
+			{ id: 70, locale: 'nl', value: 'Hoofdontwikkelaar' },
+			{ id: 70, locale: 'xx', value: 'No language of ours' }
+		]);
 		await roundTrip();
 		const text = inserted.find((row) => row.table === 'profile_field_variants')!;
 		expect(text.values.value).toBe('');

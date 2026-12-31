@@ -322,4 +322,15 @@ describe('a profile, exported and imported again', () => {
 		);
 		expect(missing).toEqual([]);
 	});
+
+	it('keeps a wording that has a text in another language only', async () => {
+		inserted.length = 0;
+		stored = profileWithEverything();
+		(stored.field_variants as Row[])[0].value = '';
+		const { data } = await buildProfileExport(1);
+		stored = undefined;
+		await importExportData(data, 'u1');
+		const variant = inserted.find((row) => row.table === 'profile_field_variants');
+		expect(variant?.values).toMatchObject({ value: '' });
+	});
 });

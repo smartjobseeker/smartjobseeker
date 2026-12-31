@@ -114,7 +114,11 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	inDirectTransaction: (work: () => Promise<unknown>) => work()
 }));
 
-import { profile_field_variants, profile_version_overrides } from '#lib/server/db/schema.ts';
+import {
+	profile_field_variants,
+	profile_version_overrides,
+	profile_versions
+} from '#lib/server/db/schema.ts';
 import { variantTargetKey } from '#lib/field-variants.ts';
 import {
 	createFieldVariant,
@@ -268,13 +272,15 @@ describe('setVersionWording', () => {
 
 	// The choice has to be there for the next run to see: it read no row as no
 	// choice, and picked the same wording again.
-	it('takes a run’s own pick back off for "my own value"', async () => {
+	it('takes every wording a run can pick off for "my own value"', async () => {
 		versions.push({ id: JOB, extension_links: [] });
+		tables.set(profile_versions, [{ applicationId: 31 }]);
 		tables.set(profile_field_variants, [ofRole(1, 9), ofRole(2, 9)]);
 		tables.set(profile_version_overrides, [pick(JOB, 2, 'include', 'ai')]);
 		expect(await setRole9(JOB, null)).toBe(true);
 		expect(inserts).toHaveLength(1);
 		expect(inserts[0].values).toMatchObject([
+			{ version_id: JOB, entity_id: 1, action: 'exclude', source: 'user' },
 			{ version_id: JOB, entity_id: 2, action: 'exclude', source: 'user' }
 		]);
 	});

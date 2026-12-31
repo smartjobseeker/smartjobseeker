@@ -10,7 +10,7 @@ import type { ProfileActor } from './types';
  * They wait for the message that says so (`legal/notices.ts`), as Basic Info and
  * the translations do. The other sections were on Recent Changes already.
  */
-const NEW_WITH_FIELD_HISTORY = /_(skill|skill_category)$/;
+const NEW_WITH_FIELD_HISTORY = /^[a-z]+_(skill|skill_category)$/;
 
 /**
  * Write one line of history, if this actor is one whose changes are history.

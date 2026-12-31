@@ -706,17 +706,18 @@ export function setVersionWording(opts: {
 }): Promise<boolean> {
 	return inDirectTransaction(async () => {
 		// A tailoring run writing its choices waits for this, or this for it.
-		await db
-			.select({ id: profile_versions.id })
+		const [version] = await db
+			.select({ applicationId: profile_versions.application_id })
 			.from(profile_versions)
 			.where(eq(profile_versions.id, opts.versionId))
-			.for('update');
-		return writeVersionWording(opts);
+			.for('no key update');
+		return writeVersionWording(opts, version?.applicationId != null);
 	});
 }
 
 async function writeVersionWording(
-	opts: Parameters<typeof setVersionWording>[0]
+	opts: Parameters<typeof setVersionWording>[0],
+	forOneJob: boolean
 ): Promise<boolean> {
 	const { profileId, versionId, entity, entityId, field, variantId } = opts;
 
@@ -728,15 +729,6 @@ async function writeVersionWording(
 	);
 	const targetIds = targetVariants.map((v) => v.id);
 	if (variantId !== null && !targetIds.includes(variantId)) return false;
-
-	const pickedByRun =
-		variantId === null && targetIds.length > 0
-			? (await wordingRowsFor([versionId]))
-					.filter(
-						(r) => r.action === 'include' && r.source !== 'user' && targetIds.includes(r.entity_id)
-					)
-					.map((r) => r.entity_id)
-			: [];
 
 	// Clear what this version said about the target first, in every branch.
 	// Setting one is a replacement, not an addition, and choosing the profile's
@@ -775,8 +767,9 @@ async function writeVersionWording(
 
 	if (targetIds.length === 0) return true;
 	// Everything that would otherwise speak for the field on this version: a
-	// wording a version it builds on picked, one a run picked here, and one a
-	// template uses by default. Each gets "not this one here".
+	// wording a version it builds on picked, one a template uses by default, and
+	// on a job's version any that a run can pick, now or later. Each gets "not
+	// this one here".
 	const inherited = (await versionChainFor(profileId, versionId)).slice(1);
 	const pickedAbove =
 		inherited.length > 0
@@ -790,7 +783,8 @@ async function writeVersionWording(
 			.from(profile_field_variant_templates)
 			.where(inArray(profile_field_variant_templates.variant_id, targetIds))
 	).map((r) => r.id);
-	const silenced = new Set([...pickedAbove, ...pickedByRun, ...templateDefaults]);
+	const forARun = forOneJob ? targetVariants.filter((v) => !v.version_id).map((v) => v.id) : [];
+	const silenced = new Set([...pickedAbove, ...forARun, ...templateDefaults]);
 	if (silenced.size === 0) return true;
 	await db
 		.insert(profile_version_overrides)
