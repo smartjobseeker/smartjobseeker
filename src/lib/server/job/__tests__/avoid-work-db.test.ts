@@ -37,6 +37,21 @@ vi.mock('#lib/server/llm/typesafe.ts', () => ({
 	}
 }));
 
+// Redis, as far as the daily count goes: a hash.
+const counts: Record<string, number> = {};
+vi.mock('#lib/server/queue/redis-fail-open.js', () => {
+	const batch = {
+		hincrby: (_key: string, account: string, by: number) => {
+			counts[account] = (counts[account] ?? 0) + by;
+			return batch;
+		},
+		expire: () => batch,
+		exec: async () => []
+	};
+	const client = { hgetall: async () => ({ ...counts }), multi: () => batch };
+	return { failOpen: (_op: string, _without: string, run: (c: unknown) => unknown) => run(client) };
+});
+
 const SCRATCH = 'sjs_test_avoid_work';
 const PROFILE = 403;
 const TITLES = ['Defence engineer', 'Sales engineer', 'Baker', 'Skipped', 'Archived'];
@@ -102,6 +117,7 @@ describeDb("work they don't want", () => {
 	beforeEach(() => {
 		asked.length = 0;
 		jev.fails = [];
+		for (const account of Object.keys(counts)) delete counts[account];
 	});
 
 	const avoid = (...kinds: string[]) =>
@@ -171,5 +187,33 @@ describeDb("work they don't want", () => {
 		asked.length = 0;
 		expect((await store.judgeAvoidedWork({ limit: 100, except: [2] })).judged).toEqual([]);
 		expect((await store.judgeAvoidedWork({ matchIds: [2] })).judged).toEqual([2]);
+	});
+
+	it('stops for the day once an account had its share, and counts every call', async () => {
+		await avoid('Gardening');
+		await sweep();
+		expect(counts).toEqual({ alex: 3 });
+
+		counts.alex = 10_000;
+		asked.length = 0;
+		await avoid('Baker', 'Cooking');
+		expect((await sweep()).judged).toEqual([]);
+		expect(asked).toEqual([]);
+		// Not asked yet holds nothing against a job, and what is known still counts.
+		expect(await totals()).toEqual([90, 90, 18]);
+	});
+
+	it('forgets old answers in the end, never those of the kinds on the list', async () => {
+		const old = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`Old ${i}`, 0.1]));
+		await client.query(
+			`UPDATE job_matches SET avoid_work = jsonb_set(avoid_work, '{answers}', avoid_work->'answers' || $1::jsonb) WHERE id = 3`,
+			[JSON.stringify(old)]
+		);
+		await sweep();
+		const { rows } = await client.query(
+			`SELECT avoid_work->'answers' a FROM job_matches WHERE id = 3`
+		);
+		expect(Object.keys(rows[0].a)).toHaveLength(22);
+		expect(rows[0].a).toMatchObject({ Baker: 0.9, Cooking: 0.1 });
 	});
 });

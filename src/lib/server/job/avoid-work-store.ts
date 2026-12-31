@@ -9,7 +9,8 @@
  * (worker/avoid-work.ts), which also picks up whatever failed here.
  *
  * The house pays: a posting is a hundredth of a cent, so it is counted against
- * the daily limit (llm/spend-limit.ts) and not against anyone's plan. It writes
+ * the daily limit (llm/spend-limit.ts) and not against anyone's plan. An account
+ * gets so many a day (avoid-work-allowance.ts). It writes
  * no `ai_chats` row either. The answers on the match are the record, and a row
  * per job would store every posting once more for each change of the list.
  */
@@ -18,6 +19,7 @@ import type { AvoidWorkAnswers } from '#lib/avoid-work.ts';
 import { config } from '#lib/server/config.ts';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
 import { DailySpendLimitReached } from '#lib/server/llm/spend-limit.ts';
+import { accountsOverAllowance, countChecks } from './avoid-work-allowance.ts';
 import { isOversize, systemOne } from '#lib/server/llm/typesafe.ts';
 import {
 	AVOID_WORK_FINGERPRINT,
@@ -36,6 +38,7 @@ export type AvoidWorkScope = { matchIds: number[] } | { limit: number; except?: 
 
 type PendingRow = AvoidWorkPosting & {
 	id: number;
+	account: string;
 	kinds: string[];
 	held: AvoidWorkAnswers | null;
 };
@@ -46,7 +49,11 @@ const CONCURRENCY = 4;
 /** This many failures in a row means the provider is down, not the posting. */
 const GIVE_UP_AFTER = 5;
 
-function pending(scope: AvoidWorkScope): Promise<PendingRow[]> {
+/** Answers kept for kinds no longer on the list, so one put back asks nothing. */
+const KEEP_REMOVED = 20;
+
+async function pending(scope: AvoidWorkScope): Promise<PendingRow[]> {
+	const over = await accountsOverAllowance();
 	const which: SQL =
 		'matchIds' in scope
 			? sql`jm.id IN (${sqlJoin(scope.matchIds)})`
@@ -56,13 +63,15 @@ function pending(scope: AvoidWorkScope): Promise<PendingRow[]> {
 	const limit = 'matchIds' in scope ? scope.matchIds.length : scope.limit;
 	// Newest first: those are the ones someone is reading.
 	return queryRawDirect<PendingRow>(sql`
-		SELECT jm.id, mc.avoid_work AS kinds, jm.avoid_work AS held,
+		SELECT jm.id, p.user_id AS account, mc.avoid_work AS kinds, jm.avoid_work AS held,
 			j.title, j.company, j.job_description AS description, j.company_description
 		FROM match_config mc
+		JOIN profiles p ON p.id = mc.profile_id
 		JOIN job_matches jm ON jm.profile_id = mc.profile_id
 		JOIN jobs j ON j.id = jm.job_id
 		WHERE mc.avoid_work IS NOT NULL
 		AND ${which}
+		AND ${over.length > 0 ? sql`p.user_id NOT IN (${sqlJoin(over)})` : sql`TRUE`}
 		AND jm.skip_reason IS NULL
 		AND j.status != 'archived'
 		AND (
@@ -83,13 +92,18 @@ async function answersFor(row: PendingRow): Promise<AvoidWorkAnswers> {
 	const held = row.held?.asked === AVOID_WORK_FINGERPRINT ? row.held.answers : {};
 	const open = row.kinds.filter((kind) => !Object.hasOwn(held, kind));
 	const ask = (cut: boolean) => systemOne(avoidWorkRequest(row, open, cut));
+	const removed = Object.entries(held).filter(([kind]) => !row.kinds.includes(kind));
+	const kept = Object.entries(held).filter(([kind]) => row.kinds.includes(kind));
 	const response = await ask(false).catch((error) => {
 		if (isOversize(error)) return ask(true);
 		throw error;
 	});
 	return {
 		asked: AVOID_WORK_FINGERPRINT,
-		answers: { ...held, ...avoidWorkProbabilities(response, open) }
+		answers: {
+			...Object.fromEntries([...removed.slice(0, KEEP_REMOVED), ...kept]),
+			...avoidWorkProbabilities(response, open)
+		}
 	};
 }
 
@@ -108,9 +122,11 @@ export async function judgeAvoidedWork(
 	if ('matchIds' in scope && scope.matchIds.length === 0) return { judged, failed, error };
 
 	const queue = await pending(scope);
+	const called: string[] = [];
 	let inARow = 0;
 	const work = async () => {
 		for (let row = queue.shift(); row; row = queue.shift()) {
+			called.push(row.account);
 			try {
 				const answers = await answersFor(row);
 				await queryRawDirect(sql`
@@ -131,6 +147,7 @@ export async function judgeAvoidedWork(
 		}
 	};
 	await Promise.all(Array.from({ length: CONCURRENCY }, work));
+	await countChecks(called);
 	return { judged, failed, error };
 }
 
