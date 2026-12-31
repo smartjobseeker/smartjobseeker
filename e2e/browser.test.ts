@@ -367,13 +367,13 @@ describe('settings page', () => {
 
 	it('shows settings heading', async () => {
 		await loginViaUI(b.page);
-		// /export/settings is a 301 to /data/settings, which titles itself
-		// "Profile Settings".
+		// /export/settings is a 301 to /data/settings, which deletes the profile it
+		// is given and without one goes to the list on Account Settings.
 		await b.page.goto('/export/settings');
 		await b.page.waitForLoadState('networkidle');
 
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Profile Settings');
+		expect(heading?.trim()).toBe('Account Settings');
 	});
 });
 

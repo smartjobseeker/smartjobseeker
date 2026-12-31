@@ -160,11 +160,6 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'moving a whole profile in or out as a file'
 	},
 	{
-		name: 'Profile Settings',
-		path: '/data/settings',
-		what: 'deleting a profile and everything on it'
-	},
-	{
 		name: 'Recent Changes',
 		path: '/data/ai-changes',
 		what: 'every change you proposed, whether they applied it, and undo'
@@ -175,9 +170,9 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'keys that let an outside AI assistant reach this profile'
 	},
 	{
-		name: 'Privacy',
-		path: '/data/privacy',
-		what: 'whether page statistics may be linked to them'
+		name: 'Terms & Privacy',
+		path: '/settings/legal',
+		what: 'the terms, and what they agreed to'
 	},
 	{
 		name: 'Delete Account',
@@ -188,6 +183,11 @@ export const APP_AREAS: readonly AppArea[] = [
 		name: 'Account Settings',
 		path: '/settings',
 		what: 'email address, password, two-step sign-in, timezone'
+	},
+	{
+		name: 'Your Profiles',
+		path: '/settings/profiles',
+		what: 'deleting a profile'
 	},
 	{
 		name: 'Plan & Usage',

@@ -41,7 +41,7 @@
 		faPalette,
 		faPaperPlane,
 		faPlug,
-		faUserShield,
+		faUserGear,
 		faRobot,
 		faSearch,
 		faShieldAlt,
@@ -52,8 +52,7 @@
 		faUser,
 		faUserSlash,
 		faUsers,
-		faUserTie,
-		faWrench
+		faUserTie
 	} from '@fortawesome/free-solid-svg-icons';
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 
@@ -225,17 +224,7 @@
 			href: '/data',
 			icon: faCog,
 			children: [
-				{
-					label: 'Import & Export',
-					href: '/data/profile-import',
-					icon: faExchangeAlt,
-					alsoActiveFor: ['/data/profile-export', '/data/settings-import', '/data/settings-export']
-				},
-				{
-					label: 'Profile Settings',
-					href: '/data/settings',
-					icon: faWrench
-				},
+				// First what is the open profile's, the account last.
 				// What they have told the assistant to keep to. Beside the settings
 				// rather than under Profile: it shapes what gets written for them, it
 				// is not material they apply with.
@@ -243,6 +232,11 @@
 					label: 'Directives',
 					href: '/data/directives',
 					icon: faClipboardList
+				},
+				{
+					label: 'Connected Apps',
+					href: '/data/connected-apps',
+					icon: faPlug
 				},
 				{
 					label: 'Recent Changes',
@@ -253,14 +247,18 @@
 					icon: faHistory
 				},
 				{
-					label: 'Connected Apps',
-					href: '/data/connected-apps',
-					icon: faPlug
+					label: 'Import & Export',
+					href: '/data/profile-import',
+					icon: faExchangeAlt,
+					alsoActiveFor: ['/data/profile-export', '/data/settings-import', '/data/settings-export']
 				},
+				// Also in the menu under the avatar, where people look for it first.
 				{
-					label: 'Privacy',
-					href: '/data/privacy',
-					icon: faUserShield
+					label: 'Account Settings',
+					href: '/settings',
+					icon: faUserGear,
+					// Deleting a profile and deleting the account, both opened from there.
+					alsoActiveFor: ['/data/settings', '/data/delete']
 				}
 			]
 		}
