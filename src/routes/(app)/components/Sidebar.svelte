@@ -133,6 +133,13 @@
 					label: 'Job Preferences',
 					href: '/jobs/import/config',
 					icon: faSliders
+				},
+				// Another way to get the matches, so with them rather than with the
+				// settings. The route keeps its old path too.
+				{
+					label: 'Matches by Email',
+					href: '/jobs/import/notifications',
+					icon: faEnvelope
 				}
 			]
 		},
@@ -228,12 +235,6 @@
 					label: 'Profile Settings',
 					href: '/data/settings',
 					icon: faWrench
-				},
-				// A notification setting, so here; the route stays under Job Import.
-				{
-					label: 'Matches by Email',
-					href: '/jobs/import/notifications',
-					icon: faEnvelope
 				},
 				// What they have told the assistant to keep to. Beside the settings
 				// rather than under Profile: it shapes what gets written for them, it
