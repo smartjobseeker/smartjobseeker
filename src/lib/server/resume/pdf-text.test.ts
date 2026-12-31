@@ -54,16 +54,17 @@ describe('extractPdfText', () => {
 	});
 
 	it('keeps the pages read before the time ran out', async () => {
-		// The first batches are quick and are kept; the rest of 3,000 pages is not.
-		const pdf = buildPdf(3000, PDF_TEXT_LINE.repeat(200));
+		// The first pages take a fraction of a second and all of them most of a
+		// minute, so the limit falls between the two on a busy machine as well.
+		const pdf = buildPdf(10_000, PDF_TEXT_LINE.repeat(200));
 		const read = await extractPdfText(
 			pdf,
-			limits({ maxMillis: 1500, maxChars: 1e9, maxPages: 1e6 })
+			limits({ maxMillis: 6000, maxChars: 1e9, maxPages: 1e6 })
 		);
 		expect(read.truncated).toBe(true);
-		expect(read.text).toContain('-- 1 of 3000 --');
-		expect(read.text).not.toContain('-- 3000 of 3000 --');
-	});
+		expect(read.text).toContain('-- 1 of 10000 --');
+		expect(read.text).not.toContain('-- 10000 of 10000 --');
+	}, 30_000);
 
 	it('refuses a file that is not a PDF', async () => {
 		await expect(extractPdfText(Buffer.from('not a pdf at all'))).rejects.toBeInstanceOf(
