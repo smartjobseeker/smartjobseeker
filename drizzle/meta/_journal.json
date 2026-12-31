@@ -1254,6 +1254,13 @@
       "when": 1798673186158,
       "tag": "0178_digest_minimum_for_total_score",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798724409079,
+      "tag": "0179_service_notices",
+      "breakpoints": true
     }
   ]
 }
