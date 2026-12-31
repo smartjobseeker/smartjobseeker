@@ -57,10 +57,10 @@ export const DIRECTIVE_CONSUMERS: DirectiveConsumer[] = ['chat', 'letters', 'ans
 
 /** For the page, which names where a directive is used. */
 export const CONSUMER_LABELS: Record<DirectiveConsumer, string> = {
-	chat: 'Assistant chat',
+	chat: 'Assistant',
 	letters: 'Letters & cheat sheets',
-	answers: 'Application answers',
-	documents: 'CVs & resumes'
+	answers: 'Answers',
+	documents: 'CVs'
 };
 
 export interface DirectiveTopicDef {

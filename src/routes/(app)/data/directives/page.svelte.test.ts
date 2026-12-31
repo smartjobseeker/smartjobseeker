@@ -11,7 +11,7 @@ const topic = (name: string, label: string, statement?: string) => ({
 	topic: name,
 	label,
 	what: `What ${label} is about.`,
-	usedBy: [{ key: 'chat', label: 'Assistant chat' }],
+	usedBy: [{ key: 'chat', label: 'Assistant' }],
 	live: statement ? { statement, statedAt: new Date('2026-12-01'), source: 'written here' } : null
 });
 
@@ -24,9 +24,9 @@ const field = () => screen.queryByRole<HTMLTextAreaElement>('textbox');
 afterEach(cleanup);
 
 describe('AI Instructions', () => {
-	test('an example opens the editor with it filled in, and the next one goes after it', async () => {
+	test('an example fills the empty field, and the next one goes after it', async () => {
 		show([topic('writing_style', 'Writing style')]);
-		expect(field()).toBeNull();
+		expect(field()!.value).toBe('');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'No em dashes.' }));
 		expect(field()!.value).toBe('No em dashes.');
@@ -48,12 +48,22 @@ describe('AI Instructions', () => {
 		expect(screen.getByText('Keep it short.')).toBeTruthy();
 	});
 
-	test('one editor at a time, and an empty one cannot be saved', async () => {
+	test('text in one field stays while another is used, and only a filled one can be saved', async () => {
 		show([topic('writing_style', 'Writing style'), topic('positioning', 'Positioning')]);
+		expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+
 		await fireEvent.click(screen.getByRole('button', { name: 'No em dashes.' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Write your own for Positioning' }));
-		expect(screen.getAllByRole('textbox')).toHaveLength(1);
-		expect(field()!.value).toBe('');
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+		const positioning = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Positioning' });
+		await fireEvent.input(positioning, { target: { value: 'Lead with my last role.' } });
+		expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Writing style' }).value).toBe(
+			'No em dashes.'
+		);
+		expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(2);
+	});
+
+	test('says what an instruction is used for, on an empty card too', () => {
+		show([topic('writing_style', 'Writing style'), topic('positioning', 'Positioning', 'Short.')]);
+		expect(screen.getAllByText('Used for:')).toHaveLength(2);
+		expect(screen.getAllByText('Assistant')).toHaveLength(2);
 	});
 });

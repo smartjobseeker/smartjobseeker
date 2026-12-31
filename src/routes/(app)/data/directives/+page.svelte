@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ActionData, PageData } from './$types';
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -28,7 +29,7 @@
 
 	/**
 	 * How each topic looks, and a few things people say under it. An example is
-	 * put in the editor to change or keep, never saved by the click itself.
+	 * put in the field to change or keep, never saved by the click itself.
 	 */
 	const LOOKS: Record<string, { icon: IconDefinition; tone: string; examples: string[] }> = {
 		positioning: {
@@ -67,28 +68,30 @@
 		documents: faFileLines
 	};
 
-	const held = $derived(data.topics.filter((topic) => topic.live));
-	const open = $derived(data.topics.filter((topic) => !topic.live));
-
-	/** The topic whose editor is open, if any. One at a time keeps the page calm. */
+	/** The saved instruction being changed, if any. A topic without one always shows its field. */
 	let editing = $state<string | null>(null);
-	let draft = $state('');
-	let saving = $state(false);
+	/** What is typed per topic, so text in one field survives a click in another. */
+	const drafts = $state<Record<string, string>>({});
+	const draftOf = (topic: Topic) => drafts[topic.topic] ?? '';
+	/** The topic being saved. */
+	let saving = $state<string | null>(null);
 
-	function edit(topic: Topic, text = topic.live?.statement ?? '') {
+	function change(topic: Topic) {
+		drafts[topic.topic] = topic.live?.statement ?? '';
 		editing = topic.topic;
-		draft = text;
 	}
 
-	/** A tile takes the whole row while it is edited, or when it would sit alone on the last one. */
-	function isWide(topic: Topic, index: number): boolean {
-		if (open.some((other) => other.topic === editing)) return topic.topic === editing;
-		return index === open.length - 1 && open.length % 2 === 1;
+	/** Empties one topic's field, and closes it if it held a saved instruction. */
+	function cancel(topic: string) {
+		drafts[topic] = '';
+		if (editing === topic) editing = null;
 	}
 
-	/** An example goes after what is already typed. */
-	function addExample(text: string) {
-		draft = [draft.trim(), text].filter(Boolean).join(' ');
+	/** An example goes after what is already typed, with the cursor behind it. */
+	async function addExample(topic: Topic, text: string, form: HTMLFormElement | null) {
+		drafts[topic.topic] = [draftOf(topic).trim(), text].filter(Boolean).join(' ');
+		await tick();
+		if (form) focusEditor(form);
 	}
 
 	/** Puts the cursor in the editor, after the text it opened with. */
@@ -116,71 +119,92 @@
 	</span>
 {/snippet}
 
-{#snippet example(text: string, onpick: () => void)}
+{#snippet example(topic: Topic, text: string)}
 	<button
 		type="button"
-		class="inline-flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-3 py-1 text-left text-sm text-[var(--dash-text)] transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-primary-light)]"
-		onclick={onpick}
+		class="inline-flex items-center gap-1.5 rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-left text-xs text-[var(--dash-text)] transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-primary-light)]"
+		onclick={(event) => addExample(topic, text, event.currentTarget.form)}
 	>
 		<FontAwesomeIcon icon={faPlus} class="h-2.5 w-2.5 text-[var(--dash-primary)]" />
 		{text}
 	</button>
 {/snippet}
 
+{#snippet usedIn(topic: Topic)}
+	<span class="text-[var(--dash-text-secondary)]">Used for:</span>
+	{#each topic.usedBy as place (place.key)}
+		<span
+			class="inline-flex items-center gap-1.5 rounded-full bg-[var(--dash-bg-inset)] px-2.5 py-1 text-[var(--dash-text-secondary)]"
+		>
+			{#if USED_IN[place.key]}
+				<FontAwesomeIcon icon={USED_IN[place.key]} class="h-3 w-3" />
+			{/if}
+			{place.label}
+		</span>
+	{/each}
+{/snippet}
+
 {#snippet editor(topic: Topic)}
+	{@const draft = draftOf(topic)}
+	{@const examples = topic.live
+		? []
+		: look(topic.topic).examples.filter((text) => !draft.includes(text))}
 	<form
 		method="POST"
 		action="?/save"
 		class="space-y-3"
-		{@attach focusEditor}
+		{@attach topic.live ? focusEditor : null}
 		use:enhance={() => {
-			saving = true;
+			saving = topic.topic;
 			return async ({ result, update }) => {
 				await update({ reset: false });
-				saving = false;
-				if (result.type === 'success') editing = null;
+				saving = null;
+				if (result.type === 'success') cancel(topic.topic);
 			};
 		}}
 	>
 		<input type="hidden" name="topic" value={topic.topic} />
 		<AutoGrowTextarea
 			name="statement"
-			bind:value={draft}
-			minRows={3}
+			bind:value={() => draftOf(topic), (text) => (drafts[topic.topic] = text)}
+			minRows={topic.live ? 3 : 2}
 			maxlength={data.maxChars}
 			aria-label={topic.label}
 			placeholder="In your own words"
-			class="w-full rounded-lg border border-[var(--dash-border-input)] bg-[var(--dash-card)] px-3 py-2 leading-relaxed text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+			class="w-full rounded-lg border border-[var(--dash-border-input)] bg-[var(--dash-card)] px-3 py-2 leading-relaxed text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none lg:min-h-32"
 			onkeydown={(event) => {
-				if (event.key === 'Escape') editing = null;
+				if (event.key === 'Escape' && topic.live) cancel(topic.topic);
 			}}
 		/>
-		{#if !topic.live}
-			<div class="flex flex-wrap gap-2">
-				{#each look(topic.topic).examples.filter((text) => !draft.includes(text)) as text (text)}
-					{@render example(text, () => addExample(text))}
+		{#if examples.length > 0}
+			<div class="flex flex-wrap items-center gap-2 text-xs">
+				<span class="text-[var(--dash-text-secondary)]">Examples:</span>
+				{#each examples as text (text)}
+					{@render example(topic, text)}
 				{/each}
 			</div>
 		{/if}
-		<div class="flex items-center gap-2">
-			<button
-				type="submit"
-				disabled={saving || !draft.trim()}
-				class="rounded-lg bg-[var(--dash-primary)] px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
-			>
-				Save
-			</button>
-			<button
-				type="button"
-				class="rounded-lg px-3 py-1.5 text-sm text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg-hover)]"
-				onclick={() => (editing = null)}
-			>
-				Cancel
-			</button>
-			<span class="ml-auto text-xs text-[var(--dash-text-secondary)] tabular-nums">
-				{draft.length} / {data.maxChars}
-			</span>
-		</div>
+		{#if topic.live || draft.trim()}
+			<div class="flex items-center gap-2">
+				<button
+					type="submit"
+					disabled={saving === topic.topic || !draft.trim()}
+					class="rounded-lg bg-[var(--dash-primary)] px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
+				>
+					Save
+				</button>
+				<button
+					type="button"
+					class="rounded-lg px-3 py-1.5 text-sm text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg-hover)]"
+					onclick={() => cancel(topic.topic)}
+				>
+					Cancel
+				</button>
+				<span class="ml-auto text-xs text-[var(--dash-text-secondary)] tabular-nums">
+					{draft.length} / {data.maxChars}
+				</span>
+			</div>
+		{/if}
 	</form>
 {/snippet}
 
@@ -201,108 +225,62 @@
 		</p>
 	{/if}
 
-	{#if held.length > 0}
-		<ul class="space-y-4">
-			{#each held as topic (topic.topic)}
-				<li>
-					<Card padding="responsive">
-						<div class="flex items-center gap-3">
-							{@render badge(topic.topic, 'h-10 w-10', 'h-4.5 w-4.5')}
-							<h2 class="font-semibold text-[var(--dash-text)]">{topic.label}</h2>
-							{#if editing !== topic.topic}
-								<div class="ml-auto flex shrink-0 items-center sm:gap-1">
-									<button
-										type="button"
-										class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm whitespace-nowrap text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)] sm:px-2.5"
-										onclick={() => edit(topic)}
-									>
-										<FontAwesomeIcon icon={faPen} class="h-3 w-3 max-sm:hidden" />
-										Change
-									</button>
-									<form method="POST" action="?/stop" use:enhance>
-										<input type="hidden" name="topic" value={topic.topic} />
+	<!-- One list in a fixed order, so a card stays where it is when it is saved or stopped. -->
+	<ul class="grid gap-4 md:grid-cols-2">
+		{#each data.topics as topic (topic.topic)}
+			{@const shown = editing === topic.topic ? null : topic.live}
+			<li>
+				<Card padding="md" class="flex h-full flex-col gap-3">
+					<div class="flex items-start gap-3">
+						{@render badge(topic.topic, 'h-9 w-9', 'h-4 w-4')}
+						<div class="min-w-0 flex-1">
+							<div class="flex flex-wrap items-center justify-between gap-x-2">
+								<h2 class="font-semibold text-[var(--dash-text)]">{topic.label}</h2>
+								{#if shown}
+									<div class="flex shrink-0 items-center">
 										<button
-											type="submit"
-											class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm whitespace-nowrap text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-error-light)] hover:text-[var(--dash-error)] sm:px-2.5"
+											type="button"
+											class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm whitespace-nowrap text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-bg-hover)] hover:text-[var(--dash-text)]"
+											onclick={() => change(topic)}
 										>
-											<FontAwesomeIcon icon={faStop} class="h-3 w-3 max-sm:hidden" />
-											Stop using
+											<FontAwesomeIcon icon={faPen} class="h-3 w-3 max-sm:hidden" />
+											Change
 										</button>
-									</form>
-								</div>
-							{/if}
-						</div>
-
-						<div class="mt-4 space-y-4">
-							{#if editing === topic.topic}
-								{@render editor(topic)}
-							{:else if topic.live}
-								<p class="max-w-prose leading-relaxed whitespace-pre-line text-[var(--dash-text)]">
-									{topic.live.statement}
-								</p>
-								<div class="flex flex-wrap items-center gap-2 text-xs">
-									{#each topic.usedBy as place (place.key)}
-										<span
-											class="inline-flex items-center gap-1.5 rounded-full bg-[var(--dash-bg-inset)] px-2.5 py-1 text-[var(--dash-text-secondary)]"
-										>
-											{#if USED_IN[place.key]}
-												<FontAwesomeIcon icon={USED_IN[place.key]} class="h-3 w-3" />
-											{/if}
-											{place.label}
-										</span>
-									{/each}
-									<span class="text-[var(--dash-text-secondary)] sm:ml-auto">
-										{day(topic.live.statedAt)}, {topic.live.source}
-									</span>
-								</div>
-							{/if}
-						</div>
-					</Card>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-
-	{#if open.length > 0}
-		<section class="space-y-3">
-			{#if held.length > 0}
-				<h2 class="text-lg font-semibold text-[var(--dash-text)]">Add more</h2>
-			{/if}
-			<ul class="grid gap-4 md:grid-cols-2">
-				{#each open as topic, i (topic.topic)}
-					<li class={isWide(topic, i) ? 'md:col-span-2' : ''}>
-						<Card padding="md" class="flex h-full flex-col gap-3">
-							<div class="flex items-start gap-3">
-								{@render badge(topic.topic, 'h-9 w-9', 'h-4 w-4')}
-								<div class="min-w-0">
-									<h3 class="font-semibold text-[var(--dash-text)]">{topic.label}</h3>
-									<p class="text-sm text-[var(--dash-text-secondary)]">{topic.what}</p>
-								</div>
+										<form method="POST" action="?/stop" use:enhance>
+											<input type="hidden" name="topic" value={topic.topic} />
+											<button
+												type="submit"
+												class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm whitespace-nowrap text-[var(--dash-text-secondary)] transition-colors hover:bg-[var(--dash-error-light)] hover:text-[var(--dash-error)]"
+											>
+												<FontAwesomeIcon icon={faStop} class="h-3 w-3 max-sm:hidden" />
+												Stop using
+											</button>
+										</form>
+									</div>
+								{/if}
 							</div>
-							{#if editing === topic.topic}
-								{@render editor(topic)}
-							{:else}
-								<div class="flex flex-wrap gap-2">
-									{#each look(topic.topic).examples as text (text)}
-										{@render example(text, () => edit(topic, text))}
-									{/each}
-									<button
-										type="button"
-										class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-primary-light)]"
-										aria-label="Write your own for {topic.label}"
-										onclick={() => edit(topic)}
-									>
-										<FontAwesomeIcon icon={faPen} class="h-2.5 w-2.5" />
-										Write your own
-									</button>
-								</div>
-							{/if}
-						</Card>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
+							<p class="text-sm text-[var(--dash-text-secondary)]">{topic.what}</p>
+						</div>
+					</div>
+					{#if shown}
+						<p
+							class="rounded-lg bg-[var(--dash-bg-inset)] px-3 py-2 leading-relaxed whitespace-pre-line text-[var(--dash-text)]"
+						>
+							{shown.statement}
+						</p>
+						<p class="text-xs text-[var(--dash-text-secondary)]">
+							{day(shown.statedAt)}, {shown.source}
+						</p>
+					{:else}
+						{@render editor(topic)}
+					{/if}
+					<div class="mt-auto flex flex-wrap items-center gap-2 pt-1 text-xs">
+						{@render usedIn(topic)}
+					</div>
+				</Card>
+			</li>
+		{/each}
+	</ul>
 
 	{#if data.history.length > 0}
 		<details class="group">
