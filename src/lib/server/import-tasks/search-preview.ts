@@ -6,18 +6,18 @@
 import { desc, eq } from 'drizzle-orm';
 import { firstSearch, usualKeywords, type FirstSearch } from '#lib/import-tasks/first-search.ts';
 import { searchSummary } from '#lib/import-tasks/task-summary.ts';
+import { toExperienceBuckets } from '#lib/job-platforms/search-filters.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles, search_tasks } from '#lib/server/db/schema.ts';
-import { feedCriteriaFrom, withReach } from '#lib/server/feed/feed-query.ts';
+import { feedCriteriaFrom, withPreferences, withReach } from '#lib/server/feed/feed-query.ts';
 import { countPostings, type PostingCount } from '#lib/server/feed/postings.ts';
-import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
+import { readMatchPreferences, type MatchPreferences } from '#lib/server/job/match-preferences.ts';
 import { readReach } from '#lib/server/job/preference-fit-store.ts';
 
-async function feedSearch(
-	profileId: number,
+function feedSearch(
+	preferences: MatchPreferences,
 	from: { keywords: string | null; profileTitle: string | null }
-): Promise<FirstSearch> {
-	const preferences = await readMatchPreferences(profileId);
+): FirstSearch {
 	return firstSearch({
 		...from,
 		isFeed: true,
@@ -38,7 +38,8 @@ export interface SuggestedSearch {
 }
 
 export async function suggestedSearch(profileId: number): Promise<SuggestedSearch> {
-	const [profile, tasks] = await Promise.all([
+	const [preferences, profile, tasks] = await Promise.all([
+		readMatchPreferences(profileId),
 		db.query.profiles.findFirst({
 			where: eq(profiles.id, profileId),
 			columns: { title: true }
@@ -49,11 +50,17 @@ export async function suggestedSearch(profileId: number): Promise<SuggestedSearc
 			orderBy: desc(search_tasks.date_created)
 		})
 	]);
-	const search = await feedSearch(profileId, {
+	const search = feedSearch(preferences, {
 		keywords: usualKeywords(tasks.map((task) => task.search_term)),
 		profileTitle: profile?.title ?? null
 	});
-	const narrowed = !!search.places || Object.keys(search.filters).length > 0;
+	// Not a filter of the task: a job of another level is left out whatever it says.
+	const levels = toExperienceBuckets(preferences.experience_levels);
+	const filters = {
+		...search.filters,
+		...(levels.length > 0 && { experience_level: levels })
+	};
+	const narrowed = !!search.places || Object.keys(filters).length > 0;
 	return {
 		keywords: search.keywords ?? '',
 		fromPreferences: narrowed
@@ -61,7 +68,7 @@ export async function suggestedSearch(profileId: number): Promise<SuggestedSearc
 					{
 						search_places: search.places,
 						search_remote_anywhere: search.remoteAnywhere,
-						search_filters: search.filters
+						search_filters: filters
 					},
 					{ isFeed: true, usesPlace: true }
 				)
@@ -75,10 +82,11 @@ export async function previewCounts(
 	keywords: string | null,
 	feeds: string[]
 ): Promise<Map<string, PostingCount>> {
-	const [search, reach] = await Promise.all([
-		feedSearch(profileId, { keywords, profileTitle: null }),
+	const [preferences, reach] = await Promise.all([
+		readMatchPreferences(profileId),
 		readReach(profileId)
 	]);
+	const search = feedSearch(preferences, { keywords, profileTitle: null });
 	const criteria = feedCriteriaFrom({
 		search_term: search.keywords,
 		search_location: null,
@@ -87,5 +95,5 @@ export async function previewCounts(
 		search_filters: search.filters,
 		max_jobs: null
 	});
-	return countPostings(withReach(criteria, reach), profileId, feeds);
+	return countPostings(withPreferences(withReach(criteria, reach), preferences), profileId, feeds);
 }

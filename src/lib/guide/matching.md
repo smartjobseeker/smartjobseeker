@@ -10,6 +10,11 @@ remote, hybrid or on-site, locations and experience levels. A job is only scored
 if it fits those and shares at least one skill with your profile, which is why
 some jobs in your list have no score. Pick your locations from the list.
 
+Searches on the boards that work right away use them too: a job that clearly
+doesn't fit isn't imported, so you don't pay for it. If you start one yourself and
+it finds fewer than 5 jobs, it looks again without that import's own date limit,
+then without its level and job type. The run says when it did.
+
 ## What the score is made of
 
 A job's score has two halves. Click the score to see them:

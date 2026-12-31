@@ -31,6 +31,7 @@ import {
 	withoutListedPeopleIn,
 	withoutListedPeopleInFields
 } from '#lib/server/jobs/listed-people.ts';
+import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
 import { readReach } from '#lib/server/job/preference-fit-store.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { chargeCredits } from '#lib/server/billing/credits.ts';
@@ -53,12 +54,14 @@ import {
 	markRemainingItemsSkipped
 } from '#lib/server/import-runs/run-items.ts';
 import { stoppedByItsOwner, stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
+import { recordFilterOutcome } from '#lib/server/import-runs/filter-outcome.ts';
 import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
 import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
 import { assertStillOpen, PostingClosedError } from '#lib/server/ats/still-open.ts';
 import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
 import { describeCriteria, feedCriteriaFrom, postingToJobData, withReach } from './feed-query.js';
-import { queryPostings, type Hit } from './postings.js';
+import { findJobs } from './find-jobs.js';
+import type { Hit } from './postings.js';
 
 export interface FeedRunResult {
 	jobsProcessed: number;
@@ -245,13 +248,22 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 			);
 		}
 
-		const hits = await queryPostings(
-			criteria,
+		const run = await db.query.search_task_runs.findFirst({
+			where: eq(search_task_runs.id, ctx.runId),
+			columns: { triggered_by: true }
+		});
+		const { hits, notes } = await findJobs(criteria, {
 			profileId,
-			task.skip_existing,
-			task.job_platform!.key
-		);
+			provider: task.job_platform!.key,
+			skipExisting: task.skip_existing,
+			settings: await readMatchPreferences(profileId),
+			mayLoosen: run?.triggered_by === 'user'
+		});
 		log.info(`${hits.length} matching postings in the corpus`, { audience: 'user' });
+		for (const note of notes) log.info(note, { audience: 'user' });
+		if (notes.length) {
+			await recordFilterOutcome(ctx.runId, { applied: [], missed: [], notes });
+		}
 		if (hits.length) {
 			await db.insert(search_task_run_items).values(
 				hits.map((h, i) => ({

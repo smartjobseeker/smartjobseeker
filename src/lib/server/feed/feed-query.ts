@@ -22,6 +22,7 @@ import type {
 	HoursCommitment,
 	WorkLocation
 } from '../ats/types.js';
+import { toExperienceBuckets } from '#lib/job-platforms/search-filters.ts';
 import type { AtsPostings } from '#lib/server/db/schema.ts';
 import type { Place } from '#lib/data/places.ts';
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
@@ -45,6 +46,17 @@ export interface FeedCriteria {
 	/** Location words nothing could read, for the run log. */
 	unreadLocations: string[];
 	limit: number;
+	/** What the match settings rule out whatever the task says (`withPreferences`). */
+	preferences?: FeedPreferences;
+}
+
+/** The match settings as a feed knows them; an empty list rules out nothing. */
+export interface FeedPreferences {
+	workLocations: WorkLocation[];
+	/** One wish in two fields: "Full-time" is hours, "Contract" is an employment type. */
+	hoursCommitments: HoursCommitment[];
+	employmentTypes: EmploymentType[];
+	experienceLevels: ExperienceLevel[];
 }
 
 export interface FeedTaskFields {
@@ -147,6 +159,70 @@ export function withReach(
 	const criteria = { ...c, remoteAbroad: reach.remoteAbroad };
 	if (c.countries.length || !reach.countries.length) return criteria;
 	return { ...criteria, countries: reach.countries, remoteAnywhere: true };
+}
+
+const JOB_TYPE_HOURS: Record<string, HoursCommitment> = {
+	'Full-time': 'fulltime',
+	'Part-time': 'parttime'
+};
+const JOB_TYPE_EMPLOYMENT: Record<string, EmploymentType> = {
+	Contract: 'contract',
+	Freelance: 'contract',
+	Internship: 'internship'
+};
+const WORK_LOCATION_KEYS: Record<string, WorkLocation> = {
+	Remote: 'remote',
+	Hybrid: 'hybrid',
+	'On-site': 'onsite'
+};
+
+/**
+ * The criteria with the match settings as their limit. A job outside those is
+ * never scored (`eligibility.ts`), so importing it is paid for and seen by
+ * nobody: 84 of the 340 jobs of one search, most of them for their level
+ * (2026-12-31). What a posting does not say rules nothing out.
+ */
+export function withPreferences(
+	c: FeedCriteria,
+	settings: { work_location: string[]; job_types: string[]; experience_levels: string[] }
+): FeedCriteria {
+	const known = <T>(labels: string[], keys: Record<string, T>) => [
+		...new Set(labels.map((label) => keys[label]).filter((key) => key !== undefined))
+	];
+	const levels = toExperienceBuckets(settings.experience_levels);
+	return {
+		...c,
+		preferences: {
+			workLocations: known(settings.work_location, WORK_LOCATION_KEYS),
+			hoursCommitments: known(settings.job_types, JOB_TYPE_HOURS),
+			employmentTypes: known(settings.job_types, JOB_TYPE_EMPLOYMENT),
+			experienceLevels: EXPERIENCE.filter((level) => levels.includes(level))
+		}
+	};
+}
+
+/**
+ * Ever wider criteria: without the task's date limit first, then without its
+ * levels and job types too, each with what was dropped in words. Empty when the
+ * task sets none of them. The keywords, the places, the work location and the
+ * match settings stay.
+ */
+export function loosened(c: FeedCriteria): { criteria: FeedCriteria; without: string }[] {
+	const steps: { criteria: FeedCriteria; without: string }[] = [];
+	const undated = { ...c, sinceDays: null };
+	if (c.sinceDays) steps.push({ criteria: undated, without: 'date limit' });
+	const kinds = [
+		c.sinceDays ? 'date limit' : null,
+		c.experienceLevels.length ? 'level' : null,
+		c.hoursCommitments.length || c.employmentTypes.length ? 'job type' : null
+	].filter((name) => name !== null);
+	if (kinds.length > steps.length) {
+		steps.push({
+			criteria: { ...undated, experienceLevels: [], hoursCommitments: [], employmentTypes: [] },
+			without: new Intl.ListFormat('en', { type: 'conjunction' }).format(kinds)
+		});
+	}
+	return steps;
 }
 
 /** One line for the run log saying what the query asked for. */

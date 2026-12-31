@@ -7,8 +7,10 @@ import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 import {
 	describeCriteria,
 	feedCriteriaFrom,
+	loosened,
 	parseWhere,
 	postingToJobData,
+	withPreferences,
 	withReach
 } from '../feed-query.js';
 
@@ -264,5 +266,61 @@ describe('postingToJobData', () => {
 		expect(data.experience_levels).toBeNull();
 		expect(data.remote).toBeNull();
 		expect(data.status).toBe('hiring');
+	});
+});
+
+describe('withPreferences', () => {
+	const criteria = feedCriteriaFrom({
+		search_term: null,
+		search_location: null,
+		search_filters: null,
+		max_jobs: null
+	});
+
+	it('reads the match settings as a feed knows them', () => {
+		expect(
+			withPreferences(criteria, {
+				work_location: ['Remote', 'Hybrid'],
+				job_types: ['Full-time', 'Contract', 'Freelance'],
+				experience_levels: ['Senior', 'Lead']
+			}).preferences
+		).toEqual({
+			workLocations: ['remote', 'hybrid'],
+			hoursCommitments: ['fulltime'],
+			employmentTypes: ['contract'],
+			experienceLevels: ['senior', 'lead']
+		});
+	});
+});
+
+describe('loosened', () => {
+	const steps = (search_filters: Record<string, string | string[]>) =>
+		loosened(
+			feedCriteriaFrom({ search_term: 'x', search_location: null, search_filters, max_jobs: null })
+		);
+
+	it('drops the date limit first, then the level and job type too', () => {
+		const found = steps({
+			time_posted: 'week',
+			experience_level: ['lead'],
+			employment_type: ['contract'],
+			work_location: ['remote']
+		});
+		expect(found.map((step) => step.without)).toEqual([
+			'date limit',
+			'date limit, level, and job type'
+		]);
+		expect(found[0].criteria).toMatchObject({ sinceDays: null, experienceLevels: ['lead'] });
+		expect(found[1].criteria).toMatchObject({
+			terms: 'x',
+			workLocations: ['remote'],
+			experienceLevels: [],
+			employmentTypes: []
+		});
+	});
+
+	it('has nothing to drop without filters like those', () => {
+		expect(steps({ work_location: ['remote'] })).toEqual([]);
+		expect(steps({ experience_level: ['lead'] }).map((step) => step.without)).toEqual(['level']);
 	});
 });

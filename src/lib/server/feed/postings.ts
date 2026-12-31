@@ -4,7 +4,8 @@
  */
 import { dbDirect as db, sql } from '#lib/server/db/index.ts';
 import type { ats_postings } from '#lib/server/db/schema.ts';
-import type { FeedCriteria } from './feed-query.js';
+import type { ExperienceLevel } from '../ats/types.js';
+import type { FeedCriteria, FeedPreferences } from './feed-query.js';
 import { searchWords } from './search-words.js';
 
 export type Hit = typeof ats_postings.$inferSelect;
@@ -44,6 +45,54 @@ function keywordSearch(terms: string) {
 		byTitle: sql`${inTitle} >= ${Math.max(Math.min(words.length, 2), Math.ceil(words.length / 2))}::int`,
 		rank: sql`${inTitle} DESC, ts_rank(p.tsv, ${needed}) DESC`
 	};
+}
+
+/**
+ * Words that say a level in a title, for the feeds that have no field for it.
+ * Only the clear ones: "lead" is also in "Lead Generation", and "staff" in
+ * "Chief of Staff".
+ */
+const LEVEL_WORDS: Partial<Record<ExperienceLevel, string>> = {
+	entry: 'junior or jr or intern or internship or trainee or apprentice or "working student"',
+	mid: 'medior or "mid level"',
+	senior: 'senior or sr'
+};
+/** With one of these a wanted level is in the title after all: "Senior / Lead Engineer". */
+const ALSO_LEVEL: Partial<Record<ExperienceLevel, string>> = {
+	...LEVEL_WORDS,
+	lead: 'lead or principal or staff or head',
+	executive: 'executive or director or chief or vp'
+};
+const NOT_A_LEVEL = '"senior living" or "senior care" or "senior home"';
+
+/** The postings the match settings leave: see `withPreferences`. */
+function preferred(p: FeedPreferences) {
+	const where = [];
+	if (p.workLocations.length) {
+		where.push(sql`(p.work_location IS NULL OR p.work_location IN (${sqlList(p.workLocations)}))`);
+	}
+	const { hoursCommitments: hours, employmentTypes: employment } = p;
+	if (hours.length || employment.length) {
+		// Without hours a posting does not say whether it is full-time.
+		const fits = [sql`p.hours_commitment IS NULL`];
+		if (hours.length) fits.push(sql`p.hours_commitment IN (${sqlList(hours)})`);
+		if (employment.length) fits.push(sql`p.employment_type IN (${sqlList(employment)})`);
+		where.push(sql`(${sql.join(fits, sql` OR `)})`);
+	}
+	const levels = p.experienceLevels;
+	if (levels.length) {
+		const others = (Object.keys(LEVEL_WORDS) as ExperienceLevel[])
+			.filter((level) => !levels.includes(level))
+			.map((level) => LEVEL_WORDS[level]!);
+		const wanted = [...levels.map((level) => ALSO_LEVEL[level]!), NOT_A_LEVEL];
+		const byTitle = others.length
+			? sql`(NOT ${TITLE} @@ ${asQuery(others.join(' or '))} OR ${TITLE} @@ ${asQuery(wanted.join(' or '))})`
+			: sql`TRUE`;
+		where.push(
+			sql`(p.experience_level IN (${sqlList(levels)}) OR (p.experience_level IS NULL AND ${byTitle}))`
+		);
+	}
+	return where;
 }
 
 /**
@@ -87,6 +136,7 @@ function matching(
 				: inCountries
 		);
 	}
+	if (c.preferences) where.push(...preferred(c.preferences));
 	if (skipExisting) {
 		where.push(
 			sql`(p.job_id IS NULL OR NOT EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = p.job_id AND ji.profile_id = ${profileId}))`
@@ -127,7 +177,8 @@ export interface PostingCount {
 export async function countPostings(
 	c: FeedCriteria,
 	profileId: number,
-	providers: string[]
+	providers: string[],
+	skipExisting = true
 ): Promise<Map<string, PostingCount>> {
 	const search = c.terms ? keywordSearch(c.terms) : null;
 	const none: PostingCount = { jobs: 0, thisWeek: 0, inTitle: search && 0 };
@@ -138,7 +189,7 @@ export async function countPostings(
 		      (count(*) FILTER (WHERE coalesce(p.published_at, p.first_seen_at) > now() - interval '7 days'))::int AS this_week,
 		      ${search ? sql`(count(*) FILTER (WHERE ${search.byTitle}))::int` : sql`NULL::int`} AS in_title
 		    FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
-		    WHERE b.provider IN (${sqlList(providers)}) AND ${matching(c, search, { profileId, skipExisting: true })}
+		    WHERE b.provider IN (${sqlList(providers)}) AND ${matching(c, search, { profileId, skipExisting })}
 		    GROUP BY b.provider`
 	);
 	type Row = { provider: string; jobs: number; this_week: number; in_title: number | null };
