@@ -29,7 +29,7 @@ takes from their plan.
 ## 1. Look before you ask
 
 - list_profile_sections and read_profile_section: the work they do and want, and
-  where they live. The directives may already say what they won't take.
+  where they live.
 - list_import_tasks: what they already search. Don't make a second task for it.
 - list_job_platforms: the sites, and how each has worked lately.
 - list_devices: whether a browser of theirs is connected.

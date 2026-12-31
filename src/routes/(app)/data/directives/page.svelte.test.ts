@@ -56,12 +56,4 @@ describe('AI Instructions', () => {
 		expect(field()!.value).toBe('');
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
 	});
-
-	test('a Domains instruction says it leaves the job list alone; the others do not', () => {
-		show([topic('domains', 'Domains', 'No sales work.')]);
-		expect(screen.getByRole('link', { name: 'Job Preferences' })).toBeTruthy();
-		cleanup();
-		show([topic('writing_style', 'Writing style', 'Keep it short.')]);
-		expect(screen.queryByRole('link', { name: 'Job Preferences' })).toBeNull();
-	});
 });

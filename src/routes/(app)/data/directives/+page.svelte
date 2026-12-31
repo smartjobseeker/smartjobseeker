@@ -12,7 +12,6 @@
 		faEnvelopeOpenText,
 		faFileLines,
 		faHandshake,
-		faIndustry,
 		faListCheck,
 		faPen,
 		faPlus,
@@ -32,12 +31,6 @@
 	 * put in the editor to change or keep, never saved by the click itself.
 	 */
 	const LOOKS: Record<string, { icon: IconDefinition; tone: string; examples: string[] }> = {
-		domains: {
-			icon: faIndustry,
-			tone: 'bg-[var(--dash-info-light)] text-[var(--dash-info)]',
-			// Never shown empty (see the page's load), so there is no tile to put any on.
-			examples: []
-		},
 		positioning: {
 			icon: faBullseye,
 			tone: 'bg-[var(--dash-warning-light)] text-[var(--dash-warning)]',
@@ -121,21 +114,6 @@
 	>
 		<FontAwesomeIcon icon={look(topic).icon} class={iconSize} />
 	</span>
-{/snippet}
-
-{#snippet jobListNote(topic: string)}
-	<!-- "No sales work" reads like a filter, and the matcher never sees it. -->
-	{#if topic === 'domains'}
-		<p class="text-xs text-[var(--dash-text-secondary)]">
-			Doesn't change which jobs you see. That's in
-			<a
-				href={resolve('/(app)/jobs/import/config')}
-				class="text-[var(--dash-primary)] underline-offset-2 hover:underline"
-			>
-				Job Preferences
-			</a>.
-		</p>
-	{/if}
 {/snippet}
 
 {#snippet example(text: string, onpick: () => void)}
@@ -262,7 +240,6 @@
 								<p class="max-w-prose leading-relaxed whitespace-pre-line text-[var(--dash-text)]">
 									{topic.live.statement}
 								</p>
-								{@render jobListNote(topic.topic)}
 								<div class="flex flex-wrap items-center gap-2 text-xs">
 									{#each topic.usedBy as place (place.key)}
 										<span

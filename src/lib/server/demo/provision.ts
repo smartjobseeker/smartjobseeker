@@ -234,7 +234,8 @@ export async function copyJobMatches(
 			date_updated, job_id, profile_id, llm_prompt, ai_chat_scoring,
 			matched_skills, matched_skill_details, adjacent_skills, match_summary,
 			score_factors, rescore_requested_at, pay_ratio, pay_ask,
-			requirement_misses, score_uncapped, preference_fit, preference_parts
+			requirement_misses, score_uncapped, preference_fit, preference_parts,
+			avoid_work
 		)
 		SELECT DISTINCT ON (src.job_id)
 			src.score, src.reasoning, src.skill_match_percentage, src.strengths,
@@ -243,7 +244,7 @@ export async function copyJobMatches(
 			src.llm_prompt, NULL, src.matched_skills, src.matched_skill_details,
 			src.adjacent_skills, src.match_summary, src.score_factors, NULL,
 			src.pay_ratio, src.pay_ask, src.requirement_misses, src.score_uncapped,
-			src.preference_fit, src.preference_parts
+			src.preference_fit, src.preference_parts, src.avoid_work
 		FROM job_matches src
 		WHERE src.profile_id = ${sourceProfileId}
 			AND (

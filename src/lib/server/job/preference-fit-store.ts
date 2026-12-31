@@ -5,14 +5,18 @@
  *
  * Worked out in code (`#lib/preference-fit.ts`) from Job Preferences, the stored
  * pay ratio, the profile's address and the posting, so a changed preference
- * reorders the list at once and costs no model call. The same shape as
+ * reorders the list at once and costs no model call. The one exception is a new
+ * kind of work they don't want: it reads answers that avoid-work-store.ts asks
+ * for, and counts for nothing until they are in. The same shape as
  * pay-fit-store.ts, for the same reasons.
  */
 
 import { sql, type SQL } from 'drizzle-orm';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
+import type { AvoidWorkAnswers } from '#lib/avoid-work.ts';
 import type { Place, PreferredPlace } from '#lib/data/places.ts';
 import {
+	avoidedWorkPart,
 	combinePreferences,
 	MISS_FIT,
 	payPart,
@@ -43,6 +47,7 @@ type MatchRow = JobPlace & {
 	preference_fit: number | null;
 	preference_parts: PreferencePart[] | null;
 	experience_levels: unknown;
+	avoid_work: AvoidWorkAnswers | null;
 };
 
 type WantsRow = {
@@ -57,6 +62,7 @@ type WantsRow = {
 	places: PreferredPlace[] | null;
 	remote_abroad: boolean | null;
 	below_ask_tolerance_pct: number | null;
+	avoid_work: string[] | null;
 };
 
 /** Rows per UPDATE. */
@@ -75,7 +81,7 @@ async function readWants(profileIds: number[]): Promise<Map<number, WantsRow>> {
 			COALESCE(p.salary_employed->>'amount', p.salary_freelance->>'amount') IS NOT NULL
 				AS has_asks,
 			mc.job_types, mc.experience_levels, mc.work_location, mc.locations, mc.places,
-			mc.remote_abroad, mc.below_ask_tolerance_pct
+			mc.remote_abroad, mc.below_ask_tolerance_pct, mc.avoid_work
 		FROM profiles p
 		LEFT JOIN LATERAL (
 			SELECT * FROM match_config WHERE profile_id = p.id ORDER BY id LIMIT 1
@@ -109,6 +115,7 @@ export async function refreshPreferenceFit(
 
 	const rows = await queryRawDirect<MatchRow>(sql`
 		SELECT jm.id, jm.profile_id, jm.pay_ratio, jm.preference_fit, jm.preference_parts,
+			jm.avoid_work,
 			j.title, j.company, j.office_location, j.work_location, j.job_types,
 			j.experience_levels
 		FROM job_matches jm
@@ -149,6 +156,10 @@ export async function refreshPreferenceFit(
 				fit: check.misses === null ? null : check.misses ? MISS_FIT : 1,
 				note: check.misses ? `You want ${check.wants.join(' or ')}` : null
 			});
+		}
+
+		if (wants.avoid_work?.length) {
+			parts.push(avoidedWorkPart(wants.avoid_work, row.avoid_work?.answers ?? null));
 		}
 
 		const fit = combinePreferences(parts);

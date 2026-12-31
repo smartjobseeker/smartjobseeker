@@ -31,6 +31,11 @@
  * the right place named (Rule 1 in the plan). A rule that only lived in the
  * prompt would hold until the model had a bad day.
  *
+ * There was a fifth topic, "Domains", for the kinds of work they will or won't
+ * take on. It reached the chat alone, and people wrote it to change which jobs
+ * they saw, so since 2026-12-31 that is "Work you don't want" in Job Preferences
+ * (`match_config.avoid_work`) and part of `job_search` here.
+ *
  * ## load / format / text
  *
  * The split every context source here follows (see generation-context.ts):
@@ -88,12 +93,6 @@ export interface DirectiveTopicDef {
 }
 
 export const DIRECTIVE_TOPICS = {
-	domains: {
-		label: 'Domains',
-		what: 'industries, sectors and kinds of work they will or will not take on',
-		shown: 'Industries, sectors and kinds of work you will or will not take on.',
-		appliesTo: ['chat']
-	},
 	positioning: {
 		label: 'Positioning',
 		what: 'how to present them: what to lead with, what to play up or down',
@@ -139,9 +138,10 @@ export const COLUMN_BACKED_TOPICS = {
 	job_search: {
 		label: 'Which jobs they want',
 		refusal:
-			'Which jobs they want — work types, seniority, remote or on-site, places — ' +
-			'is set in their Job Preferences: propose edit_match_config instead. ' +
-			'Stored here it would sit beside that config and drift from it.'
+			'Which jobs they want — work types, seniority, remote or on-site, places, and kinds ' +
+			"of work they don't want — is set in their Job Preferences (/jobs/import/config): " +
+			'propose edit_match_config, or send them there when you cannot. ' +
+			'Stored here it would change no job they see.'
 	}
 } as const;
 
@@ -160,7 +160,7 @@ export function isColumnBackedTopic(topic: string): topic is ColumnBackedTopic {
  *
  * A directive is a sentence or two in their words, not an essay: the whole
  * block ships on every turn, and a topic's statement is replaced whole, so a
- * long one is also a long thing to lose by accident. Five topics at this length
+ * long one is also a long thing to lose by accident. Four topics at this length
  * is what `DIRECTIVES_CEILING_CHARS` is sized against.
  */
 export const MAX_STATEMENT_CHARS = 500;
@@ -333,8 +333,7 @@ function formatForChat(directives: Directive[], ceiling: number): string {
 			'',
 			'Follow these in everything you write and propose for them without being reminded, ' +
 				'and say so when a request would break one. They limit what you produce, not what ' +
-				'you may discuss: a domain they avoid is still a job you can talk about when they ' +
-				'bring one up.',
+				'you may discuss.',
 			'',
 			'Asked what they have told you, this list is the whole answer. Anything you add from ' +
 				'their profile is your reading of it, not something they said — say which is which.',

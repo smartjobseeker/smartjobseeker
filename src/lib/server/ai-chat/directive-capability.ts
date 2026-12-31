@@ -15,7 +15,7 @@
  *    clothes, which is the thing the plan asked the card to rule out.
  *  - **Stopping one is null**, the same "explicit null clears" every capability
  *    here already means, and it is reviewed as the removal it is.
- *  - **Batching comes free.** "No defence work, and never mention my age" is two
+ *  - **Batching comes free.** "No em dashes, and never mention my age" is two
  *    topics in one proposal and one card, where an add verb would be two
  *    proposals over one target that the chat's dedupe keeps one of.
  *  - **Undo is the before-image written back**, as for any field.
@@ -139,8 +139,9 @@ stop one only when they ask. When a request runs into one, say so and let them
 decide — never propose loosening a limit they set.
 
 "${directiveField('salary')}" and "${directiveField('job_search')}" are refused. A rate
-belongs on Salary Prep (/applications/salary), and which jobs they want in
-Job Preferences (edit_match_config). Say so instead of recording it.`,
+belongs on Salary Prep (/applications/salary). Which jobs they want or
+don't ("no defence") belongs in Job Preferences (/jobs/import/config,
+edit_match_config). Say so instead of recording it.`,
 
 	/**
 	 * By reference: the live statements are already in the prompt, in the block

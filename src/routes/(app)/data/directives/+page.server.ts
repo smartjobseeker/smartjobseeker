@@ -12,8 +12,7 @@ import {
 	loadDirectives,
 	MAX_STATEMENT_CHARS,
 	topicLabel,
-	type DirectiveConsumer,
-	type DirectiveTopic
+	type DirectiveConsumer
 } from '#lib/server/ai-chat/directives.ts';
 
 /** Where a row is used, one chip each, from the consumer keys it carries. */
@@ -33,14 +32,6 @@ const SOURCE_LABELS: Record<string, string> = {
 	undo: 'put back by an undo'
 };
 
-/**
- * Topics the page shows only to someone who has one. "No sales work" reads like
- * a filter on the job list, and here it would change nothing they'd notice: it
- * belongs in Job Preferences, which cannot take it yet. The chat still files one
- * here, so it is kept until then.
- */
-const SHOWN_WHEN_HELD: DirectiveTopic[] = ['domains'];
-
 export const load: PageServerLoad = async ({ parent }) => {
 	const { selectedProfile } = await parent();
 	if (!selectedProfile) redirect(302, '/home');
@@ -55,9 +46,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		maxChars: MAX_STATEMENT_CHARS,
 		// Held or not: an empty one is where they add one by hand, and the list of
 		// topics is also the answer to "what can a directive be about".
-		topics: DIRECTIVE_TOPIC_NAMES.filter(
-			(topic) => byTopic.has(topic) || !SHOWN_WHEN_HELD.includes(topic)
-		).map((topic) => {
+		topics: DIRECTIVE_TOPIC_NAMES.map((topic) => {
 			const held = byTopic.get(topic);
 			return {
 				topic,

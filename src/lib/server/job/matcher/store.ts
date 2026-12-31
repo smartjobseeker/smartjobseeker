@@ -4,6 +4,7 @@
 import { and, dbDirect as db, eq } from '#lib/server/db/index.ts';
 import { job_match_history, job_matches } from '#lib/server/db/schema.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
+import { judgeAvoidedWorkQuietly } from '#lib/server/job/avoid-work-store.ts';
 import type { Jobs as jobs } from '#lib/server/db/schema.ts';
 import { type MatchResult, toDateOrNull } from './config.js';
 
@@ -75,6 +76,8 @@ export async function upsertJobMatch(
 		preference_misses: match.preference_misses ?? null,
 		requirement_misses: match.requirement_misses ?? null,
 		score_uncapped: match.score_uncapped ?? null,
+		// The posting may be another than the one asked about.
+		avoid_work: null,
 		job_date_updated_when_matched: match.jobDateUpdated || currentDate,
 		profile_id: match.profileId,
 		date_updated: currentDate,
@@ -107,6 +110,7 @@ export async function upsertJobMatch(
 			.returning();
 
 		// A re-score usually follows a changed job, and its pay may have changed too.
+		await judgeAvoidedWorkQuietly(existing.id);
 		await refreshPayFitQuietly({ matchIds: [existing.id] }, 'a re-score');
 		return { id: existing.id, created: false };
 	} else {
@@ -143,6 +147,7 @@ export async function upsertJobMatch(
 
 		// Now rather than at the worker's next full run, or the digest that goes
 		// out before then would not know this job pays below the ask.
+		await judgeAvoidedWorkQuietly(newMatch.id);
 		await refreshPayFitQuietly({ matchIds: [newMatch.id] }, 'a new match');
 		return { id: newMatch.id, created: true };
 	}

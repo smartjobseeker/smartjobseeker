@@ -10,13 +10,18 @@ remote, hybrid or on-site, locations and experience levels. A job is only scored
 if it fits those and shares at least one skill with your profile, which is why
 some jobs in your list have no score. Pick your locations from the list.
 
+Under **Work you don't want** you name kinds of work to stay away from, a word or
+two each: "Sales", "Defence", "Recruitment agencies". Jobs like that move down
+your list and their score says why. They are never hidden, since a job can be
+taken for something it isn't.
+
 ## What the score is made of
 
 A job's score has two halves. Click the score to see them:
 
 - **Profile**: how well your profile shows you fit the job.
 - **Preferences**: how well the job fits what you want. It looks at pay,
-  location, work mode, job type and level.
+  location, work mode, job type, level and the kinds of work you don't want.
 
 The score is one times the other, so a job that suits your skills but pays half
 of what you ask ends up low. What a posting doesn't say costs a little, so a job

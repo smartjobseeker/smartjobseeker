@@ -87,8 +87,8 @@ function row(overrides: Row): Row {
 	return {
 		id: 1,
 		profile_id: 3,
-		topic: 'domains',
-		statement: 'No defence work.',
+		topic: 'working_with_you',
+		statement: 'Keep your answers short.',
 		applies_to: ['chat'],
 		stated_at: STATED,
 		source: { type: 'chat' },
@@ -115,20 +115,24 @@ describe('the chat block', () => {
 	});
 
 	it('lists every directive with its date, and says it is the whole list', () => {
-		const text = formatDirectives([directive('domains', 'No healthcare or defence work.')], 'chat');
-		expect(text).toContain('- Domains (stated 2026-09-22): No healthcare or defence work.');
+		const text = formatDirectives(
+			[directive('working_with_you', 'Keep it short, and ask first.')],
+			'chat'
+		);
+		expect(text).toContain('- Working with you (stated 2026-09-22): Keep it short, and ask first.');
 		expect(text).toContain('this is the whole list');
 	});
 
 	it('names the topics nothing has been said about, so silence is not read as indifference', () => {
-		const text = formatDirectives([directive('domains', 'No defence work.')], 'chat');
-		expect(text).toContain(
-			'Nothing recorded on: positioning, writing style, personal details, working with you.'
+		const text = formatDirectives(
+			[directive('working_with_you', 'Keep your answers short.')],
+			'chat'
 		);
+		expect(text).toContain('Nothing recorded on: positioning, writing style, personal details.');
 	});
 
 	it('limits output, not discussion', () => {
-		const text = formatDirectives([directive('domains', 'No healthcare.')], 'chat');
+		const text = formatDirectives([directive('working_with_you', 'Keep it short.')], 'chat');
 		expect(text).toContain('They limit what you produce, not what you may discuss');
 	});
 
@@ -142,7 +146,7 @@ describe('a writer', () => {
 	it('sees only the directives that apply to it', () => {
 		const text = formatDirectives(
 			[
-				directive('domains', 'No defence work.', ['chat']),
+				directive('working_with_you', 'Keep your answers short.', ['chat']),
 				directive('writing_style', 'Never open with "I am excited to".', [
 					'chat',
 					'letters',
@@ -152,11 +156,13 @@ describe('a writer', () => {
 			'letters'
 		);
 		expect(text).toContain('- Writing style: Never open with "I am excited to".');
-		expect(text).not.toContain('defence');
+		expect(text).not.toContain('Keep your answers');
 	});
 
 	it('gets nothing at all when nothing applies, not an empty-state note', () => {
-		expect(formatDirectives([directive('domains', 'No defence work.')], 'answers')).toBe('');
+		expect(
+			formatDirectives([directive('working_with_you', 'Keep your answers short.')], 'answers')
+		).toBe('');
 		expect(formatDirectives([], 'letters')).toBe('');
 	});
 
@@ -187,7 +193,8 @@ describe('the ceiling', () => {
 	it('shortens every statement and says so, rather than dropping one', () => {
 		const text = formatDirectives(everyTopicAtFullLength, 'chat', 2500);
 		expect(text.length).toBeLessThanOrEqual(2500 + 200);
-		for (const topic of ['Domains', 'Positioning', 'Writing style']) expect(text).toContain(topic);
+		for (const topic of ['Positioning', 'Writing style', 'Personal details'])
+			expect(text).toContain(topic);
 		expect(text).toContain('were shortened to fit');
 		expect(text).toContain('/data/directives');
 	});
@@ -197,18 +204,23 @@ describe('reading', () => {
 	it('returns the live rows in topic order, whatever order they were written in', async () => {
 		rows = [
 			row({ id: 2, topic: 'writing_style', statement: 'Plain.' }),
-			row({ id: 1, topic: 'domains', statement: 'No defence.' })
+			row({ id: 1, topic: 'positioning', statement: 'Lead with billing.' })
 		];
 		const live = await loadDirectives(3);
-		expect(live.map((d) => d.topic)).toEqual(['domains', 'writing_style']);
-		expect(live[0]).toMatchObject({ statement: 'No defence.', source: 'chat' });
+		expect(live.map((d) => d.topic)).toEqual(['positioning', 'writing_style']);
+		expect(live[0]).toMatchObject({ statement: 'Lead with billing.', source: 'chat' });
 	});
 
 	it('keeps only what ended in the history, with when it ended', async () => {
 		const later = new Date('2026-09-23T10:00:00Z');
 		rows = [
-			row({ id: 3, topic: 'domains', statement: 'No defence or healthcare.', stated_at: later }),
-			row({ id: 2, topic: 'domains', statement: 'No defence.', superseded_by: 3 }),
+			row({
+				id: 3,
+				topic: 'working_with_you',
+				statement: 'Short, and ask first.',
+				stated_at: later
+			}),
+			row({ id: 2, topic: 'working_with_you', statement: 'Keep it short.', superseded_by: 3 }),
 			row({ id: 1, topic: 'positioning', statement: 'Lead with billing.', retired_at: later })
 		];
 		const history = await loadDirectiveHistory(3);
@@ -227,14 +239,14 @@ describe('reading', () => {
 
 describe('writing', () => {
 	it('adds a first statement on a topic', async () => {
-		await writeDirectives(3, { domains: 'No defence work.' }, 'chat');
+		await writeDirectives(3, { working_with_you: 'Keep your answers short.' }, 'chat');
 		expect(ops).toEqual([
 			{
 				op: 'insert',
 				detail: expect.objectContaining({
 					profile_id: 3,
-					topic: 'domains',
-					statement: 'No defence work.',
+					topic: 'working_with_you',
+					statement: 'Keep your answers short.',
 					applies_to: ['chat'],
 					source: { type: 'chat' }
 				})
@@ -243,8 +255,8 @@ describe('writing', () => {
 	});
 
 	it('supersedes in the order the one-live-per-topic index allows', async () => {
-		liveRow = row({ id: 7, statement: 'No defence work.' });
-		await writeDirectives(3, { domains: 'No defence or healthcare work.' }, 'chat');
+		liveRow = row({ id: 7, statement: 'Keep your answers short.' });
+		await writeDirectives(3, { working_with_you: 'Keep it short, and ask first.' }, 'chat');
 
 		expect(ops.map((o) => o.op)).toEqual(['update', 'insert', 'update']);
 		// Out of the live set first, so the insert does not collide...
@@ -254,22 +266,26 @@ describe('writing', () => {
 	});
 
 	it('writes nothing when the statement is already the live one', async () => {
-		liveRow = row({ id: 7, statement: 'No defence work.' });
-		const { written } = await writeDirectives(3, { domains: '  No defence work. ' }, 'chat');
+		liveRow = row({ id: 7, statement: 'Keep your answers short.' });
+		const { written } = await writeDirectives(
+			3,
+			{ working_with_you: '  Keep your answers short. ' },
+			'chat'
+		);
 		expect(written).toEqual([]);
 		expect(ops).toEqual([]);
 	});
 
 	it('retires on null, and does nothing when there was nothing', async () => {
 		liveRow = row({ id: 7 });
-		await writeDirectives(3, { domains: null }, 'ui');
+		await writeDirectives(3, { working_with_you: null }, 'ui');
 		expect(ops).toEqual([
 			{ op: 'update', detail: expect.objectContaining({ retired_at: expect.any(Date) }) }
 		]);
 
 		ops.length = 0;
 		liveRow = undefined;
-		expect((await writeDirectives(3, { domains: null }, 'ui')).written).toEqual([]);
+		expect((await writeDirectives(3, { working_with_you: null }, 'ui')).written).toEqual([]);
 	});
 
 	it('writes the topic default consumers onto the row', async () => {
@@ -279,13 +295,13 @@ describe('writing', () => {
 
 	it('keeps an imported date', async () => {
 		const said = new Date('2025-01-02T00:00:00Z');
-		await writeDirectives(3, { domains: 'No defence.' }, 'import', { statedAt: said });
+		await writeDirectives(3, { working_with_you: 'Keep it short.' }, 'import', { statedAt: said });
 		expect(ops[0].detail).toMatchObject({ stated_at: said, source: { type: 'import' } });
 	});
 
 	it('refuses a topic outside the list, and a blank statement', async () => {
 		await expect(writeDirectives(3, { salary: '90/h' }, 'chat')).rejects.toThrow('Unknown');
-		await expect(writeDirectives(3, { domains: '   ' }, 'chat')).rejects.toThrow('Empty');
+		await expect(writeDirectives(3, { working_with_you: '   ' }, 'chat')).rejects.toThrow('Empty');
 		expect(ops).toEqual([]);
 	});
 });

@@ -10,6 +10,7 @@
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import PlacePicker from '#lib/components/PlacePicker.svelte';
+	import AvoidWorkField from './AvoidWorkField.svelte';
 	import { DEFAULT_RADIUS_KM, type PreferredPlace } from '#lib/data/places.ts';
 	import { formatCurrency } from '#lib/salary/conversion.ts';
 
@@ -113,6 +114,19 @@
 		equal: setsEqual
 	});
 	$effect(() => experienceLevelsField.set([...experienceLevels]));
+
+	// Kinds of work they don't want, as they wrote them.
+	const avoidWorkOf = (d: PageData) => [...d.config.avoid_work];
+	let avoidWork = $state<string[]>(avoidWorkOf(loaded));
+	const avoidWorkField = autoSaveField<string[]>({
+		armOnInteraction: true,
+		initial: avoidWorkOf(loaded),
+		follow: () => avoidWorkOf(data),
+		save: (v) => patchConfig({ avoid_work: v }),
+		onSaved: (v) => (avoidWork = [...v]),
+		equal: setsEqual
+	});
+	$effect(() => avoidWorkField.set([...avoidWork]));
 
 	// Preferred Locations: the places picked, and the texts typed before the
 	// picker that are not a place (yet), which can only be removed. One field,
@@ -231,6 +245,7 @@
 		workLocationField.arm();
 		remoteAbroadField.arm();
 		experienceLevelsField.arm();
+		avoidWorkField.arm();
 		placesField.arm();
 		payField.arm();
 		picksField.arm();
@@ -468,6 +483,29 @@
 			</div>
 		{/if}
 	</Card>
+
+	<!-- Work they don't want -->
+	{#if data.canJudgeWork}
+		<Card padding="responsive">
+			<div class="mb-4">
+				<h3 class="font-medium text-[var(--dash-text)]">Work you don't want</h3>
+				<p class="mt-0.5 text-xs text-[var(--dash-text-muted)]">
+					These jobs move down your list. They aren't hidden.
+				</p>
+			</div>
+			<AvoidWorkField bind:kinds={avoidWork} />
+			{#if avoidWorkField.status !== 'idle' || avoidWorkField.canUndo}
+				<div class="mt-3">
+					<AutoSaveIndicator field={avoidWorkField} />
+				</div>
+			{/if}
+			{#if avoidWork.length > 0}
+				<p class="mt-3 text-xs text-[var(--dash-text-muted)]">
+					After a change, checking the jobs already in your list takes a minute or two.
+				</p>
+			{/if}
+		</Card>
+	{/if}
 
 	<!-- Corpus picks -->
 	<Card padding="responsive">

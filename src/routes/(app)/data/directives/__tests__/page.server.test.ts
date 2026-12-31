@@ -78,7 +78,7 @@ beforeEach(() => {
 });
 
 describe('the topics listed', () => {
-	it('offers every topic but Domains, which would do nothing for the job list', async () => {
+	it('offers every topic, held or not', async () => {
 		const { topics } = await page();
 		expect(topics.map((t) => t.topic)).toEqual([
 			'positioning',
@@ -87,12 +87,6 @@ describe('the topics listed', () => {
 			'working_with_you'
 		]);
 		expect(topics.every((t) => t.live === null)).toBe(true);
-	});
-
-	it('shows Domains to someone who has one, so they can still change or stop it', async () => {
-		state.live = [held('domains', { source: 'chat' })];
-		const domains = (await page()).topics.find((t) => t.topic === 'domains');
-		expect(domains?.live).toMatchObject({ statement: 'About domains.', source: 'from the chat' });
 	});
 
 	it('names where a row is used from the row, not from what its topic does today', async () => {
@@ -110,13 +104,13 @@ describe('the buttons', () => {
 		]);
 	});
 
-	it('still changes and stops a Domains instruction', async () => {
-		await send('save', { topic: 'domains', statement: 'No sales work.' });
-		state.current = { 'directive.domains': 'No sales work.' };
-		await send('stop', { topic: 'domains' });
+	it('changes and stops an instruction', async () => {
+		await send('save', { topic: 'positioning', statement: 'Lead with my latest role.' });
+		state.current = { 'directive.positioning': 'Lead with my latest role.' };
+		await send('stop', { topic: 'positioning' });
 		expect(state.writes.map((w) => w.fields)).toEqual([
-			{ 'directive.domains': 'No sales work.' },
-			{ 'directive.domains': null }
+			{ 'directive.positioning': 'Lead with my latest role.' },
+			{ 'directive.positioning': null }
 		]);
 	});
 
