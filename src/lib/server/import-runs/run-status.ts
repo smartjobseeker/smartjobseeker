@@ -206,7 +206,7 @@ export async function shouldAbortRun(runId: number, signal?: AbortSignal): Promi
 /**
  * The status of a run that finished: how many jobs it brought in, how many
  * failed, how many it skipped because the profile already had them, and how
- * many it left out because their title says a level the profile doesn't want.
+ * many it left out because they are of a level the profile doesn't want.
  */
 export function importOutcomeStatus(
 	jobsFound: number,
@@ -219,7 +219,7 @@ export function importOutcomeStatus(
 			return {
 				status: 'success',
 				status_message:
-					`Nothing new: ${otherLevelJobs} left out for the level in the title` +
+					`Nothing new: ${otherLevelJobs} left out for their level` +
 					(skippedJobs > 0 ? `, ${skippedJobs} already imported` : ''),
 				last_run_jobs_found: 0,
 				last_run: new Date()

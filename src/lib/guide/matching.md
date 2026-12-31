@@ -15,8 +15,8 @@ doesn't fit isn't imported, so you don't pay for it. If you start one yourself a
 it finds fewer than 5 jobs, it looks again without that import's own date limit,
 then without its level and job type. The run says when it did.
 
-On the other boards, a job whose title names a level you don't want, such as
-"Junior" when you picked Senior, isn't opened or imported. The run lists it with
+On the other boards, a job isn't opened or imported when its title, or the site's
+own list, names a level you don't want: "Junior" when you picked Senior. The run lists it with
 the reason.
 
 ## What the score is made of

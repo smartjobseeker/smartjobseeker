@@ -1,6 +1,6 @@
 /**
- * The level a job's title says, for when nothing else does: a feed without a
- * field for it, or a card on a results page that has not been opened.
+ * The level a job's title or its card on a results page says, for when nothing
+ * else does: a feed without a field for it, or a job that has not been opened.
  *
  * Only the clear words rule a job out: "lead" is also in "Lead Generation", and
  * "staff" in "Chief of Staff". Of 113 imported jobs these ruled out, 112 had
@@ -73,4 +73,41 @@ export function otherLevelInTitle(
 	const { others, keep } = titleLevelWords(wanted);
 	if (others.length === 0 || find(title, keep)) return null;
 	return find(title, others);
+}
+
+/** What a site prints as a job's level, as its whole text or after a grade: "ICSC-10 - Mid level". */
+const LABELS: [RegExp, ExperienceLevel][] = [
+	[/^(?:internship|entry|entry[ -]level|junior|junior[ -]level)$/i, 'entry'],
+	[/^(?:mid|middle|medior|mid[ -]level)$/i, 'mid'],
+	[/^(?:senior|senior[ -]level)$/i, 'senior']
+];
+
+/**
+ * The level a piece of text on a card states, when that is all it says. Higher
+ * ones are left alone: what Impactpool calls "Executive" was mostly senior.
+ */
+export function levelLabel(text: string): { label: string; level: ExperienceLevel } | null {
+	const label = text
+		.trim()
+		.split(/\s+-\s+/)
+		.at(-1)!;
+	const level = LABELS.find(([pattern]) => pattern.test(label))?.[1];
+	return level ? { label, level } : null;
+}
+
+/**
+ * The label with which a card states a level outside the wanted ones, or null
+ * when it states none, or a wanted one as well, there or in the title.
+ */
+export function otherLevelOnCard(
+	title: string | null | undefined,
+	labels: string[],
+	experienceLevels: string[]
+): string | null {
+	const wanted = toExperienceBuckets(experienceLevels) as ExperienceLevel[];
+	const stated = labels.map(levelLabel).filter((found) => found !== null);
+	if (wanted.length === 0 || stated.length === 0) return null;
+	if (stated.some(({ level }) => wanted.includes(level))) return null;
+	if (title && find(title, titleLevelWords(wanted).keep)) return null;
+	return stated[0].label;
 }

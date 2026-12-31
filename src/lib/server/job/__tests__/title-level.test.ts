@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { otherLevelInTitle } from '../title-level';
+import { otherLevelInTitle, otherLevelOnCard } from '../title-level';
 
 const SENIOR = ['Senior', 'Lead'];
 
@@ -34,5 +34,26 @@ describe('otherLevelInTitle', () => {
 	it('says nothing without a title or a wanted level', () => {
 		expect(otherLevelInTitle(null, SENIOR)).toBeNull();
 		expect(otherLevelInTitle('Junior Developer', [])).toBeNull();
+	});
+});
+
+describe('otherLevelOnCard', () => {
+	it('finds a level nobody asked for', () => {
+		expect(otherLevelOnCard('Editor', ['Mid - Mid level'], SENIOR)).toBe('Mid level');
+		expect(otherLevelOnCard('Editor', ['Senior level'], ['Entry-level'])).toBe('Senior level');
+	});
+
+	it.each([
+		['a wanted level', 'Editor', ['Senior level']],
+		['a wanted level beside another', 'Editor', ['Mid level', 'Senior level']],
+		['a wanted level in the title', 'Senior Editor', ['Mid level']],
+		['a level it does not know', 'Editor', ['Executive', 'Grade 5']],
+		['no label', 'Editor', []]
+	])('leaves a job with %s', (_what, title, labels) => {
+		expect(otherLevelOnCard(title, labels, SENIOR)).toBeNull();
+	});
+
+	it('says nothing without a wanted level', () => {
+		expect(otherLevelOnCard('Editor', ['Mid level'], [])).toBeNull();
 	});
 });
