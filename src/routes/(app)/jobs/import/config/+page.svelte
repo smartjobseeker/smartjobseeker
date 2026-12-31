@@ -90,7 +90,7 @@
 		workLocationField.set([...workLocation]);
 	});
 
-	// Remote jobs limited to other countries: only asked when Remote is picked.
+	// Remote jobs listed for other countries: only asked when Remote is picked.
 	let remoteAbroad = $state<boolean>(loaded.config.remote_abroad);
 	const remoteAbroadField = autoSaveField<boolean>({
 		armOnInteraction: true,
@@ -356,8 +356,8 @@
 			<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
 				<ToggleSwitch
 					bind:checked={remoteAbroad}
-					label="Include remote jobs limited to other countries"
-					description="Many remote jobs are only open to people in one country or region, like “Remote (Canada)” or “US only”. Off, those score lower, and the jobs found for you leave them out. Turn it on if you work as a contractor for companies abroad."
+					label="Include remote jobs listed for other countries"
+					description={`Some remote jobs are listed for a different country than yours, like “${data.abroadExamples[0]}” or “${data.abroadExamples[1]}”. Often you have to live there, but some companies also accept applicants from other countries. When this is off, these jobs score lower.`}
 				/>
 				{#if remoteAbroadField.status !== 'idle' || remoteAbroadField.canUndo}
 					<div class="mt-3">

@@ -8,6 +8,7 @@ import {
 	WORK_LOCATION_OPTIONS,
 	readMatchPreferences
 } from '#lib/server/job/match-preferences.ts';
+import { abroadExamples, homeCountry, preferredCountries } from '#lib/server/job/reach.ts';
 import { BELOW_ASK_TOLERANCE_OPTIONS, countBelowAsk } from '#lib/server/salary/pay-fit-store.ts';
 import { storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
 
@@ -25,7 +26,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		readMatchPreferences(profileId),
 		db.query.profiles.findFirst({
 			where: eq(profiles.id, profileId),
-			columns: { salary_employed: true, salary_freelance: true }
+			columns: { salary_employed: true, salary_freelance: true, location: true, place: true }
 		}),
 		countBelowAsk(profileId)
 	]);
@@ -35,8 +36,11 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const employed = storedEmployed(profile?.salary_employed);
 	const freelance = storedFreelance(profile?.salary_freelance);
 
+	const home = homeCountry(profile);
+
 	return {
 		config,
+		abroadExamples: abroadExamples([...preferredCountries(config), ...(home ? [home] : [])]),
 		options: {
 			jobTypes: JOB_TYPE_OPTIONS,
 			experienceLevels: EXPERIENCE_LEVEL_OPTIONS,

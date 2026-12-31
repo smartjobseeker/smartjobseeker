@@ -25,7 +25,7 @@ preferences or your ask, and every score follows at once.
 
 A remote job listed for another country loses a little on location, since some
 of those only hire there. If you do work for companies abroad, turn on **Include
-remote jobs limited to other countries** in Job Preferences.
+remote jobs listed for other countries** in Job Preferences.
 
 ## Jobs found for you
 

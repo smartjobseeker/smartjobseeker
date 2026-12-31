@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { locationPart, needsOffice, type JobPlace, type Reach } from '../reach';
+import { abroadExamples, locationPart, needsOffice, type JobPlace, type Reach } from '../reach';
 
 /** Lives in Haarlem and wants remote or hybrid work, 75 km around. */
 const reach: Reach = {
@@ -84,5 +84,16 @@ describe('locationPart', () => {
 		expect(
 			locationPart(either, { ...reach, workModes: ['hybrid'], remoteAbroad: true }, null).fit
 		).toBe(0.2);
+	});
+});
+
+describe('abroadExamples', () => {
+	it('leaves out the countries that are not abroad for this reader', () => {
+		expect(abroadExamples(['NL'])).toEqual(['Remote (Canada)', 'Remote, US']);
+		expect(abroadExamples(['CA'])).toEqual(['Remote, US', 'Remote (UK)']);
+	});
+
+	it('still gives two when nearly every country was picked', () => {
+		expect(abroadExamples(['CA', 'US', 'GB', 'AU', 'IN'])).toHaveLength(2);
 	});
 });

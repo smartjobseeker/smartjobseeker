@@ -113,6 +113,23 @@ export function homeCountry(profile: { location: string | null; place: Place | n
 	return profile?.place?.country ?? countryFromLocation(profile?.location);
 }
 
+const ABROAD_EXAMPLES = [
+	{ country: 'CA', text: 'Remote (Canada)' },
+	{ country: 'US', text: 'Remote, US' },
+	{ country: 'GB', text: 'Remote (UK)' },
+	{ country: 'AU', text: 'Remote, Australia' },
+	{ country: 'IN', text: 'Remote (India)' }
+];
+
+/**
+ * Two ways a posting names a country, for the settings page to show as jobs
+ * abroad: never one the reader lives in or picked.
+ */
+export function abroadExamples(countries: string[]): string[] {
+	const abroad = ABROAD_EXAMPLES.filter((e) => !countries.includes(e.country));
+	return (abroad.length >= 2 ? abroad : ABROAD_EXAMPLES).slice(0, 2).map((e) => e.text);
+}
+
 /** Everything about a profile that decides whether a job is within reach. */
 export interface Reach {
 	/** Countries a job may be in; empty when neither preferences nor address say. */
