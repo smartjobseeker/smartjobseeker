@@ -9,6 +9,7 @@ import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { createQuickTask } from '#lib/server/import-tasks/quick-task.ts';
 import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
+import { siteRecords } from '#lib/server/import-tasks/site-record.ts';
 import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
 import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
@@ -81,7 +82,9 @@ export const load: PageServerLoad = async ({ parent }) => {
 	// Platforms the add-task form will offer. A site needs no `search_page_url`
 	// to be here: a curated-listing site's landing page *is* the job list, and the
 	// scraper falls back to `url` for it.
-	const importablePlatforms = (await sitesOffered(user.id, profileId)).map(
+	const offered = await sitesOffered(user.id, profileId);
+	const records = await siteRecords(offered.map((site) => site.id));
+	const importablePlatforms = offered.map(
 		({ id, key, name, url, search_page_url, login_page_url, sign_in_first, fetch_mode }) => ({
 			id,
 			key,
@@ -90,7 +93,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 			search_page_url,
 			login_page_url,
 			sign_in_first,
-			fetch_mode
+			fetch_mode,
+			often_fails: records.get(id)?.verdict === 'not_working'
 		})
 	);
 

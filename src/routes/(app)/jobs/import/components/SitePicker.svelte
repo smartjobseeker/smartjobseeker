@@ -5,7 +5,11 @@
 		name: string;
 		url: string;
 		search_page_url: string | null;
+		login_page_url?: string | null;
+		sign_in_first?: boolean | null;
 		fetch_mode?: string | null;
+		/** Most of its imports failed lately, on this whole instance. */
+		often_fails?: boolean;
 	};
 
 	/** A site from the list, or the address of one that is not. */
@@ -20,6 +24,9 @@
 	 * Typing also narrows the list, on name and hostname, so someone about to
 	 * add LinkedIn by hand sees that it is already there.
 	 *
+	 * The boards are grouped by what they need before an import can run, the ones
+	 * that need nothing first. In each group the boards that often fail come last.
+	 *
 	 * Sites this profile already has a task for stay on offer, in a group of
 	 * their own at the end: a second task searches the same site for something
 	 * else. A listing page has nothing else to search for, so there the row opens
@@ -29,6 +36,7 @@
 	import { resolve } from '$app/paths';
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
+	import { signsInFirst } from '#lib/import-tasks/sign-in.ts';
 	import NewSiteCard from './NewSiteCard.svelte';
 
 	interface Props {
@@ -89,8 +97,12 @@
 	const tasksOn = (p: SitePlatform) => tasks.filter((t) => t.platform_id === p.id);
 
 	const unused = $derived(matches.filter((p) => tasksOn(p).length === 0));
-	const searchable = $derived(unused.filter((p) => !isListing(p)));
-	const listingOnly = $derived(unused.filter(isListing));
+	const isFeed = (p: SitePlatform) => p.fetch_mode === 'feed';
+	const failingLast = (rows: SitePlatform[]) =>
+		rows.toSorted((a, b) => Number(!!a.often_fails) - Number(!!b.often_fails));
+	const ready = $derived(failingLast(unused.filter(isFeed)));
+	const inBrowser = $derived(failingLast(unused.filter((p) => !isFeed(p) && !signsInFirst(p))));
+	const withAccount = $derived(failingLast(unused.filter(signsInFirst)));
 	const inUse = $derived(matches.filter((p) => tasksOn(p).length > 0));
 
 	/** Where a row leads instead of being picked: the task a listing page already has. */
@@ -164,8 +176,13 @@
 		{/if}
 	</div>
 
-	{@render group('Job boards we can search', searchable)}
-	{@render group('Listing pages (imported as-is)', listingOnly)}
+	{@render group('Works right away', ready, 'No device or account needed.')}
+	{@render group('Needs your browser', inBrowser, 'Runs in a browser on your own device.')}
+	{@render group(
+		'Needs your browser and an account',
+		withAccount,
+		'You sign in to the site once, in that browser.'
+	)}
 	{@render group('Already importing from', inUse)}
 	{#if matches.length === 0 && typed && !newSite}
 		<p class="text-sm text-[var(--dash-text-muted)]">
@@ -175,11 +192,14 @@
 	{/if}
 </div>
 
-{#snippet group(heading: string, rows: SitePlatform[])}
+{#snippet group(heading: string, rows: SitePlatform[], needs?: string)}
 	{#if rows.length > 0}
 		<div>
-			<h4 class="mb-2 text-sm font-semibold text-[var(--dash-text)]">{heading}</h4>
-			<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+			<h4 class="text-sm font-semibold text-[var(--dash-text)]">{heading}</h4>
+			{#if needs}
+				<p class="text-xs text-[var(--dash-text-muted)]">{needs}</p>
+			{/if}
+			<ul class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 				{#each rows as p (p.id)}
 					{@const taskId = existingTask(p)}
 					<li>
@@ -209,7 +229,12 @@
 	<PlatformLogo platformId={p.id} size="w-5 h-5" class="shrink-0" />
 	<span class="min-w-0 flex-1">
 		<span class="block truncate text-sm text-[var(--dash-text)]">{p.name}</span>
-		<span class="block truncate text-xs text-[var(--dash-text-muted)]">{host(p.url)}</span>
+		<span class="block truncate text-xs text-[var(--dash-text-muted)]">
+			{host(p.url)}{isListing(p) ? ' · imports every job' : ''}
+		</span>
+		{#if p.often_fails}
+			<span class="block text-xs text-[var(--dash-warning)]">Imports often fail lately</span>
+		{/if}
 	</span>
 	{#if picked && 'platformId' in picked && picked.platformId === p.id}
 		<Spinner size="w-4 h-4" />

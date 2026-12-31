@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import SimplifiedAddTaskForm from '../SimplifiedAddTaskForm.svelte';
 
 const platforms = [
@@ -81,5 +81,34 @@ describe('SimplifiedAddTaskForm', () => {
 		expect(screen.getByRole('button', { name: /LinkedIn.*1 task/ })).toBeDefined();
 		const link = screen.getByRole('link', { name: /SvelteJobs.*Open task/ });
 		expect(link.getAttribute('href')).toMatch(/\/jobs\/import\/tasks\/8$/);
+	});
+
+	test('groups the boards by what they need, the ones that often fail last', () => {
+		const site = (id: number, name: string, more: object = {}) => ({
+			id,
+			key: name.toLowerCase(),
+			name,
+			url: `https://${name.toLowerCase()}.example.com/`,
+			search_page_url: 'https://example.com/jobs',
+			...more
+		});
+		const account = { sign_in_first: true, login_page_url: 'https://example.com/login' };
+		render(SimplifiedAddTaskForm, {
+			platforms: [
+				site(1, 'Failing', { ...account, often_fails: true }),
+				site(2, 'Gated', account),
+				site(3, 'Open', { login_page_url: 'https://example.com/login' }),
+				site(4, 'Feed', { fetch_mode: 'feed', search_page_url: null })
+			],
+			onCancel: () => {}
+		});
+		const names = (heading: string) =>
+			within(screen.getByRole('heading', { name: heading }).parentElement!)
+				.getAllByRole('button')
+				.map((button) => button.textContent?.trim().split(/\s+/)[0]);
+		expect(names('Works right away')).toEqual(['Feed']);
+		expect(names('Needs your browser')).toEqual(['Open']);
+		expect(names('Needs your browser and an account')).toEqual(['Gated', 'Failing']);
+		expect(screen.getByRole('button', { name: /Failing.*often fail/ })).toBeDefined();
 	});
 });
