@@ -46,7 +46,7 @@ describeDb('the places of a feed search', () => {
 		process.env.SJS_POSTGRES_URL_HOST = urlFor(SCRATCH);
 		process.env.SJS_POSTGRES_URL_DOCKER = urlFor(SCRATCH);
 		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
-		const { queryPostings } = await import('../feed-run.js');
+		const { queryPostings } = await import('../postings.js');
 		const { feedCriteriaFrom, withReach } = await import('../feed-query.js');
 		const { readReach } = await import('#lib/server/job/preference-fit-store.ts');
 		find = async (search_location) => {

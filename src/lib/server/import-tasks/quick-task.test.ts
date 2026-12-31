@@ -9,9 +9,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		select: () => ({ from: () => ({ innerJoin: () => ({ where: () => skills() }) }) }),
 		query: {
-			job_platforms: { findFirst: () => platform() },
-			profiles: { findFirst: async () => ({ title: 'Backend Developer' }) },
-			search_tasks: { findMany: async () => [] }
+			job_platforms: { findFirst: () => platform() }
 		}
 	}
 }));
@@ -37,8 +35,11 @@ beforeEach(() => {
 });
 
 describe('a task from a site in the list', () => {
-	it('searches with what the profile says, on the connected device', async () => {
-		expect(await createQuickTask({ platformId: 7 }, who)).toEqual({ ok: true, taskId: 1 });
+	it('searches with the keywords and the match settings, on the connected device', async () => {
+		expect(await createQuickTask({ platformId: 7 }, 'Backend Developer', who)).toEqual({
+			ok: true,
+			taskId: 1
+		});
 		expect(made()).toMatchObject({
 			site: { platformId: 7, isNew: false },
 			searchTerm: 'Backend Developer',
@@ -48,12 +49,17 @@ describe('a task from a site in the list', () => {
 		});
 	});
 
+	it('searches for everything without keywords', async () => {
+		await createQuickTask({ platformId: 7 }, null, who);
+		expect(made().searchTerm).toBeNull();
+	});
+
 	it('names no browser without a device, or for a feed', async () => {
 		device.mockResolvedValue(null);
-		await createQuickTask({ platformId: 7 }, who);
+		await createQuickTask({ platformId: 7 }, 'Backend Developer', who);
 		device.mockResolvedValue({ apiKeyId: 9 });
 		platform.mockResolvedValue({ search_page_url: null, fetch_mode: 'feed' });
-		await createQuickTask({ platformId: 7 }, who);
+		await createQuickTask({ platformId: 7 }, 'Backend Developer', who);
 		for (const call of [0, 1])
 			expect(made(call)).toMatchObject({ browserProvider: null, deviceId: null });
 	});
@@ -61,7 +67,7 @@ describe('a task from a site in the list', () => {
 
 describe('a task from an address', () => {
 	it('is refused when that is no address', async () => {
-		expect(await createQuickTask({ address: 'acme' }, who)).toMatchObject({
+		expect(await createQuickTask({ address: 'acme' }, 'Backend Developer', who)).toMatchObject({
 			ok: false,
 			status: 400
 		});
@@ -70,12 +76,12 @@ describe('a task from an address', () => {
 
 	it('searches a site we do not know with one skill', async () => {
 		skills.mockResolvedValue([{ name: 'Backend' }, { name: null }]);
-		await createQuickTask({ address: 'https://acme.example/jobs' }, who);
+		await createQuickTask({ address: 'https://acme.example/jobs' }, 'Backend Developer', who);
 		expect(made().searchTerm).toBe('Backend');
 	});
 
 	it('leaves a search somebody pasted as it is', async () => {
-		await createQuickTask({ address: 'https://acme.example/jobs?q=x' }, who);
+		await createQuickTask({ address: 'https://acme.example/jobs?q=x' }, 'Backend Developer', who);
 		expect(made()).toMatchObject({
 			site: { platformId: null, isNew: true, url: 'https://acme.example' },
 			searchUrl: 'https://acme.example/jobs?q=x',
@@ -86,7 +92,9 @@ describe('a task from an address', () => {
 
 	it('is only opened when the site takes no keywords there', async () => {
 		createImportTask.mockResolvedValueOnce({ ok: false, status: 400, error: 'No keywords' });
-		expect(await createQuickTask({ address: 'https://acme.example/jobs' }, who)).toEqual({
+		expect(
+			await createQuickTask({ address: 'https://acme.example/jobs' }, 'Backend Developer', who)
+		).toEqual({
 			ok: true,
 			taskId: 1
 		});
@@ -97,6 +105,8 @@ describe('a task from an address', () => {
 	it('says why when it is refused either way', async () => {
 		const refused = { ok: false, status: 403, error: 'Not in a demo' };
 		createImportTask.mockResolvedValue(refused);
-		expect(await createQuickTask({ address: 'https://acme.example/jobs' }, who)).toEqual(refused);
+		expect(
+			await createQuickTask({ address: 'https://acme.example/jobs' }, 'Backend Developer', who)
+		).toEqual(refused);
 	});
 });

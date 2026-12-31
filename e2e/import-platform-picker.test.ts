@@ -4,11 +4,11 @@ import { loginViaUI, useBrowser } from './browser';
 /**
  * The site picker of "add an import task", in a real browser. Its rules are in
  * the unit tests; this is whether it opens and can be used on the page itself.
- * Nothing is picked here: that makes a task.
+ * Nothing is added here: that makes a task.
  */
 describe('import task site picker', () => {
 	const ctx = useBrowser();
-	const field = () => ctx.page.getByRole('textbox', { name: /address of a job board/ });
+	const field = () => ctx.page.getByRole('textbox', { name: /address of another job board/ });
 	const board = (name: RegExp) => ctx.page.locator('form li').filter({ hasText: name });
 	const add = () => ctx.page.getByRole('button', { name: 'Add', exact: true });
 
@@ -27,7 +27,8 @@ describe('import task site picker', () => {
 	});
 
 	it('is ready to type in, with the boards in sight', async () => {
-		expect(await field().evaluate((node) => node === document.activeElement)).toBe(true);
+		const keywords = ctx.page.getByRole('textbox', { name: 'What are you looking for?' });
+		expect(await keywords.evaluate((node) => node === document.activeElement)).toBe(true);
 		expect(await board(/LinkedIn/).isVisible()).toBe(true);
 		expect(await add().count()).toBe(0);
 	});
@@ -43,5 +44,16 @@ describe('import task site picker', () => {
 	it('takes the address of a site we do not have', async () => {
 		await field().fill('acme.example.com');
 		await expect.poll(() => add().count()).toBe(1);
+	});
+
+	it('counts the jobs on a board we store, and offers to add what is picked', async () => {
+		await field().fill('');
+		await ctx.page.getByRole('textbox', { name: 'What are you looking for?' }).fill('engineer');
+		await expect.poll(() => board(/Jobicy/).textContent()).toMatch(/jobs?\b/i);
+		await board(/Jobicy/).click();
+		await board(/Built In/).click();
+		await expect
+			.poll(() => ctx.page.getByRole('button', { name: 'Add 2 imports' }).isVisible())
+			.toBe(true);
 	});
 });

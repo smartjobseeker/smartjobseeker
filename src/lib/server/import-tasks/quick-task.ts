@@ -1,19 +1,13 @@
 /**
- * An import task from nothing but a site: the search comes from the profile and
- * its match settings (`first-search.ts`), the browser is the user's own
- * connected device, and the rest is the default.
+ * An import task from a site and keywords: the places and filters come from the
+ * match settings (`first-search.ts`), the browser is the user's own connected
+ * device, and the rest is the default.
  */
-import { desc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { firstSearch } from '#lib/import-tasks/first-search.ts';
 import { config } from '#lib/server/config.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import {
-	job_platforms,
-	profiles,
-	search_tasks,
-	tech_skill_categories,
-	tech_skills
-} from '#lib/server/db/schema.ts';
+import { job_platforms, tech_skill_categories, tech_skills } from '#lib/server/db/schema.ts';
 import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
 import { getPreferredDevice } from '#lib/server/sjs-browser-status.ts';
 import { createImportTask, type NewImportTask } from './create-task.ts';
@@ -26,6 +20,7 @@ export type QuickTaskSite = { platformId: number } | { address: string };
 
 export async function createQuickTask(
 	site: QuickTaskSite,
+	keywords: string | null,
 	who: { user: ImportTaskUser; profileId: number }
 ): Promise<{ ok: true; taskId: number } | Refused> {
 	const { user, profileId } = who;
@@ -40,22 +35,13 @@ export async function createQuickTask(
 	}
 
 	const platformId = 'platformId' in site ? site.platformId : null;
-	const [platform, profile, tasks, preferences, device, skills] = await Promise.all([
+	const [platform, preferences, device, skills] = await Promise.all([
 		platformId === null
 			? undefined
 			: db.query.job_platforms.findFirst({
 					where: eq(job_platforms.id, platformId),
 					columns: { search_page_url: true, fetch_mode: true }
 				}),
-		db.query.profiles.findFirst({
-			where: eq(profiles.id, profileId),
-			columns: { title: true }
-		}),
-		db.query.search_tasks.findMany({
-			where: eq(search_tasks.profile_id, profileId),
-			columns: { platform_id: true, search_term: true },
-			orderBy: desc(search_tasks.date_created)
-		}),
 		readMatchPreferences(profileId),
 		getPreferredDevice(user.id),
 		address
@@ -73,9 +59,8 @@ export async function createQuickTask(
 		// An address with a query is a search somebody set up already: it is
 		// imported as it is.
 		searchable: address ? !address.search : !!platform?.search_page_url,
-		siteInUse: platformId !== null && tasks.some((task) => task.platform_id === platformId),
-		earlierKeywords: tasks.map((task) => task.search_term),
-		profileTitle: profile?.title ?? null,
+		earlierKeywords: [keywords],
+		profileTitle: null,
 		newSite: address !== null,
 		skills: skills.flatMap((skill) => skill.name ?? []),
 		workLocation: preferences.work_location,

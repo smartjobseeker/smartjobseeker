@@ -1,0 +1,140 @@
+/**
+ * Searching `ats_postings`, the jobs the sweeps store: which ones a feed task
+ * imports, and how many there are before it exists.
+ */
+import { dbDirect as db, sql } from '#lib/server/db/index.ts';
+import type { ats_postings } from '#lib/server/db/schema.ts';
+import type { FeedCriteria } from './feed-query.js';
+import { searchWords } from './search-words.js';
+
+export type Hit = typeof ats_postings.$inferSelect;
+
+function sqlList(values: string[]) {
+	return sql.join(
+		values.map((v) => sql`${v}`),
+		sql`, `
+	);
+}
+
+const TITLE = sql`to_tsvector('simple', p.title)`;
+const asQuery = (words: string) => sql`websearch_to_tsquery('simple', ${words})`;
+/** Every one of these is needed. */
+const allOf = (words: string[]) => sql`(${sql.join(words.map(asQuery), sql` && `)})`;
+
+/**
+ * The keywords as a condition and an order: every word as it was typed, or
+ * written another way in the title (`search-words.ts`). The postings with the
+ * most of the words in their title come first. `simple` is the config the
+ * tsvector was built with.
+ */
+function keywordSearch(terms: string) {
+	const asTyped = asQuery(terms);
+	const other = searchWords(terms);
+	const needed = other ? allOf(other.words) : asTyped;
+	const inTitle = (other?.words ?? terms.split(/\s+/).filter(Boolean)).map(
+		(word) => sql`(${TITLE} @@ ${asQuery(word)})::int`
+	);
+	return {
+		matches: other
+			? sql`p.tsv @@ ${needed} AND (p.tsv @@ ${asTyped} OR ${TITLE} @@ ${allOf(other.varied)})`
+			: sql`p.tsv @@ ${asTyped}`,
+		rank: sql`(${sql.join(inTitle, sql` + `)}) DESC, ts_rank(p.tsv, ${needed}) DESC`
+	};
+}
+
+/**
+ * Which postings a search takes. Typed columns filter exactly; the keywords are
+ * `keywordSearch`. A set country filter also admits remote postings that name no
+ * place when the task said "remote", and those for other countries when the
+ * profile wants them. `skipExisting` leaves out postings this profile already
+ * has as a job.
+ */
+function matching(
+	c: FeedCriteria,
+	search: ReturnType<typeof keywordSearch> | null,
+	{ profileId, skipExisting }: { profileId: number; skipExisting: boolean }
+) {
+	const where = [sql`p.closed_at IS NULL`];
+	if (search) where.push(search.matches);
+	// A null typed column is "the provider did not say", not a mismatch: Ashby
+	// and Lever carry no seniority, Greenhouse no workplace. Unknown passes
+	// here; the extraction on promotion fills the field and the match-time
+	// eligibility check enforces it, the way a dropped filter is backstopped
+	// for a browser-imported job. The first trial run excluded every Ashby posting on
+	// a seniority filter nothing could have satisfied.
+	const typed = (col: ReturnType<typeof sql>, values: string[]) =>
+		sql`(${col} IS NULL OR ${col} IN (${sqlList(values)}))`;
+	if (c.workLocations.length) where.push(typed(sql`p.work_location`, c.workLocations));
+	if (c.employmentTypes.length) where.push(typed(sql`p.employment_type`, c.employmentTypes));
+	if (c.hoursCommitments.length) where.push(typed(sql`p.hours_commitment`, c.hoursCommitments));
+	if (c.experienceLevels.length) where.push(typed(sql`p.experience_level`, c.experienceLevels));
+	if (c.sinceDays) where.push(sql`p.published_at > now() - make_interval(days => ${c.sinceDays})`);
+	if (c.countries.length) {
+		const wanted = sql`ARRAY[${sqlList(c.countries)}]::text[]`;
+		// A region ("Remote - EMEA") counts for a remote or unstated posting,
+		// not for an office somewhere in it (2026-11-15).
+		const inCountries = sql`(p.country_codes && ${wanted} OR (p.region_countries && ${wanted} AND (p.work_location = 'remote' OR p.work_location IS NULL)))`;
+		const heldToNoPlace = c.remoteAbroad
+			? sql``
+			: sql` AND p.country_codes = '{}' AND p.region_countries = '{}'`;
+		where.push(
+			c.remoteAnywhere
+				? sql`(${inCountries} OR (p.work_location = 'remote'${heldToNoPlace}))`
+				: inCountries
+		);
+	}
+	if (skipExisting) {
+		where.push(
+			sql`(p.job_id IS NULL OR NOT EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = p.job_id AND ji.profile_id = ${profileId}))`
+		);
+	}
+	return sql.join(where, sql` AND `);
+}
+
+/** The postings a run imports, best first. */
+export async function queryPostings(
+	c: FeedCriteria,
+	profileId: number,
+	skipExisting: boolean,
+	provider: string
+): Promise<Hit[]> {
+	const search = c.terms ? keywordSearch(c.terms) : null;
+	const rank = search ? sql`${search.rank},` : sql``;
+	// The task's platform is one ATS (its `job_platforms.key` is the provider),
+	// so a task on Greenhouse searches Greenhouse boards, as its name says.
+	const result = await db.execute(
+		sql`SELECT p.* FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
+		    WHERE b.provider = ${provider} AND ${matching(c, search, { profileId, skipExisting })}
+		    ORDER BY ${rank} p.published_at DESC NULLS LAST, p.id DESC LIMIT ${c.limit}`
+	);
+	return result.rows as Hit[];
+}
+
+export interface PostingCount {
+	/** Open, and not one of the profile's jobs yet. */
+	jobs: number;
+	/** Those posted in the last seven days. */
+	thisWeek: number;
+}
+
+/** How many postings a search would find on each of these providers. */
+export async function countPostings(
+	c: FeedCriteria,
+	profileId: number,
+	providers: string[]
+): Promise<Map<string, PostingCount>> {
+	const counts = new Map(providers.map((provider) => [provider, { jobs: 0, thisWeek: 0 }]));
+	if (providers.length === 0) return counts;
+	const search = c.terms ? keywordSearch(c.terms) : null;
+	const result = await db.execute(
+		sql`SELECT b.provider, count(*)::int AS jobs,
+		      (count(*) FILTER (WHERE coalesce(p.published_at, p.first_seen_at) > now() - interval '7 days'))::int AS this_week
+		    FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
+		    WHERE b.provider IN (${sqlList(providers)}) AND ${matching(c, search, { profileId, skipExisting: true })}
+		    GROUP BY b.provider`
+	);
+	for (const row of result.rows as { provider: string; jobs: number; this_week: number }[]) {
+		counts.set(row.provider, { jobs: row.jobs, thisWeek: row.this_week });
+	}
+	return counts;
+}

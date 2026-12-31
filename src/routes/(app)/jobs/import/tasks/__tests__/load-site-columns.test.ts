@@ -15,6 +15,9 @@ vi.mock('#lib/server/db/index.ts', () => {
 	return { db: handle, dbDirect: handle };
 });
 vi.mock('#lib/server/import-tasks/sites-offered.ts', () => ({ sitesOffered: async () => [] }));
+vi.mock('#lib/server/import-tasks/search-preview.ts', () => ({
+	suggestedSearch: async () => ({ keywords: '', fromPreferences: null })
+}));
 vi.mock('#lib/server/auth/api-key.ts', () => ({ listApiKeys: async () => [] }));
 vi.mock('#lib/server/device-shares.ts', () => ({ listSharedWithMe: async () => [] }));
 

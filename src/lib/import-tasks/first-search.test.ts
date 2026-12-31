@@ -8,7 +8,6 @@ const search = (over: Partial<FirstSearchInput> = {}) =>
 	firstSearch({
 		isFeed: false,
 		searchable: true,
-		siteInUse: false,
 		earlierKeywords: [],
 		profileTitle: null,
 		newSite: false,
@@ -42,8 +41,7 @@ describe('the keywords of a new task', () => {
 			expect(search({ profileTitle: title }).keywords).toBe(title);
 	});
 
-	it('are left to the user for a second task on a site, or with nothing to go on', () => {
-		expect(search({ siteInUse: true, earlierKeywords: ['react'] }).keywords).toBeNull();
+	it('are left to the user with nothing to go on', () => {
 		expect(search().keywords).toBeNull();
 	});
 });

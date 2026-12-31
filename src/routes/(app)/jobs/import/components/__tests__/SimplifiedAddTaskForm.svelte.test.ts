@@ -16,52 +16,118 @@ const platforms = [
 		name: 'SvelteJobs',
 		url: 'https://sveltejobs.dev/',
 		search_page_url: null
+	},
+	{
+		id: 30,
+		key: 'jobicy',
+		name: 'Jobicy',
+		url: 'https://jobicy.com/',
+		search_page_url: null,
+		fetch_mode: 'feed'
 	}
 ];
 
-/** What the form held each time it was sent. */
+/** What the form held when an address was sent. */
 let sent: Record<string, FormDataEntryValue>[] = [];
+/** The keywords that were counted. */
+let asked: string[] = [];
 
 beforeEach(() => {
 	sent = [];
+	asked = [];
 	vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(function (
 		this: HTMLFormElement
 	) {
 		sent.push(Object.fromEntries(new FormData(this)));
 	});
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string) => {
+			if (!url.includes('/search-preview')) return Response.json({ preview: null });
+			asked.push(new URL(url, 'http://localhost').searchParams.get('keywords')!);
+			return Response.json({ counts: { 30: { jobs: 12, thisWeek: 3 } } });
+		})
+	);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
 
-function renderForm(props: { tasks?: { id: number; platform_id: number }[] } = {}) {
-	render(SimplifiedAddTaskForm, { platforms, onCancel: () => {}, ...props });
+function renderForm(
+	props: {
+		tasks?: { id: number; platform_id: number; search_term?: string }[];
+		suggested?: { keywords: string; fromPreferences: string | null };
+	} = {}
+) {
+	render(SimplifiedAddTaskForm, {
+		profileId: 1,
+		platforms,
+		suggested: { keywords: 'python developer', fromPreferences: null },
+		onCancel: () => {},
+		onAdded: () => {},
+		...props
+	});
 }
 
-async function type(value: string) {
-	await fireEvent.input(screen.getByRole('textbox'), { target: { value } });
-}
-
+const keywordsField = () => screen.getByRole('textbox', { name: 'What are you looking for?' });
+const siteField = () => screen.getByRole('textbox', { name: /address of another job board/ });
+const type = (value: string) => fireEvent.input(siteField(), { target: { value } });
+const board = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 const addButton = () => screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement;
+const held = () => {
+	const data = new FormData(document.querySelector('form')!);
+	return { keywords: data.get('keywords'), sites: data.getAll('platform_id') };
+};
 
 describe('SimplifiedAddTaskForm', () => {
-	test('picking a board adds the task, with nothing else to fill in', async () => {
+	test('sends one search for all the boards that are picked', async () => {
 		renderForm();
-		await fireEvent.click(screen.getByRole('button', { name: /^LinkedIn/ }));
-		await waitFor(() => expect(sent).toEqual([{ platform_id: '16' }]));
+		expect(screen.queryByRole('button', { name: /^Add/ })).toBeNull();
+		await fireEvent.click(board(/^LinkedIn/));
+		expect(screen.getByRole('button', { name: 'Add import' })).toBeDefined();
+		await fireEvent.click(board(/^SvelteJobs/));
+		expect(screen.getByRole('button', { name: 'Add 2 imports' })).toBeDefined();
+		expect(held()).toEqual({ keywords: 'python developer', sites: ['16', '21'] });
+	});
+
+	test('counts what the keywords find, again once they change', async () => {
+		renderForm();
+		expect(await screen.findByText('12 jobs')).toBeDefined();
+		expect(screen.getByText('3 this week')).toBeDefined();
+		await fireEvent.input(keywordsField(), { target: { value: 'designer' } });
+		expect(screen.queryByText('12 jobs')).toBeNull();
+		await waitFor(() => expect(asked).toEqual(['python developer', 'designer']));
+		expect(await screen.findByText('12 jobs')).toBeDefined();
+	});
+
+	test('warns when a board would be searched without keywords, not for a listing page', async () => {
+		renderForm({ suggested: { keywords: '', fromPreferences: null } });
+		await fireEvent.click(board(/^SvelteJobs/));
+		expect(screen.queryByText(/Without keywords/)).toBeNull();
+		await fireEvent.click(board(/^LinkedIn/));
+		expect(screen.getByText(/Without keywords/)).toBeDefined();
 	});
 
 	test('adds a site by its address, also without https', async () => {
 		renderForm();
 		await type('acme.example.com/jobs');
 		await fireEvent.click(addButton());
-		await waitFor(() => expect(sent).toEqual([{ address: 'https://acme.example.com/jobs' }]));
+		await waitFor(() =>
+			expect(sent).toEqual([
+				{ keywords: 'python developer', address: 'https://acme.example.com/jobs' }
+			])
+		);
 	});
 
-	test('the address of a board we have picks that board', async () => {
+	test('Enter on the address of a board we have picks that board', async () => {
 		renderForm();
 		await type('https://linkedin.com');
-		expect(screen.queryByRole('button', { name: /^SvelteJobs/ })).toBeNull();
-		await fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
-		await waitFor(() => expect(sent).toEqual([{ platform_id: '16' }]));
+		expect(screen.queryByRole('checkbox', { name: /^SvelteJobs/ })).toBeNull();
+		await fireEvent.keyDown(siteField(), { key: 'Enter' });
+		expect(board(/^LinkedIn/).checked).toBe(true);
+		expect(board(/^SvelteJobs/).checked).toBe(false);
+		expect(sent).toEqual([]);
 	});
 
 	test('a name we do not know cannot be added, and says what is needed', async () => {
@@ -71,16 +137,23 @@ describe('SimplifiedAddTaskForm', () => {
 		expect(screen.getByText(/Paste its web address/)).toBeDefined();
 	});
 
-	test('a board in use can be searched again, a listing page opens its task', () => {
+	test('a board in use can be searched for something else, not for the same', async () => {
 		renderForm({
 			tasks: [
-				{ id: 7, platform_id: 16 },
+				{ id: 7, platform_id: 16, search_term: 'Python Developer' },
 				{ id: 8, platform_id: 21 }
 			]
 		});
-		expect(screen.getByRole('button', { name: /LinkedIn.*1 task/ })).toBeDefined();
-		const link = screen.getByRole('link', { name: /SvelteJobs.*Open task/ });
-		expect(link.getAttribute('href')).toMatch(/\/jobs\/import\/tasks\/8$/);
+		const same = screen.getByRole('link', { name: /LinkedIn.*Has this search/ });
+		expect(same.getAttribute('href')).toMatch(/\/jobs\/import\/tasks\/7$/);
+		expect(screen.getByRole('link', { name: /SvelteJobs.*Open import/ })).toBeDefined();
+
+		await fireEvent.input(keywordsField(), { target: { value: 'django' } });
+		await fireEvent.click(board(/^LinkedIn.*1 import/));
+		expect(held().sites).toEqual(['16']);
+		// Back to the search it has: nothing to add there any more.
+		await fireEvent.input(keywordsField(), { target: { value: 'python developer' } });
+		expect(held().sites).toEqual([]);
 	});
 
 	test('groups the boards by what they need, the ones that often fail last', () => {
@@ -94,21 +167,23 @@ describe('SimplifiedAddTaskForm', () => {
 		});
 		const account = { sign_in_first: true, login_page_url: 'https://example.com/login' };
 		render(SimplifiedAddTaskForm, {
+			profileId: 1,
 			platforms: [
 				site(1, 'Failing', { ...account, often_fails: true }),
 				site(2, 'Gated', account),
 				site(3, 'Open', { login_page_url: 'https://example.com/login' }),
 				site(4, 'Feed', { fetch_mode: 'feed', search_page_url: null })
 			],
-			onCancel: () => {}
+			onCancel: () => {},
+			onAdded: () => {}
 		});
 		const names = (heading: string) =>
 			within(screen.getByRole('heading', { name: heading }).parentElement!)
-				.getAllByRole('button')
-				.map((button) => button.textContent?.trim().split(/\s+/)[0]);
+				.getAllByRole('checkbox')
+				.map((box) => box.closest('label')!.textContent?.trim().split(/\s+/)[0]);
 		expect(names('Works right away')).toEqual(['Feed']);
 		expect(names('Needs your browser')).toEqual(['Open']);
 		expect(names('Needs your browser and an account')).toEqual(['Gated', 'Failing']);
-		expect(screen.getByRole('button', { name: /Failing.*often fail/ })).toBeDefined();
+		expect(screen.getByRole('checkbox', { name: /Failing.*often fail/ })).toBeDefined();
 	});
 });

@@ -1,7 +1,7 @@
 /**
  * What a new import task searches for, worked out from what the account already
- * holds, so that picking a site is all it takes to make one. Every value can be
- * changed on the task's page.
+ * holds: the add form starts with these keywords, and the places and filters come
+ * with them. Every value can be changed on the task's page.
  *
  * Hours, employment type and experience level are not here: the match settings
  * hold those for every job whatever its task says.
@@ -13,9 +13,7 @@ export interface FirstSearchInput {
 	isFeed: boolean;
 	/** The site has a search form to fill in. A feed always takes a search. */
 	searchable: boolean;
-	/** The profile has a task on this site: another one is for another search. */
-	siteInUse: boolean;
-	/** Keywords of the profile's tasks, newest first. */
+	/** The keywords that were typed, or those of the profile's tasks, newest first. */
 	earlierKeywords: (string | null)[];
 	profileTitle: string | null;
 	/** A site the user adds by its address, so one we know nothing of. */
@@ -86,10 +84,9 @@ export function firstSearch(input: FirstSearchInput): FirstSearch {
 		};
 	}
 
-	const usual = input.siteInUse
-		? null
-		: input.earlierKeywords.map((term) => term?.trim()).find(Boolean) ||
-			titleKeywords(input.profileTitle);
+	const usual =
+		input.earlierKeywords.map((term) => term?.trim()).find(Boolean) ||
+		titleKeywords(input.profileTitle);
 	const keywords = (input.newSite && usual && firstSkillIn(usual, input.skills)) || usual;
 
 	const modes = input.remoteOnly

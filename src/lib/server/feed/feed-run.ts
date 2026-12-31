@@ -57,14 +57,8 @@ import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
 import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
 import { assertStillOpen, PostingClosedError } from '#lib/server/ats/still-open.ts';
 import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
-import {
-	describeCriteria,
-	feedCriteriaFrom,
-	postingToJobData,
-	withReach,
-	type FeedCriteria
-} from './feed-query.js';
-import { searchWords } from './search-words.js';
+import { describeCriteria, feedCriteriaFrom, postingToJobData, withReach } from './feed-query.js';
+import { queryPostings, type Hit } from './postings.js';
 
 export interface FeedRunResult {
 	jobsProcessed: number;
@@ -72,100 +66,6 @@ export interface FeedRunResult {
 
 /** A feed run's base price; one more per newly linked job. No browser, so no time term. */
 export const FEED_IMPORT_BASE_CREDITS = 2;
-
-type Hit = typeof ats_postings.$inferSelect;
-
-function sqlList(values: string[]) {
-	return sql.join(
-		values.map((v) => sql`${v}`),
-		sql`, `
-	);
-}
-
-const TITLE = sql`to_tsvector('simple', p.title)`;
-const asQuery = (words: string) => sql`websearch_to_tsquery('simple', ${words})`;
-/** Every one of these is needed. */
-const allOf = (words: string[]) => sql`(${sql.join(words.map(asQuery), sql` && `)})`;
-
-/**
- * The keywords as a condition and an order: every word as it was typed, or
- * written another way in the title (`search-words.ts`). The postings with the
- * most of the words in their title come first. `simple` is the config the
- * tsvector was built with.
- */
-function keywordSearch(terms: string) {
-	const asTyped = asQuery(terms);
-	const other = searchWords(terms);
-	const needed = other ? allOf(other.words) : asTyped;
-	const inTitle = (other?.words ?? terms.split(/\s+/).filter(Boolean)).map(
-		(word) => sql`(${TITLE} @@ ${asQuery(word)})::int`
-	);
-	return {
-		matches: other
-			? sql`p.tsv @@ ${needed} AND (p.tsv @@ ${asTyped} OR ${TITLE} @@ ${allOf(other.varied)})`
-			: sql`p.tsv @@ ${asTyped}`,
-		rank: sql`(${sql.join(inTitle, sql` + `)}) DESC, ts_rank(p.tsv, ${needed}) DESC`
-	};
-}
-
-/**
- * The corpus query. Typed columns filter exactly; the keywords are
- * `keywordSearch`. A set country filter also admits remote postings that name no place
- * when the task said "remote", and those for other countries when the profile
- * wants them. `skip_existing` leaves out postings this profile
- * already has as a job.
- */
-export async function queryPostings(
-	c: FeedCriteria,
-	profileId: number,
-	skipExisting: boolean,
-	provider: string
-): Promise<Hit[]> {
-	// The task's platform is one ATS (its `job_platforms.key` is the provider),
-	// so a task on Greenhouse searches Greenhouse boards, as its name says.
-	const where = [sql`b.provider = ${provider}`, sql`p.closed_at IS NULL`];
-	const search = c.terms ? keywordSearch(c.terms) : null;
-	if (search) where.push(search.matches);
-	// A null typed column is "the provider did not say", not a mismatch: Ashby
-	// and Lever carry no seniority, Greenhouse no workplace. Unknown passes
-	// here; the extraction on promotion fills the field and the match-time
-	// eligibility check enforces it, the way a dropped filter is backstopped
-	// for a browser-imported job. The first trial run excluded every Ashby posting on
-	// a seniority filter nothing could have satisfied.
-	const typed = (col: ReturnType<typeof sql>, values: string[]) =>
-		sql`(${col} IS NULL OR ${col} IN (${sqlList(values)}))`;
-	if (c.workLocations.length) where.push(typed(sql`p.work_location`, c.workLocations));
-	if (c.employmentTypes.length) where.push(typed(sql`p.employment_type`, c.employmentTypes));
-	if (c.hoursCommitments.length) where.push(typed(sql`p.hours_commitment`, c.hoursCommitments));
-	if (c.experienceLevels.length) where.push(typed(sql`p.experience_level`, c.experienceLevels));
-	if (c.sinceDays) where.push(sql`p.published_at > now() - make_interval(days => ${c.sinceDays})`);
-	if (c.countries.length) {
-		const wanted = sql`ARRAY[${sqlList(c.countries)}]::text[]`;
-		// A region ("Remote - EMEA") counts for a remote or unstated posting,
-		// not for an office somewhere in it (2026-11-15).
-		const inCountries = sql`(p.country_codes && ${wanted} OR (p.region_countries && ${wanted} AND (p.work_location = 'remote' OR p.work_location IS NULL)))`;
-		const heldToNoPlace = c.remoteAbroad
-			? sql``
-			: sql` AND p.country_codes = '{}' AND p.region_countries = '{}'`;
-		where.push(
-			c.remoteAnywhere
-				? sql`(${inCountries} OR (p.work_location = 'remote'${heldToNoPlace}))`
-				: inCountries
-		);
-	}
-	if (skipExisting) {
-		where.push(
-			sql`(p.job_id IS NULL OR NOT EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = p.job_id AND ji.profile_id = ${profileId}))`
-		);
-	}
-	const rank = search ? sql`${search.rank},` : sql``;
-	const result = await db.execute(
-		sql`SELECT p.* FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
-		    WHERE ${sql.join(where, sql` AND `)}
-		    ORDER BY ${rank} p.published_at DESC NULLS LAST, p.id DESC LIMIT ${c.limit}`
-	);
-	return result.rows as Hit[];
-}
 
 async function loadTask(searchTaskId: number) {
 	const task = await db.query.search_tasks.findFirst({

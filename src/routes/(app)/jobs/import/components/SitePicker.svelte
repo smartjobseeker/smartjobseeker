@@ -12,14 +12,20 @@
 		often_fails?: boolean;
 	};
 
-	/** A site from the list, or the address of one that is not. */
-	export type PickedSite = { platformId: number } | { address: string };
+	/** An import task, as far as the picker looks at it. */
+	export type PickerTask = { id: number; platform_id: number | null; search_term?: string | null };
+
+	/** How many jobs the search finds there. */
+	export type SiteCount = { jobs: number; thisWeek: number };
+
+	export const sameSearch = (a: string | null | undefined, b: string) =>
+		(a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
 </script>
 
 <script lang="ts">
 	/**
-	 * Picks the site an import task runs against: a field for the address of a
-	 * job board we don't have, and below it the boards we do.
+	 * Picks the sites to search: the boards we have, and a field for the address of
+	 * one we don't, which is added by itself.
 	 *
 	 * Typing also narrows the list, on name and hostname, so someone about to
 	 * add LinkedIn by hand sees that it is already there.
@@ -29,8 +35,8 @@
 	 *
 	 * Sites this profile already has a task for stay on offer, in a group of
 	 * their own at the end: a second task searches the same site for something
-	 * else. A listing page has nothing else to search for, so there the row opens
-	 * the task that exists.
+	 * else. One that has this very search opens that task instead, and so does a
+	 * listing page, which has nothing else to search for.
 	 */
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -42,10 +48,18 @@
 	interface Props {
 		platforms: SitePlatform[];
 		/** This profile's import tasks, newest first. */
-		tasks?: { id: number; platform_id: number | null }[];
-		/** The site being added right now, which holds the rest. */
-		picked: PickedSite | null;
-		onPick: (site: PickedSite) => void;
+		tasks?: PickerTask[];
+		/** The ids of the boards that are picked. */
+		picked: ReadonlySet<number>;
+		/** The keywords, to tell which boards have this search already. */
+		search?: string;
+		/** By site, for those we can count. Null while there is nothing to show. */
+		counts?: Record<number, SiteCount> | null;
+		counting?: boolean;
+		disabled?: boolean;
+		addingAddress?: boolean;
+		onToggle: (platformId: number) => void;
+		onAddAddress: (address: string) => void;
 		/** Whether a site that is not in the list may be added. */
 		allowCustom?: boolean;
 		id?: string;
@@ -55,7 +69,13 @@
 		platforms,
 		tasks = [],
 		picked,
-		onPick,
+		search = '',
+		counts = null,
+		counting = false,
+		disabled = false,
+		addingAddress = false,
+		onToggle,
+		onAddAddress,
 		allowCustom = true,
 		id = 'site-picker'
 	}: Props = $props();
@@ -105,9 +125,9 @@
 	const withAccount = $derived(failingLast(unused.filter(signsInFirst)));
 	const inUse = $derived(matches.filter((p) => tasksOn(p).length > 0));
 
-	/** Where a row leads instead of being picked: the task a listing page already has. */
+	/** Where a row leads instead of being picked: the task that has this search already. */
 	function existingTask(p: SitePlatform): string | null {
-		const task = isListing(p) ? tasksOn(p)[0] : undefined;
+		const task = tasksOn(p).find((t) => isListing(p) || sameSearch(t.search_term, search));
 		return task ? String(task.id) : null;
 	}
 
@@ -119,7 +139,6 @@
 				(address?.pathname === '/' && !address.search && host(address.href) === host(p.url))
 		)
 	);
-	const canAdd = $derived(!picked && (!!known || !!address));
 
 	/**
 	 * A web address that is not simply one of our boards: a site we don't have,
@@ -127,34 +146,39 @@
 	 */
 	const newSite = $derived(allowCustom && !known ? address : null);
 
-	function addTyped() {
-		if (!canAdd) return;
+	/** Enter on a board's name picks it, and on a new address adds that. */
+	function takeTyped() {
+		if (disabled) return;
 		if (known) {
 			const taskId = existingTask(known);
 			if (taskId) void goto(resolve('/(app)/jobs/import/tasks/[id]', { id: taskId }));
-			else onPick({ platformId: known.id });
-		} else if (allowCustom && address) {
-			onPick({ address: address.href });
+			else {
+				if (!picked.has(known.id)) onToggle(known.id);
+				query = '';
+			}
+		} else if (newSite) {
+			onAddAddress(newSite.href);
 		}
 	}
 
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key !== 'Enter') return;
-		// The form around this is sent once a site is picked, not by Enter.
+		// The form around this has a button of its own.
 		event.preventDefault();
-		addTyped();
+		takeTyped();
 	}
 
 	const rowClass =
-		'flex w-full items-center gap-3 rounded border border-[var(--dash-border)] px-3 py-2 text-left transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-bg)] disabled:cursor-not-allowed disabled:opacity-60';
+		'flex h-full w-full items-center gap-3 rounded border px-3 py-2 text-left transition-colors hover:border-[var(--dash-primary)] hover:bg-[var(--dash-bg)]';
 </script>
 
 <div class="space-y-6">
 	<div>
+		<h3 class="mb-2 text-lg font-semibold text-[var(--dash-text)]">Where should we look?</h3>
 		<label class="mb-2 block text-sm text-[var(--dash-text-secondary)]" for={id}>
 			{allowCustom
-				? "Paste the address of a job board's search page, or pick a board below."
-				: 'Search the job boards below.'}
+				? "Pick one or more boards below, or paste the address of another job board's search page."
+				: 'Pick one or more boards below. Type to find one.'}
 		</label>
 		<input
 			{id}
@@ -169,14 +193,18 @@
 				address={newSite}
 				host={host(newSite.href)}
 				inList={matches.find((p) => host(p.url) === host(newSite.href))?.name}
-				adding={!!picked && 'address' in picked}
-				disabled={!!picked}
-				onAdd={addTyped}
+				adding={addingAddress}
+				{disabled}
+				onAdd={takeTyped}
 			/>
 		{/if}
 	</div>
 
-	{@render group('Works right away', ready, 'No device or account needed.')}
+	{@render group(
+		'Works right away',
+		ready,
+		'No device or account needed. The numbers are jobs you don’t have yet.'
+	)}
 	{@render group('Needs your browser', inBrowser, 'Runs in a browser on your own device.')}
 	{@render group(
 		'Needs your browser and an account',
@@ -204,18 +232,29 @@
 					{@const taskId = existingTask(p)}
 					<li>
 						{#if taskId}
-							<a href={resolve('/(app)/jobs/import/tasks/[id]', { id: taskId })} class={rowClass}>
+							<a
+								href={resolve('/(app)/jobs/import/tasks/[id]', { id: taskId })}
+								class="{rowClass} border-[var(--dash-border)]"
+							>
 								{@render row(p)}
 							</a>
 						{:else}
-							<button
-								type="button"
-								onclick={() => onPick({ platformId: p.id })}
-								disabled={!!picked}
-								class={rowClass}
+							<label
+								class="{rowClass} cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-[var(--dash-primary)] {picked.has(
+									p.id
+								)
+									? 'border-[var(--dash-primary)] bg-[var(--dash-primary-light)]'
+									: 'border-[var(--dash-border)]'}"
 							>
+								<input
+									type="checkbox"
+									checked={picked.has(p.id)}
+									onchange={() => onToggle(p.id)}
+									{disabled}
+									class="h-4 w-4 shrink-0 rounded border-[var(--dash-border)] text-[var(--dash-primary)]"
+								/>
 								{@render row(p)}
-							</button>
+							</label>
 						{/if}
 					</li>
 				{/each}
@@ -226,6 +265,7 @@
 
 {#snippet row(p: SitePlatform)}
 	{@const count = tasksOn(p).length}
+	{@const found = counts?.[p.id]}
 	<PlatformLogo platformId={p.id} size="w-5 h-5" class="shrink-0" />
 	<span class="min-w-0 flex-1">
 		<span class="block truncate text-sm text-[var(--dash-text)]">{p.name}</span>
@@ -236,11 +276,20 @@
 			<span class="block text-xs text-[var(--dash-warning)]">Imports often fail lately</span>
 		{/if}
 	</span>
-	{#if picked && 'platformId' in picked && picked.platformId === p.id}
-		<Spinner size="w-4 h-4" />
-	{:else if count > 0}
-		<span class="shrink-0 text-xs text-[var(--dash-text-muted)]">
-			{existingTask(p) ? 'Open task' : count === 1 ? '1 task' : `${count} tasks`}
-		</span>
-	{/if}
+	<span class="shrink-0 text-right text-xs text-[var(--dash-text-muted)]">
+		{#if existingTask(p)}
+			<span class="block">{isListing(p) ? 'Open import' : 'Has this search'}</span>
+		{:else if isFeed(p) && found}
+			<span class="block text-[var(--dash-text)]">
+				{found.jobs === 0 ? 'No jobs' : found.jobs === 1 ? '1 job' : `${found.jobs} jobs`}
+			</span>
+			{#if found.thisWeek > 0}
+				<span class="block">{found.thisWeek} this week</span>
+			{/if}
+		{:else if isFeed(p) && counting}
+			<Spinner size="w-4 h-4" />
+		{:else if count > 0}
+			<span class="block">{count === 1 ? '1 import' : `${count} imports`}</span>
+		{/if}
+	</span>
 {/snippet}

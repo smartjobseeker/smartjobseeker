@@ -18,6 +18,7 @@ describeDb('the keywords of a feed search', () => {
 	let admin: pg.Client;
 	let client: pg.Client;
 	let find: (search_term: string) => Promise<string[]>;
+	let count: (search_term: string) => Promise<unknown>;
 
 	beforeAll(async () => {
 		admin = await openScratch(SCRATCH);
@@ -41,11 +42,19 @@ describeDb('the keywords of a feed search', () => {
 		process.env.SJS_POSTGRES_URL_HOST = urlFor(SCRATCH);
 		process.env.SJS_POSTGRES_URL_DOCKER = urlFor(SCRATCH);
 		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
-		const { queryPostings } = await import('../feed-run.js');
+		const { countPostings, queryPostings } = await import('../postings.js');
 		const { feedCriteriaFrom } = await import('../feed-query.js');
+		const criteria = (search_term: string) =>
+			feedCriteriaFrom({
+				search_term,
+				search_location: null,
+				search_filters: null,
+				max_jobs: null
+			});
+		count = async (search_term) =>
+			Object.fromEntries(await countPostings(criteria(search_term), 101, ['jobicy', 'remoteok']));
 		find = async (search_term) => {
-			const task = { search_term, search_location: null, search_filters: null, max_jobs: null };
-			const hits = await queryPostings(feedCriteriaFrom(task), 101, false, 'jobicy');
+			const hits = await queryPostings(criteria(search_term), 101, false, 'jobicy');
 			return hits.map((hit) => hit.title);
 		};
 	}, 120_000);
@@ -75,5 +84,13 @@ describeDb('the keywords of a feed search', () => {
 
 	it('finds nothing for a word no posting has', async () => {
 		expect(await find('frontend developer cobol')).toEqual([]);
+	});
+
+	it('counts the same postings, per site, and those of the last week', async () => {
+		// Posted 9, 8 and 6 days ago.
+		expect(await count('frontend developer')).toEqual({
+			jobicy: { jobs: 3, thisWeek: 1 },
+			remoteok: { jobs: 0, thisWeek: 0 }
+		});
 	});
 });
