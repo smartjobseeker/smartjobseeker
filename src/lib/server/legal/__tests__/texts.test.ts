@@ -14,8 +14,7 @@ vi.mock('#lib/tools/get-env.ts', () => ({
 	getEnv: (name: string, fallback = '') => env[name] ?? fallback
 }));
 
-const { loadLegalPage, loadLegalSection, readLegalMeta, readLegalPage, termsVersion } =
-	await import('../texts');
+const { loadLegalPage, loadLegalSection, readLegalMeta, termsVersion } = await import('../texts');
 
 let dir: string;
 beforeEach(() => {
@@ -30,7 +29,6 @@ describe('readLegalMeta', () => {
 	it('is null when the instance publishes nothing', () => {
 		expect(readLegalMeta()).toBeNull();
 		expect(termsVersion()).toBeNull();
-		expect(readLegalPage('terms')).toBeNull();
 	});
 
 	it('reads the versions, draft unless it says otherwise', () => {

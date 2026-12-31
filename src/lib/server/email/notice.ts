@@ -7,9 +7,10 @@
  * no way to reach all users at once except SQL and a mail client, on the one
  * day there is no time for either.
  *
- * It is a script's library (`scripts/mail-every-user.ts`), not a page: a
- * mailing to everybody is rare and deliberate, and a button for it is one
- * more thing an admin session could be misused for.
+ * Two things send one. A message that was prepared with a release waits under
+ * Admin → Email until an admin sends it (`notice-delivery.ts`). One written on
+ * the spot goes out with `scripts/mail-every-user.ts`: there is no page to write
+ * one in, which would be one more thing an admin session could be misused for.
  *
  * Who gets it is everyone whose data the instance holds: accounts that are
  * waiting for approval, suspended or scheduled for deletion included, and an
@@ -17,7 +18,7 @@
  * Left out are demo copies, which belong to nobody, and addresses on names
  * no mail can reach.
  *
- * A run can be cut short and run again: each mail is recorded with a
+ * A run of the script can be cut short and run again: each mail is recorded with a
  * fingerprint of the message, and an address that already got this message
  * is skipped. A changed text is a different message and goes to everyone.
  */
@@ -139,8 +140,8 @@ export async function alreadyNotified(fingerprint: string): Promise<Set<string>>
 export async function sendNotice(
 	recipient: NoticeRecipient,
 	message: { subject: string; text: string; fingerprint: string }
-): Promise<void> {
-	await sendEmail({
+): Promise<{ skipped?: boolean } | undefined> {
+	return sendEmail({
 		to: recipient.email,
 		subject: message.subject,
 		html: noticeHtml(message.subject, message.text),

@@ -315,7 +315,7 @@
 					label: 'Email',
 					href: '/admin/inbox',
 					icon: faEnvelope,
-					alsoActiveFor: ['/admin/emails']
+					alsoActiveFor: ['/admin/emails', '/admin/notices']
 				},
 				{ group: 'Records', label: 'Files', href: '/admin/files', icon: faFileAlt },
 				{

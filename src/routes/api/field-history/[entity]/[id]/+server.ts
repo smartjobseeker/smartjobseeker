@@ -9,12 +9,16 @@
  *
  * `entity` is a profile section, `profile` for the profile's own texts and
  * details, whose id is the profile's, or `profile_field_variant` for an
- * alternative wording. A translation is the field in its language: `summary.nl`. Restoring itself goes through the field's
- * own save.
+ * alternative wording. A translation is the field in its language: `summary.nl`.
+ * Restoring itself goes through the field's own save.
+ *
+ * Until people were told that old texts are kept (`legal/notices.ts`), no field
+ * has a version. Removing works all the same.
  */
 import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { parseIntParam, requireAuth } from '#lib/server/utils/api-helpers.ts';
+import { changeIsLive } from '#lib/server/legal/notices.ts';
 import {
 	clearFieldHistory,
 	fieldsWithHistory,
@@ -47,6 +51,7 @@ function requireField(item: HistoryItem, field: string | null): string {
 export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const item = await requireItem(params, locals);
 	const field = url.searchParams.get('field');
+	if (!(await changeIsLive('field-history'))) return json({ fields: [], versions: [] });
 	if (field === null) return json({ fields: await fieldsWithHistory(item) });
 	return json({ versions: await readFieldHistory(item, requireField(item, field)) });
 };
@@ -56,7 +61,8 @@ export const POST: RequestHandler = async ({ params, url, locals, request }) => 
 	const field = requireField(item, url.searchParams.get('field'));
 	const body = await request.json().catch(() => null);
 	if (typeof body?.value !== 'string') error(400, 'Say which version to put back');
-	if (!(await keepBeforeRestore(item, field, body.value))) {
+	const live = await changeIsLive('field-history');
+	if (!live || !(await keepBeforeRestore(item, field, body.value))) {
 		error(404, 'That version is no longer there');
 	}
 	return json({ success: true });
