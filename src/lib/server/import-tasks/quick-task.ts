@@ -59,7 +59,7 @@ export async function createQuickTask(
 		// An address with a query is a search somebody set up already: it is
 		// imported as it is.
 		searchable: address ? !address.search : !!platform?.search_page_url,
-		earlierKeywords: [keywords],
+		keywords,
 		profileTitle: null,
 		newSite: address !== null,
 		skills: skills.flatMap((skill) => skill.name ?? []),

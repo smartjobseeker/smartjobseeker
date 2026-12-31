@@ -31,14 +31,18 @@ function keywordSearch(terms: string) {
 	const asTyped = asQuery(terms);
 	const other = searchWords(terms);
 	const needed = other ? allOf(other.words) : asTyped;
-	const inTitle = (other?.words ?? terms.split(/\s+/).filter(Boolean)).map(
-		(word) => sql`(${TITLE} @@ ${asQuery(word)})::int`
-	);
+	const words = other?.words ?? terms.split(/\s+/).filter(Boolean);
+	const inTitle = sql`(${sql.join(
+		words.map((word) => sql`(${TITLE} @@ ${asQuery(word)})::int`),
+		sql` + `
+	)})`;
 	return {
 		matches: other
 			? sql`p.tsv @@ ${needed} AND (p.tsv @@ ${asTyped} OR ${TITLE} @@ ${allOf(other.varied)})`
 			: sql`p.tsv @@ ${asTyped}`,
-		rank: sql`(${sql.join(inTitle, sql` + `)}) DESC, ts_rank(p.tsv, ${needed}) DESC`
+		/** The title has the search in it: one or two words whole, of more at least half. */
+		byTitle: sql`${inTitle} >= ${Math.max(Math.min(words.length, 2), Math.ceil(words.length / 2))}::int`,
+		rank: sql`${inTitle} DESC, ts_rank(p.tsv, ${needed}) DESC`
 	};
 }
 
@@ -115,6 +119,8 @@ export interface PostingCount {
 	jobs: number;
 	/** Those posted in the last seven days. */
 	thisWeek: number;
+	/** Those with the search in their title. Null without keywords. */
+	inTitle: number | null;
 }
 
 /** How many postings a search would find on each of these providers. */
@@ -123,18 +129,25 @@ export async function countPostings(
 	profileId: number,
 	providers: string[]
 ): Promise<Map<string, PostingCount>> {
-	const counts = new Map(providers.map((provider) => [provider, { jobs: 0, thisWeek: 0 }]));
-	if (providers.length === 0) return counts;
 	const search = c.terms ? keywordSearch(c.terms) : null;
+	const none: PostingCount = { jobs: 0, thisWeek: 0, inTitle: search && 0 };
+	const counts = new Map(providers.map((provider) => [provider, none]));
+	if (providers.length === 0) return counts;
 	const result = await db.execute(
 		sql`SELECT b.provider, count(*)::int AS jobs,
-		      (count(*) FILTER (WHERE coalesce(p.published_at, p.first_seen_at) > now() - interval '7 days'))::int AS this_week
+		      (count(*) FILTER (WHERE coalesce(p.published_at, p.first_seen_at) > now() - interval '7 days'))::int AS this_week,
+		      ${search ? sql`(count(*) FILTER (WHERE ${search.byTitle}))::int` : sql`NULL::int`} AS in_title
 		    FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
 		    WHERE b.provider IN (${sqlList(providers)}) AND ${matching(c, search, { profileId, skipExisting: true })}
 		    GROUP BY b.provider`
 	);
-	for (const row of result.rows as { provider: string; jobs: number; this_week: number }[]) {
-		counts.set(row.provider, { jobs: row.jobs, thisWeek: row.this_week });
+	type Row = { provider: string; jobs: number; this_week: number; in_title: number | null };
+	for (const row of result.rows as Row[]) {
+		counts.set(row.provider, {
+			jobs: row.jobs,
+			thisWeek: row.this_week,
+			inTitle: row.in_title
+		});
 	}
 	return counts;
 }

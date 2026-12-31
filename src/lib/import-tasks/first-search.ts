@@ -13,8 +13,8 @@ export interface FirstSearchInput {
 	isFeed: boolean;
 	/** The site has a search form to fill in. A feed always takes a search. */
 	searchable: boolean;
-	/** The keywords that were typed, or those of the profile's tasks, newest first. */
-	earlierKeywords: (string | null)[];
+	/** The keywords that were typed, or the usual ones of the profile's tasks. */
+	keywords: string | null;
 	profileTitle: string | null;
 	/** A site the user adds by its address, so one we know nothing of. */
 	newSite: boolean;
@@ -74,6 +74,31 @@ function firstSkillIn(keywords: string, skills: string[]): string | null {
 	return first?.name ?? null;
 }
 
+/**
+ * The keywords to start a new search with, from those of the profile's tasks,
+ * newest first: the ones used most, and of those the longest. One word is only
+ * taken when there is nothing longer. It suits a small site, and on a large one
+ * "python" finds every posting that mentions it somewhere.
+ */
+export function usualKeywords(terms: (string | null)[]): string | null {
+	const used = new Map<string, { term: string; times: number; words: number }>();
+	for (const raw of terms) {
+		const term = raw?.trim();
+		if (!term) continue;
+		const key = term.toLowerCase();
+		const seen = used.get(key);
+		if (seen) seen.times++;
+		else used.set(key, { term, times: 1, words: term.split(/\s+/).length });
+	}
+	const all = [...used.values()];
+	const longer = all.filter((one) => one.words > 1);
+	// Stable, so the newest stays first among equals.
+	const [best] = (longer.length ? longer : all).sort(
+		(a, b) => b.times - a.times || b.words - a.words
+	);
+	return best?.term ?? null;
+}
+
 export function firstSearch(input: FirstSearchInput): FirstSearch {
 	if (!input.searchable && !input.isFeed) {
 		return {
@@ -84,9 +109,7 @@ export function firstSearch(input: FirstSearchInput): FirstSearch {
 		};
 	}
 
-	const usual =
-		input.earlierKeywords.map((term) => term?.trim()).find(Boolean) ||
-		titleKeywords(input.profileTitle);
+	const usual = input.keywords?.trim() || titleKeywords(input.profileTitle);
 	const keywords = (input.newSite && usual && firstSkillIn(usual, input.skills)) || usual;
 
 	const modes = input.remoteOnly

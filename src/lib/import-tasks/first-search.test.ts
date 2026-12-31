@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstSearch, type FirstSearchInput } from './first-search.ts';
+import { firstSearch, usualKeywords, type FirstSearchInput } from './first-search.ts';
 
 const AMSTERDAM = { name: 'Amsterdam' } as unknown as FirstSearchInput['places'][number];
 const BERLIN = { name: 'Berlin' } as unknown as FirstSearchInput['places'][number];
@@ -8,7 +8,7 @@ const search = (over: Partial<FirstSearchInput> = {}) =>
 	firstSearch({
 		isFeed: false,
 		searchable: true,
-		earlierKeywords: [],
+		keywords: null,
 		profileTitle: null,
 		newSite: false,
 		skills: [],
@@ -19,11 +19,8 @@ const search = (over: Partial<FirstSearchInput> = {}) =>
 	});
 
 describe('the keywords of a new task', () => {
-	it('are those of the latest task that has any, before the profile title', () => {
-		expect(
-			search({ earlierKeywords: [null, ' ', 'react', 'python'], profileTitle: 'Developer' })
-				.keywords
-		).toBe('react');
+	it('are the given ones, before the profile title', () => {
+		expect(search({ keywords: ' react ', profileTitle: 'Developer' }).keywords).toBe('react');
 	});
 
 	it('are the first part of the title otherwise', () => {
@@ -46,10 +43,29 @@ describe('the keywords of a new task', () => {
 	});
 });
 
+describe('the usual keywords', () => {
+	it('are the ones used most, however they were typed', () => {
+		expect(usualKeywords(['php developer', 'Go developer', null, 'go developer '])).toBe(
+			'Go developer'
+		);
+	});
+
+	it('are the longest, then the newest, of those used as much', () => {
+		expect(usualKeywords(['python react', 'python django react'])).toBe('python django react');
+		expect(usualKeywords(['go developer', 'php developer'])).toBe('go developer');
+	});
+
+	it('are one word only when there is nothing longer', () => {
+		expect(usualKeywords(['python', 'python', 'python developer'])).toBe('python developer');
+		expect(usualKeywords([' ', 'nurse'])).toBe('nurse');
+		expect(usualKeywords([])).toBeNull();
+	});
+});
+
 describe('the keywords for a site the user adds', () => {
 	const skills = ['React', 'Go', 'Python', 'React Native', 'C'];
 	const onNewSite = (term: string, over: Partial<FirstSearchInput> = {}) =>
-		search({ newSite: true, skills, earlierKeywords: [term], ...over }).keywords;
+		search({ newSite: true, skills, keywords: term, ...over }).keywords;
 
 	it('are the first skill in the usual ones', () => {
 		expect(onNewSite('full-stack developer python React')).toBe('Python');

@@ -45,7 +45,7 @@ beforeEach(() => {
 		vi.fn(async (url: string) => {
 			if (!url.includes('/search-preview')) return Response.json({ preview: null });
 			asked.push(new URL(url, 'http://localhost').searchParams.get('keywords')!);
-			return Response.json({ counts: { 30: { jobs: 12, thisWeek: 3 } } });
+			return Response.json({ counts: { 30: { jobs: 12, thisWeek: 3, inTitle: 5 } } });
 		})
 	);
 });
@@ -95,6 +95,7 @@ describe('SimplifiedAddTaskForm', () => {
 		renderForm();
 		expect(await screen.findByText('12 jobs')).toBeDefined();
 		expect(screen.getByText('3 this week')).toBeDefined();
+		expect(screen.getByText('5 in the title')).toBeDefined();
 		await fireEvent.input(keywordsField(), { target: { value: 'designer' } });
 		expect(screen.queryByText('12 jobs')).toBeNull();
 		await waitFor(() => expect(asked).toEqual(['python developer', 'designer']));

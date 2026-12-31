@@ -89,8 +89,17 @@ describeDb('the keywords of a feed search', () => {
 	it('counts the same postings, per site, and those of the last week', async () => {
 		// Posted 9, 8 and 6 days ago.
 		expect(await count('frontend developer')).toEqual({
-			jobicy: { jobs: 3, thisWeek: 1 },
-			remoteok: { jobs: 0, thisWeek: 0 }
+			jobicy: { jobs: 3, thisWeek: 1, inTitle: 2 },
+			remoteok: { jobs: 0, thisWeek: 0, inTitle: 0 }
 		});
+		// Only in the text of two of them.
+		expect(await count('react')).toMatchObject({ jobicy: { jobs: 2, inTitle: 0 } });
+		// "Engineer" alone is not "react developer".
+		expect(await count('react developer')).toMatchObject({ jobicy: { jobs: 2, inTitle: 0 } });
+		expect(await count('frontend developer react')).toMatchObject({
+			jobicy: { jobs: 2, inTitle: 2 }
+		});
+		expect(await count('marketing manager')).toMatchObject({ jobicy: { jobs: 1, inTitle: 1 } });
+		expect(await count('')).toMatchObject({ jobicy: { jobs: 5, inTitle: null } });
 	});
 });

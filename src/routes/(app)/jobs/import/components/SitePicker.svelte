@@ -16,7 +16,7 @@
 	export type PickerTask = { id: number; platform_id: number | null; search_term?: string | null };
 
 	/** How many jobs the search finds there. */
-	export type SiteCount = { jobs: number; thisWeek: number };
+	export type SiteCount = { jobs: number; thisWeek: number; inTitle: number | null };
 
 	export const sameSearch = (a: string | null | undefined, b: string) =>
 		(a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
@@ -203,7 +203,7 @@
 	{@render group(
 		'Works right away',
 		ready,
-		'No device or account needed. The numbers are jobs you don’t have yet.'
+		'No device or account needed. The numbers are jobs you don’t have yet. The ones with your search in the title fit best.'
 	)}
 	{@render group('Needs your browser', inBrowser, 'Runs in a browser on your own device.')}
 	{@render group(
@@ -283,6 +283,9 @@
 			<span class="block text-[var(--dash-text)]">
 				{found.jobs === 0 ? 'No jobs' : found.jobs === 1 ? '1 job' : `${found.jobs} jobs`}
 			</span>
+			{#if found.jobs > 0 && found.inTitle !== null}
+				<span class="block">{found.inTitle} in the title</span>
+			{/if}
 			{#if found.thisWeek > 0}
 				<span class="block">{found.thisWeek} this week</span>
 			{/if}

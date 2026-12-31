@@ -179,7 +179,7 @@
 				class="w-full rounded border border-[var(--dash-border)] bg-[var(--dash-bg)] px-2 py-1.5 text-sm text-[var(--dash-text)]"
 			/>
 			<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-				A job title or a skill works best.
+				A job title works best. One skill alone finds every job that mentions it.
 				{#if suggested.fromPreferences}
 					From your <a href={resolve('/(app)/jobs/import/config')} class="underline">
 						Job Preferences

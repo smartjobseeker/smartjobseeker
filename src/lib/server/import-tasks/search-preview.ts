@@ -4,7 +4,7 @@
  * (`quick-task.ts`).
  */
 import { desc, eq } from 'drizzle-orm';
-import { firstSearch, type FirstSearch } from '#lib/import-tasks/first-search.ts';
+import { firstSearch, usualKeywords, type FirstSearch } from '#lib/import-tasks/first-search.ts';
 import { searchSummary } from '#lib/import-tasks/task-summary.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles, search_tasks } from '#lib/server/db/schema.ts';
@@ -15,7 +15,7 @@ import { readReach } from '#lib/server/job/preference-fit-store.ts';
 
 async function feedSearch(
 	profileId: number,
-	from: { earlierKeywords: (string | null)[]; profileTitle: string | null }
+	from: { keywords: string | null; profileTitle: string | null }
 ): Promise<FirstSearch> {
 	const preferences = await readMatchPreferences(profileId);
 	return firstSearch({
@@ -31,7 +31,7 @@ async function feedSearch(
 }
 
 export interface SuggestedSearch {
-	/** From the newest task that has any, or the profile's title. */
+	/** The usual ones of the profile's tasks, or the profile's title. */
 	keywords: string;
 	/** The places and filters that come with it, in words. Null when there are none. */
 	fromPreferences: string | null;
@@ -50,7 +50,7 @@ export async function suggestedSearch(profileId: number): Promise<SuggestedSearc
 		})
 	]);
 	const search = await feedSearch(profileId, {
-		earlierKeywords: tasks.map((task) => task.search_term),
+		keywords: usualKeywords(tasks.map((task) => task.search_term)),
 		profileTitle: profile?.title ?? null
 	});
 	const narrowed = !!search.places || Object.keys(search.filters).length > 0;
@@ -76,7 +76,7 @@ export async function previewCounts(
 	feeds: string[]
 ): Promise<Map<string, PostingCount>> {
 	const [search, reach] = await Promise.all([
-		feedSearch(profileId, { earlierKeywords: [keywords], profileTitle: null }),
+		feedSearch(profileId, { keywords, profileTitle: null }),
 		readReach(profileId)
 	]);
 	const criteria = feedCriteriaFrom({
