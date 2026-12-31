@@ -10,7 +10,7 @@
 		CategoryValue
 	} from '../../../components/SkillCategoriesEditor.svelte';
 	import type { SkillItem, SkillValue } from '../../../components/SkillTagsEditor.svelte';
-	import { settleSaves } from '#lib/components/auto-save.svelte.ts';
+	import { hasFailedSaves, settleSaves } from '#lib/components/auto-save.svelte.ts';
 	import { settled, writeRow } from './row-writes.ts';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -101,8 +101,16 @@
 		}
 		// The reload takes over the whole list, so what was typed goes first.
 		await settleSaves(5000);
+		if (hasFailedSaves()) {
+			// It would also put the stored text over the one that was refused.
+			actionError = 'A change on this page is not saved. Correct it or try it again first.';
+			return false;
+		}
+		actionError = null;
 		const res = await fetch(`?/${action}`, { method: 'POST', body: formData });
-		await refreshAll();
+		// And what was typed while that went on.
+		await settleSaves(5000);
+		if (!hasFailedSaves()) await refreshAll();
 		return res.ok;
 	}
 
@@ -113,6 +121,8 @@
 	 * a failure — and the reload has already put the stored order back.
 	 */
 	let orderError = $state<string | null>(null);
+	/** Why the last click on the list did nothing. */
+	let actionError = $state<string | null>(null);
 
 	async function saveOrder(action: string, data: Record<string, string>) {
 		orderError = null;
@@ -221,9 +231,9 @@
 		{/snippet}
 	</SectionHeader>
 
-	{#if orderError || form?.error}
+	{#if actionError || orderError || form?.error}
 		<div class="rounded-lg border border-[var(--dash-error)] bg-[var(--dash-error-light)] p-4">
-			<p class="text-sm text-[var(--dash-error)]">{orderError ?? form?.error}</p>
+			<p class="text-sm text-[var(--dash-error)]">{actionError ?? orderError ?? form?.error}</p>
 		</div>
 	{/if}
 

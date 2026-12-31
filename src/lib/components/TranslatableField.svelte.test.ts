@@ -2,6 +2,7 @@ import { describe, expect, test, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import TranslatableField from './TranslatableField.svelte';
 import { translations } from '#lib/stores/translations.svelte.ts';
+import { hasFailedSaves, hasPendingSaves } from './auto-save.svelte.ts';
 
 // The store debounce-saves and lazily loads overlays; neither is under test.
 beforeEach(() => {
@@ -80,7 +81,38 @@ describe('TranslatableField multiline', () => {
 		const put = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT');
 		expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ value: 'Weg', locale: 'nl' });
 		expect(translations.get('profile', 7, 'summary')).toBe('Weg');
-		expect(translations.saveOf('profile', 7, 'summary')).toBeUndefined();
+		await vi.waitFor(() => expect(translations.saveOf('profile', 7, 'summary')).toBeUndefined());
+		expect(translations.get('profile', 7, 'summary')).toBe('Weg');
+	});
+
+	test('one refused after the field left is not shown as saved, and holds up no other page', async () => {
+		translations.setActive('nl');
+		const ok = vi.mocked(fetch);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init?: RequestInit) =>
+				init?.method === 'PUT'
+					? new Response('{}', { status: 500 })
+					: Response.json({ translations: [] })
+			)
+		);
+		const { unmount } = render(TranslatableField, { ...FIELD, value: 'Base text' });
+		await fireEvent.input(screen.getByPlaceholderText('Base text'), { target: { value: 'Weg' } });
+		unmount();
+		// On its way: closing the tab now would lose it.
+		expect(hasPendingSaves()).toBe(true);
+		await vi.waitFor(() =>
+			expect(translations.saveOf('profile', 7, 'summary')?.status).toBe('error')
+		);
+		expect([hasPendingSaves(), hasFailedSaves()]).toEqual([false, false]);
+
+		// Back on the page, with what was typed and a Retry, and it counts again.
+		vi.stubGlobal('fetch', ok);
+		render(TranslatableField, { ...FIELD, value: 'Base text' });
+		expect(screen.getByPlaceholderText<HTMLTextAreaElement>('Base text').value).toBe('Weg');
+		expect(hasFailedSaves()).toBe(true);
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await vi.waitFor(() => expect(hasPendingSaves()).toBe(false));
 	});
 
 	test('a translation keeps the English box’s place, with the English to translate from', async () => {

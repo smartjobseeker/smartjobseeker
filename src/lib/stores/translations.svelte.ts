@@ -152,16 +152,34 @@ class TranslationStore {
 					});
 					if (!res.ok) throw new Error('Save failed');
 					this.values[k] = next;
+				},
+				// The field left the page while this was on its way.
+				onSaved: () => {
+					if (this.#fields.get(k)?.away) this.#drop(k);
 				}
 			});
 			this.#fields.set(k, saver);
 		}
+		saver.away = false;
 		saver.set(value);
 	}
 
 	/** Save immediately (e.g. on blur), cancelling any pending debounce. */
 	flush(entity: string, id: number, field: string, locale = this.activeLocale): void {
 		this.#fields.get(this.#key(entity, id, field, locale))?.flush();
+	}
+
+	#drop(k: string): void {
+		this.#fields.get(k)?.destroy();
+		this.#fields.delete(k);
+	}
+
+	/** The field is on the page, and with it what could not be saved before it left. */
+	claim(entity: string, id: number, field: string): void {
+		for (const locale of TRANSLATION_LOCALES) {
+			const saver = this.#fields.get(this.#key(entity, id, field, locale));
+			if (saver) saver.away = false;
+		}
 	}
 
 	/**
@@ -174,10 +192,8 @@ class TranslationStore {
 			const saver = this.#fields.get(k);
 			if (!saver) continue;
 			saver.flush();
-			if (saver.status === 'error') continue;
-			this.values[k] = saver.value;
-			saver.destroy();
-			this.#fields.delete(k);
+			if (saver.status === 'saving' || saver.status === 'error') saver.away = true;
+			else this.#drop(k);
 		}
 	}
 }

@@ -128,6 +128,11 @@ export interface AutoSaveField<T> {
 	/** Whether saves are enabled yet (see `armOnInteraction`). Always true unless
 	 *  that option is set and arm() has not been called. */
 	readonly armed: boolean;
+	/** Its box is not on the page, so nobody sees a refused save or can retry it.
+	 *  One is then kept for when the box is back, and holds up nothing meanwhile:
+	 *  `hasPendingSaves` and `hasFailedSaves` leave it out. For a field that
+	 *  outlives its UI; false until set. */
+	away: boolean;
 	/** Re-seed both `value` and `saved` to a new initial (use from the parent's
 	 *  navigation/reset path). Cancels any pending save and clears state. */
 	reset: (newInitial: T) => void;
@@ -186,6 +191,7 @@ export function holdUnsavedEdit(unsaved: () => boolean): () => void {
 /** True when any live field or held editor has an unsaved change or a save in flight. */
 export function hasPendingSaves(): boolean {
 	for (const field of liveFields) {
+		if (field.away && field.status === 'error') continue;
 		if (field.dirty || field.status === 'saving') return true;
 	}
 	for (const unsaved of unsavedEdits) {
@@ -205,7 +211,7 @@ export async function settleSaves(maxMs: number): Promise<void> {
 /** True when a live field's last save was refused and its value is not stored. */
 export function hasFailedSaves(): boolean {
 	for (const field of liveFields) {
-		if (field.status === 'error') return true;
+		if (field.status === 'error' && !field.away) return true;
 	}
 	return false;
 }
@@ -293,6 +299,8 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 	// Plain flag, not $state: it is read only inside set() (an untracked context)
 	// and flipped from an event handler; nothing renders from it.
 	let armed = !armOnInteraction;
+	// Plain for the same reason: read by the functions over `liveFields`.
+	let away = false;
 
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let flashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -417,6 +425,12 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 		},
 		get armed() {
 			return armed;
+		},
+		get away() {
+			return away;
+		},
+		set away(v: boolean) {
+			away = v;
 		},
 		set(v: T) {
 			// untrack the equality reads so a caller inside an $effect doesn't
