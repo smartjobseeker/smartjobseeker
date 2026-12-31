@@ -114,6 +114,15 @@ describe('the buttons', () => {
 		]);
 	});
 
+	it('writes nothing under a topic that does not exist, or no longer', async () => {
+		for (const action of ['save', 'stop'] as const) {
+			expect(await send(action, { topic: 'domains', statement: 'No defence.' })).toMatchObject({
+				status: 400
+			});
+		}
+		expect(state.writes).toEqual([]);
+	});
+
 	it('writes nothing for an empty text or one that is already there', async () => {
 		state.current = { 'directive.writing_style': 'No em dashes.' };
 		expect(await send('save', { topic: 'writing_style', statement: ' ' })).toMatchObject({
