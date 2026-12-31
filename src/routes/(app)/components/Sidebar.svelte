@@ -113,8 +113,8 @@
 			href: '/jobs',
 			icon: faSearch,
 			children: [
-				// One list, not one item per way of looking at it: Top matches, All,
-				// Saved and Not interested are tabs on the page, and this link opens
+				// One list, not one item per way of looking at it: Top matches, All
+				// and Saved are tabs on the page, and this link opens
 				// the one used last, with its filters (jobs-view.svelte.ts).
 				{
 					label: 'Jobs',

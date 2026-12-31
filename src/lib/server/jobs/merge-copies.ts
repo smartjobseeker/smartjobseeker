@@ -11,7 +11,7 @@
  * folding them shows nobody a job they did not have.
  *
  * The job that stays is the one applied to, else one with a mark on it (saved,
- * not interested), else the oldest. It takes over what hangs off the others:
+ * hidden), else the oldest. It takes over what hangs off the others:
  * applications, marks, resources, match history, run items. It gets the first
  * date the posting was read with, and the URL most of the copies agree on,
  * since a row another company's job was written over still carries that job's.

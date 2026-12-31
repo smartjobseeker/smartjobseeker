@@ -1,11 +1,15 @@
 <script lang="ts">
-	// The buttons under the job's details: not interested, save, and start (or open)
+	// The buttons under the job's details: hide, save, and start (or open)
 	// the application.
 	import type { PageData } from './$types';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faBan, faPaperPlane, faStar as faStarSolid } from '@fortawesome/free-solid-svg-icons';
+	import {
+		faEyeSlash,
+		faPaperPlane,
+		faStar as faStarSolid
+	} from '@fortawesome/free-solid-svg-icons';
 	import { faStar as faStarRegular } from '@fortawesome/free-regular-svg-icons';
 	import { track } from '#lib/tools/analytics.ts';
 	import { getStatusLabel } from '#lib/application-status.ts';
@@ -45,10 +49,12 @@
 				? 'border-red-500 bg-red-500 text-white'
 				: 'border-[var(--dash-border)] text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}
               "
-			title="Not interested in this job"
+			title={jobStatus === 'rejected'
+				? 'Show this job in your lists again'
+				: 'Hide this job from your lists'}
 		>
-			<FontAwesomeIcon icon={faBan} class="h-4 w-4" />
-			Not interested
+			<FontAwesomeIcon icon={faEyeSlash} class="h-4 w-4" />
+			{jobStatus === 'rejected' ? 'Hidden' : 'Hide'}
 		</button>
 	</form>
 

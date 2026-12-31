@@ -82,7 +82,7 @@
 
 	// Empty state messages
 	let emptyTitle = $derived.by(() => {
-		if (filters.showingMarked) return 'No jobs marked Not interested';
+		if (filters.showingMarked) return 'No hidden jobs';
 		if (data.markedHidden) return 'No jobs left to show';
 		if (filters.currentView === 'all' && filters.minScoreFilter) return 'No job matches yet';
 		return VIEW_EMPTY_TITLES[filters.currentView ?? 'all'];
@@ -90,9 +90,8 @@
 
 	let emptyDescription = $derived.by(() => {
 		if (filters.hasActiveFilters) return 'Try adjusting your filters or search terms.';
-		if (filters.showingMarked)
-			return 'Jobs you mark Not interested are kept here, out of your lists.';
-		if (data.markedHidden) return 'You marked the jobs that would be here Not interested.';
+		if (filters.showingMarked) return 'Jobs you hide are kept here, out of your lists.';
+		if (data.markedHidden) return 'You hid the jobs that would be here.';
 		return VIEW_EMPTY_DESCRIPTIONS[filters.currentView ?? 'all'];
 	});
 

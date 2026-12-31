@@ -28,7 +28,7 @@ describe('the remembered job list', () => {
 		expect(jobsViewHref('saved')).toBe('/jobs?status=saved');
 	});
 
-	it('puts the jobs marked Not interested in the view they were left out of', () => {
+	it('puts hidden jobs in the view they were left out of', () => {
 		expect(jobsViewOf('rejected', 'top')).toBe('top');
 		expect(jobsViewOf('rejected', '')).toBe('all');
 		expect(jobsViewOf('saved', '')).toBe('saved');
