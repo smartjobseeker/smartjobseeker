@@ -4,10 +4,10 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faArrowRight,
-		faBan,
 		faBuilding,
 		faCalendar,
 		faChevronRight,
+		faEyeSlash,
 		faGlobe,
 		faMapMarkerAlt,
 		faMoneyBillWave,
@@ -399,7 +399,7 @@
 		class="flex items-center justify-end gap-2 border-t border-[var(--dash-border)] px-3 py-2 sm:px-4 md:justify-start"
 	>
 		{#if showSaveButton}
-			<!-- Not interested button -->
+			<!-- Hide button -->
 			<form
 				method="POST"
 				action={isRejected ? unrejectAction : rejectAction}
@@ -420,13 +420,13 @@
 				<button
 					type="submit"
 					disabled={rejecting}
+					title={isRejected ? 'Show this job in your lists again' : 'Hide this job from your lists'}
 					class="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs whitespace-nowrap transition-colors disabled:opacity-50 {isRejected
 						? 'border-gray-500/40 bg-gray-500/20 text-gray-500'
 						: 'border-[var(--dash-border)] bg-[var(--dash-bg)] text-[var(--dash-text)] hover:border-gray-500/30 hover:bg-gray-500/10'}"
 				>
-					<FontAwesomeIcon icon={faBan} class="h-3 w-3" />
-					<span class="sm:hidden">No interest</span>
-					<span class="hidden sm:inline">Not interested</span>
+					<FontAwesomeIcon icon={faEyeSlash} class="h-3 w-3" />
+					{isRejected ? 'Hidden' : 'Hide'}
 				</button>
 			</form>
 

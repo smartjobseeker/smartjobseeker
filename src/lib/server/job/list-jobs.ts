@@ -64,7 +64,7 @@ export interface JobListResult {
 	totalCount: number;
 	pay: JobListPay;
 	/**
-	 * Jobs marked Not interested that this list left out, counted on the first
+	 * Jobs the user hid that this list left out, counted on the first
 	 * page only. Null when the list asked for a mark itself, or further down.
 	 */
 	markedHidden: number | null;
@@ -107,8 +107,8 @@ export function parseJobListFilters(url: URL): JobListFilters {
 
 /**
  * Which of the profile's own marks a list shows: the ones `status` asks for
- * (`saved`, `rejected`, or both), or with none everything but the jobs marked
- * Not interested. Asked of `jobs` alone, so an unscored job counts too: when
+ * (`saved`, `rejected`, or both), or with none everything but the hidden
+ * ones. Asked of `jobs` alone, so an unscored job counts too: when
  * the marked lists went through `job_matches`, one saved before it was scored
  * was in neither.
  */
@@ -215,7 +215,7 @@ export async function listJobs(
 	// Pay is filtered on the stored ratio (salary/pay-fit-store.ts). With no
 	// `pay` in the URL the list follows Match Config, and says how many jobs that
 	// left out, so a default that hides things is never a silent one. Not on a
-	// Saved or Not interested view, though: a job they marked themselves is
+	// Saved or hidden-jobs view, though: a job they marked themselves is
 	// theirs to see, whatever it pays.
 	const paySetting = await readPayFilter(profileId);
 	const requestedPay = parsePayFilterMode(filters.pay);

@@ -55,3 +55,32 @@ describe('a request from a page while the assistant is still answering', () => {
 		expect(fetched).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('opening the chat with a thread to go back to', () => {
+	let stop: () => void;
+	beforeEach(() => localStorage.clear());
+	afterEach(() => {
+		stop();
+		agentChatState.open = false;
+		vi.unstubAllGlobals();
+	});
+
+	it('is resuming until the thread is there', async () => {
+		localStorage.setItem(
+			'sjs:agentChat:pointer',
+			JSON.stringify({ conversationId: 7, profileId: 12, lastActiveAt: Date.now() })
+		);
+		let answer!: (res: Response) => void;
+		vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (answer = resolve)));
+		let chat!: ReturnType<typeof chatThread>;
+		stop = $effect.root(() => {
+			chat = chatThread({ focused: () => false, scrollToBottom: () => {} });
+		});
+		agentChatState.open = true;
+		flushSync();
+		expect(chat.resuming).toBe(true);
+		answer(Response.json({ success: true, messages: [{ role: 'user', content: 'Hello' }] }));
+		await vi.waitFor(() => expect(chat.resuming).toBe(false));
+		expect(chat.messages).toHaveLength(1);
+	});
+});
