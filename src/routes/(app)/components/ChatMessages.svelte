@@ -1,9 +1,9 @@
 <script lang="ts">
 	/**
-	 * The messages of the chat, or, before the first, what can be asked here.
+	 * The messages of the chat, or, before the first, the assistant's greeting.
 	 */
-	import { resolve } from '$app/paths';
 	import { renderSafeMarkdown } from '#lib/utils/safe-markdown.ts';
+	import ChatGreeting from './ChatGreeting.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 	import VersionReceipt from './VersionReceipt.svelte';
 	import CapabilityTrace from './CapabilityTrace.svelte';
@@ -12,40 +12,19 @@
 	let {
 		chat,
 		abilities,
-		openPage
+		openPage,
+		focusInput
 	}: {
 		chat: ChatThread;
 		/** What the assistant could change on this page. */
 		abilities: { capability: string; title: string }[];
 		openPage: (path: string) => void;
+		focusInput: () => void;
 	} = $props();
 </script>
 
-{#if chat.messages.length === 0}
-	<div class="py-6 text-sm text-[var(--dash-text-muted)]">
-		<p class="text-center">
-			Ask me anything about your job search — your profile, this page, or what to do next.
-		</p>
-		{#if abilities.length}
-			<p class="mt-4 text-xs">On this page I can also suggest changes for you to apply:</p>
-			<ul class="mt-1.5 space-y-1 text-xs">
-				{#each abilities as ability (ability.capability)}
-					<li class="flex gap-1.5">
-						<span aria-hidden="true">•</span>
-						<span>{ability.title}</span>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		<p class="mt-4 text-center text-xs">
-			<a
-				href={resolve('guide')}
-				class="underline underline-offset-2 hover:text-[var(--dash-text-secondary)]"
-			>
-				What Smart Job Seeker can do
-			</a>
-		</p>
-	</div>
+{#if chat.messages.length === 0 && !chat.resuming}
+	<ChatGreeting {chat} {abilities} {focusInput} />
 {/if}
 {#each chat.messages as msg, i (i)}
 	{#if msg.role === 'user'}

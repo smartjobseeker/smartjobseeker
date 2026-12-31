@@ -5,6 +5,10 @@ page, or from the menu on a phone. It knows your profile and what you're looking
 at, so you can ask about "this job" or "this application" without explaining
 which.
 
+A new chat starts with what the assistant can do on the page you're on, and a
+few questions to begin with. Click one to put it in the message box, where you
+can still change it before you send it.
+
 ## Beside the page, or on its own
 
 - **Beside the page**: the chat is a panel on the right, and you can keep working

@@ -97,10 +97,13 @@ export function chatThread({
 	// spend it on a request that cannot be made and never retry.
 	let restored = false;
 	let restoring: Promise<void> | undefined;
+	/** The stored thread is on its way, so an empty chat is not a new one yet. */
+	let resuming = $state(false);
 	$effect(() => {
 		if (!agentChatState.open || restored || !profileId) return;
 		restored = true;
-		restoring = restoreFromPointer();
+		resuming = true;
+		restoring = restoreFromPointer().finally(() => (resuming = false));
 	});
 
 	// A page's button asked something (askAssistant). Sent once the thread it
@@ -355,6 +358,9 @@ export function chatThread({
 		},
 		get messages() {
 			return messages;
+		},
+		get resuming() {
+			return resuming;
 		},
 		get conversationId() {
 			return conversationId;

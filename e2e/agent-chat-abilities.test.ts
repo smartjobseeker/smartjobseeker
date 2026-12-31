@@ -52,6 +52,19 @@ describe('assistant empty state', () => {
 		expect(await b.page.getByText('Add a skill', { exact: true }).count()).toBeGreaterThan(0);
 	});
 
+	it('greets for the page, with questions that go into the input', async () => {
+		await openAssistant('/profile/skills');
+
+		await b.page.getByText('I have read your profile.').waitFor({ timeout: 15000 });
+		const question = 'What is missing from my profile?';
+		await b.page.getByRole('button', { name: question }).click();
+		const input = b.page.getByRole('textbox', { name: 'Message to your assistant' });
+		expect(await input.inputValue()).toBe(question);
+		// Not sent: the greeting is still there.
+		expect(await b.page.getByText('I have read your profile.').count()).toBe(1);
+		if (process.env.SJS_E2E_SHOT) await b.page.screenshot({ path: process.env.SJS_E2E_SHOT });
+	});
+
 	it('points at the guide for everything the assistant cannot do', async () => {
 		await openAssistant('/profile/skills');
 
