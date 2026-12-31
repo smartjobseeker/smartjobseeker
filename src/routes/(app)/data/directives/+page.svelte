@@ -127,7 +127,7 @@
 		<p class="text-xs text-[var(--dash-text-secondary)]">
 			Doesn't change which jobs you see. That's in
 			<a
-				href={resolve('/jobs/import/config')}
+				href={resolve('/(app)/jobs/import/config')}
 				class="text-[var(--dash-primary)] underline-offset-2 hover:underline"
 			>
 				Job Preferences
@@ -356,7 +356,7 @@
 				{/each}
 			</ul>
 			<a
-				href={resolve('/data/ai-changes')}
+				href={resolve('/(app)/data/ai-changes')}
 				class="mt-3 inline-block text-sm text-[var(--dash-primary)] underline-offset-2 hover:underline"
 			>
 				Undo a change in Recent Changes

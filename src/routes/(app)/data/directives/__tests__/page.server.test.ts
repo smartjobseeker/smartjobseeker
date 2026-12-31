@@ -5,6 +5,7 @@
  * `directive-capability.test.ts` cover those. The topics are the real ones.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PageServerData } from '../$types';
 
 const state = {
 	live: [] as Record<string, unknown>[],
@@ -55,8 +56,8 @@ const held = (topic: string, over: Record<string, unknown> = {}) => ({
 
 async function page() {
 	const event = { parent: () => Promise.resolve({ selectedProfile: { id: 3 } }) };
-	const data = await load(event as unknown as Parameters<typeof load>[0]);
-	return data as Exclude<typeof data, void>;
+	// `PageServerLoad` widens what a load returns; the page's own type has it exact.
+	return (await load(event as unknown as Parameters<typeof load>[0])) as unknown as PageServerData;
 }
 
 function send(action: 'save' | 'stop', values: Record<string, string>) {
