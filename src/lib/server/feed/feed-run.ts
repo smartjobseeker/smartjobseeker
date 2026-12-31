@@ -64,6 +64,7 @@ import {
 	withReach,
 	type FeedCriteria
 } from './feed-query.js';
+import { searchWords } from './search-words.js';
 
 export interface FeedRunResult {
 	jobsProcessed: number;
@@ -81,10 +82,35 @@ function sqlList(values: string[]) {
 	);
 }
 
+const TITLE = sql`to_tsvector('simple', p.title)`;
+const asQuery = (words: string) => sql`websearch_to_tsquery('simple', ${words})`;
+/** Every one of these is needed. */
+const allOf = (words: string[]) => sql`(${sql.join(words.map(asQuery), sql` && `)})`;
+
 /**
- * The corpus query. Typed columns filter exactly; the keywords go through
- * `websearch_to_tsquery('simple', …)`, the same config the tsvector was built
- * with. A set country filter also admits remote postings that name no place
+ * The keywords as a condition and an order: every word as it was typed, or
+ * written another way in the title (`search-words.ts`). The postings with the
+ * most of the words in their title come first. `simple` is the config the
+ * tsvector was built with.
+ */
+function keywordSearch(terms: string) {
+	const asTyped = asQuery(terms);
+	const other = searchWords(terms);
+	const needed = other ? allOf(other.words) : asTyped;
+	const inTitle = (other?.words ?? terms.split(/\s+/).filter(Boolean)).map(
+		(word) => sql`(${TITLE} @@ ${asQuery(word)})::int`
+	);
+	return {
+		matches: other
+			? sql`p.tsv @@ ${needed} AND (p.tsv @@ ${asTyped} OR ${TITLE} @@ ${allOf(other.varied)})`
+			: sql`p.tsv @@ ${asTyped}`,
+		rank: sql`(${sql.join(inTitle, sql` + `)}) DESC, ts_rank(p.tsv, ${needed}) DESC`
+	};
+}
+
+/**
+ * The corpus query. Typed columns filter exactly; the keywords are
+ * `keywordSearch`. A set country filter also admits remote postings that name no place
  * when the task said "remote", and those for other countries when the profile
  * wants them. `skip_existing` leaves out postings this profile
  * already has as a job.
@@ -98,7 +124,8 @@ export async function queryPostings(
 	// The task's platform is one ATS (its `job_platforms.key` is the provider),
 	// so a task on Greenhouse searches Greenhouse boards, as its name says.
 	const where = [sql`b.provider = ${provider}`, sql`p.closed_at IS NULL`];
-	if (c.terms) where.push(sql`p.tsv @@ websearch_to_tsquery('simple', ${c.terms})`);
+	const search = c.terms ? keywordSearch(c.terms) : null;
+	if (search) where.push(search.matches);
 	// A null typed column is "the provider did not say", not a mismatch: Ashby
 	// and Lever carry no seniority, Greenhouse no workplace. Unknown passes
 	// here; the extraction on promotion fills the field and the match-time
@@ -131,9 +158,7 @@ export async function queryPostings(
 			sql`(p.job_id IS NULL OR NOT EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = p.job_id AND ji.profile_id = ${profileId}))`
 		);
 	}
-	const rank = c.terms
-		? sql`ts_rank(p.tsv, websearch_to_tsquery('simple', ${c.terms})) DESC,`
-		: sql``;
+	const rank = search ? sql`${search.rank},` : sql``;
 	const result = await db.execute(
 		sql`SELECT p.* FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
 		    WHERE ${sql.join(where, sql` AND `)}
