@@ -30,6 +30,7 @@
 	} from '#lib/components/document-editing.ts';
 	import PublicDocument from '#lib/components/PublicDocument/PublicDocument.svelte';
 	import { CONTACT_ENTITY, type ContactState } from '#lib/resume-contact-fields.ts';
+	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import { variantTargetKey, type WordingState } from '#lib/field-variants.ts';
 	import type { ItemGroup, ItemRow, SkillWordRow } from '#lib/tailoring.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
@@ -527,7 +528,7 @@
 				{root}
 				{docType}
 				{baseSlug}
-				locale={doc.locale}
+				locale={doc.locale ?? BASE_LOCALE}
 				onclose={() => (editing = null)}
 			/>
 		{/key}
