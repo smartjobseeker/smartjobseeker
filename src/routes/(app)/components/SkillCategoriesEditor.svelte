@@ -15,21 +15,32 @@
 		faTimes,
 		faTrash
 	} from '@fortawesome/free-solid-svg-icons';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
 	import { flip } from 'svelte/animate';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { OpenRows } from '#lib/components/open-rows.ts';
 	import Card from './Card.svelte';
 	import SkillTagsEditor from './SkillTagsEditor.svelte';
-	import type { LevelOption, SkillItem } from './SkillTagsEditor.svelte';
+	import type { LevelOption, SkillItem, SkillValue } from './SkillTagsEditor.svelte';
+	import { NamedRows } from './named-rows.svelte.ts';
+	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 
 	export interface CategoryItem {
+		/** Absent until it is stored. */
+		id?: number;
 		name: string;
 		tags?: string[] | null;
 		note?: string | null;
 		skills: SkillItem[];
+	}
+
+	/** What is saved of a category's name and note. */
+	export interface CategoryValue {
+		name: string;
+		note: string;
 	}
 
 	interface Props {
@@ -38,19 +49,30 @@
 		versionSlugs?: string[];
 		compact?: boolean;
 		canCategoryReorder?: boolean;
-		oncreate?: (category: CategoryItem) => void;
-		onrename?: (category: CategoryItem) => void;
+		/**
+		 * Store a category's name and note, new or not, and throw if it fails.
+		 * Giving it makes them save as you type. Without it (the profile-create
+		 * wizard) they wait for the check mark.
+		 */
+		onsave?: (
+			category: CategoryItem,
+			value: CategoryValue,
+			previous: CategoryValue
+		) => Promise<void>;
 		onremove?: (category: CategoryItem) => void;
 		onclone?: (category: CategoryItem) => void;
 		oncategorytags?: (category: CategoryItem) => void;
-		onskillcreate?: (category: CategoryItem, skill: SkillItem) => void;
-		onskillupdate?: (category: CategoryItem, skill: SkillItem) => void;
+		/** The same for a skill; see `onsave` in SkillTagsEditor. */
+		onskillsave?: (
+			category: CategoryItem,
+			skill: SkillItem,
+			value: SkillValue,
+			previous: SkillValue
+		) => Promise<void>;
 		onskillremove?: (category: CategoryItem, skill: SkillItem) => void;
 		/** Both reorder hooks are awaited: the editor keeps its Save button
 		 *  spinning until the write lands, then leaves reorder mode. */
 		onskillreorder?: (category: CategoryItem, skills: SkillItem[]) => void | Promise<void>;
-		/** Passed straight through: the Show-on switches, saving themselves. */
-		onskillshownon?: (category: CategoryItem, skill: SkillItem, shownOn: string[]) => Promise<void>;
 		oncategoryreorder?: (categories: CategoryItem[]) => void | Promise<void>;
 	}
 
@@ -63,16 +85,13 @@
 		// renders and what the parent reads until that first flush. Dropping it
 		// makes the prop undefined for that window instead.
 		canCategoryReorder = $bindable(false),
-		oncreate,
-		onrename,
+		onsave,
 		onremove,
 		onclone,
 		oncategorytags,
-		onskillcreate,
-		onskillupdate,
+		onskillsave,
 		onskillremove,
 		onskillreorder,
-		onskillshownon,
 		oncategoryreorder
 	}: Props = $props();
 
@@ -122,7 +141,7 @@
 		// keyed by a category a row it no longer holds.
 		categoryReorderSnapshot = [...categories];
 		dndCategories = categories.map((c, i) => ({
-			id: (c as { id?: number }).id ? String((c as { id?: number }).id) : `cat-${i}`,
+			id: c.id ? String(c.id) : `cat-${i}`,
 			category: c
 		}));
 		categoryReorderMode = true;
@@ -141,7 +160,7 @@
 			// nested category has lost it.
 			const cat = d.category;
 			const numId = parseInt(d.id);
-			if (!isNaN(numId)) (cat as CategoryItem & { id: number }).id = numId;
+			if (!isNaN(numId)) cat.id = numId;
 			return cat;
 		});
 		categories = reordered;
@@ -184,29 +203,65 @@
 		tagsExpanded.toggle(category);
 	}
 
-	/**
-	 * Categories added here and not yet persisted.
-	 *
-	 * This is the collection that has to be right: it decides whether committing
-	 * an edit CREATES a row or RENAMES one, so an entry naming the wrong
-	 * category writes the wrong thing to the database. A reorder was enough to
-	 * make it name the wrong one, because a set of positions says nothing about
-	 * which category has moved where.
-	 */
+	/** Whether name and note save as you type, or wait for the check mark. */
+	const live = $derived(onsave !== undefined);
+
+	const saves = new NamedRows<CategoryItem, CategoryValue>({
+		read: (category) => ({ name: category.name, note: category.note ?? '' }),
+		write: (category, value) => {
+			category.name = value.name;
+			category.note = value.note;
+		},
+		save: async (category, value, previous) => onsave?.(category, value, previous)
+	});
+
+	/** Categories added here and not yet kept: Cancel removes one, and no removal is reported. */
 	const unsavedCategories = new SvelteSet<CategoryItem>();
-	// Track original name + note for revert/dirty detection while editing
+	// Name and note as editing started, for Cancel.
 	const originalNames = new SvelteMap<CategoryItem, string>();
 	const originalNotes = new SvelteMap<CategoryItem, string>();
 	// The category whose name + note is being edited inline
 	let editingCategory = $state<CategoryItem | null>(null);
 
+	$effect(() => {
+		if (live && editingCategory) saves.changed(editingCategory);
+	});
+
+	// A reload puts new objects in the list. The editor goes on with the new one of
+	// the same category, or closes when it is gone.
+	$effect(() => {
+		const rows = [...categories];
+		untrack(() => {
+			if (!live) return;
+			if (editingCategory && !rows.includes(editingCategory)) {
+				const id = editingCategory.id;
+				editingCategory = (id !== undefined && rows.find((c) => c.id === id)) || null;
+				if (editingCategory) saves.open(editingCategory);
+			}
+			saves.keepOnly(rows);
+		});
+	});
+
+	/** Close the open name editor, saving what it holds. */
+	function finishEditing() {
+		const category = editingCategory;
+		if (!category) return;
+		editingCategory = null;
+		if (!saves.close(category)) {
+			forgetCategory(category);
+			categories = categories.filter((c) => c !== category);
+		}
+	}
+
 	function addCategory() {
+		if (live) finishEditing();
 		categories = [...categories, { name: '', note: '', skills: [] }];
 		// Read it back out of `categories`: inside the array it is the $state
 		// proxy, which is the reference every collection here is keyed by.
 		const added = categories[categories.length - 1];
 		unsavedCategories.add(added);
 		editingCategory = added;
+		if (live) saves.open(added);
 		if (compact) expandedItems.open(added);
 	}
 
@@ -218,6 +273,7 @@
 	 * had three.
 	 */
 	function forgetCategory(category: CategoryItem) {
+		saves.forget(category);
 		unsavedCategories.delete(category);
 		originalNames.delete(category);
 		originalNotes.delete(category);
@@ -227,6 +283,12 @@
 	}
 
 	function startEditingName(category: CategoryItem) {
+		if (live) {
+			finishEditing();
+			saves.open(category);
+			editingCategory = category;
+			return;
+		}
 		if (!unsavedCategories.has(category)) {
 			if (!originalNames.has(category)) {
 				originalNames.set(category, category.name);
@@ -237,11 +299,13 @@
 	}
 
 	function saveEditingName(category: CategoryItem) {
+		if (live) return finishEditing();
 		commitEditing(category);
 		editingCategory = null;
 	}
 
 	function cancelEditingName(category: CategoryItem) {
+		if (live) return finishEditing();
 		if (unsavedCategories.has(category)) {
 			// New unsaved category — remove it
 			forgetCategory(category);
@@ -262,36 +326,22 @@
 
 	function removeCategory(category: CategoryItem) {
 		if (!confirm('Remove this skill category?')) return;
-		if (!unsavedCategories.has(category)) {
-			onremove?.(category);
-		}
+		// One that saves as you type may be stored by now: the page finds out.
+		if (live || !unsavedCategories.has(category)) onremove?.(category);
 		forgetCategory(category);
 		categories = categories.filter((c) => c !== category);
 	}
 
 	function cloneCategory(category: CategoryItem) {
 		// Only persisted categories can be cloned server-side.
-		if (unsavedCategories.has(category)) return;
+		if (live ? !category.id : unsavedCategories.has(category)) return;
 		onclone?.(category);
 	}
 
 	function commitEditing(category: CategoryItem) {
-		if (unsavedCategories.has(category)) {
-			if (category.name.trim()) {
-				oncreate?.(category); // persists name + note
-				unsavedCategories.delete(category);
-			}
-		} else {
-			const origName = originalNames.get(category);
-			const origNote = originalNotes.get(category) ?? '';
-			const nameChanged = origName !== undefined && category.name !== origName;
-			const noteChanged = (category.note ?? '') !== origNote;
-			if (category.name.trim() && (nameChanged || noteChanged)) {
-				onrename?.(category); // updates name + note together
-			}
-			originalNames.delete(category);
-			originalNotes.delete(category);
-		}
+		if (category.name.trim()) unsavedCategories.delete(category);
+		originalNames.delete(category);
+		originalNotes.delete(category);
 	}
 
 	// Category version tags
@@ -358,50 +408,80 @@
 
 {#snippet categoryHeader(category: CategoryItem)}
 	{#if editingCategory === category}
-		{@const catId = (category as { id?: number }).id ?? 0}
+		{@const catId = category.id ?? 0}
+		{@const status = live ? saves.status(category) : undefined}
 		<div class="flex w-full min-w-0 flex-col gap-1.5">
 			<TranslatableField
 				entity="tech_skill_category"
 				id={catId}
 				field="name"
+				history={{ entity: 'skill_category' }}
 				bind:value={category.name}
 				placeholder="Category name"
+				onblur={() => saves.flush(category)}
 				onkeydown={(e) => {
 					if (e.key === 'Enter') saveEditingName(category);
 					if (e.key === 'Escape') cancelEditingName(category);
 				}}
 			/>
-			<input
-				type="text"
-				bind:value={category.note}
-				onkeydown={(e) => {
-					if (e.key === 'Enter') saveEditingName(category);
-					if (e.key === 'Escape') cancelEditingName(category);
-				}}
-				placeholder="Note (private hint — which versions this is for)"
-				class="w-full rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] italic focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none sm:w-72"
-			/>
-			<div class="flex flex-shrink-0 items-center gap-1">
-				<button
-					type="button"
-					onclick={() => cancelEditingName(category)}
-					class="p-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
-					aria-label="Cancel"
-				>
-					<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
-				</button>
-				<button
-					type="button"
-					onclick={() => saveEditingName(category)}
-					class="p-2 text-[var(--dash-primary)] transition-colors hover:text-[var(--dash-primary-hover)]"
-					aria-label="Save"
-				>
-					<FontAwesomeIcon icon={faCheck} class="h-4 w-4" />
-				</button>
+			<div class="group/field flex items-center gap-1">
+				<input
+					type="text"
+					bind:value={category.note}
+					onblur={() => saves.flush(category)}
+					onkeydown={(e) => {
+						if (e.key === 'Enter') saveEditingName(category);
+						if (e.key === 'Escape') cancelEditingName(category);
+					}}
+					placeholder="Note (private hint — which versions this is for)"
+					class="w-full rounded-md border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] italic focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none sm:w-72"
+				/>
+				<FieldHistory
+					entity="skill_category"
+					id={catId}
+					field="note"
+					label="Note"
+					onrestore={(v) => (category.note = v)}
+				/>
 			</div>
+			{#if live}
+				<div class="flex items-center gap-3">
+					<button
+						type="button"
+						onclick={finishEditing}
+						class="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-600 transition-colors hover:border-emerald-500/50 hover:bg-emerald-500/20 hover:text-emerald-700"
+					>
+						<FontAwesomeIcon icon={faCheck} class="h-3 w-3" />
+						Done
+					</button>
+					{#if status}
+						<AutoSaveIndicator field={status} idleLabel="Saves as you type" />
+					{/if}
+				</div>
+			{:else}
+				<div class="flex flex-shrink-0 items-center gap-1">
+					<button
+						type="button"
+						onclick={() => cancelEditingName(category)}
+						class="p-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
+						aria-label="Cancel"
+					>
+						<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
+					</button>
+					<button
+						type="button"
+						onclick={() => saveEditingName(category)}
+						class="p-2 text-[var(--dash-primary)] transition-colors hover:text-[var(--dash-primary-hover)]"
+						aria-label="Save"
+					>
+						<FontAwesomeIcon icon={faCheck} class="h-4 w-4" />
+					</button>
+				</div>
+			{/if}
 		</div>
 	{:else}
 		{@const noteText = category.note?.trim()}
+		{@const saveError = saves.status(category)?.error}
 		<div class="flex min-w-0 items-baseline gap-2">
 			<h3 class="max-w-full flex-shrink-0 truncate text-base font-semibold text-[var(--dash-text)]">
 				{category.name || 'Untitled category'}
@@ -410,6 +490,9 @@
 				<span class="text-xs font-normal text-[var(--dash-text-muted)] italic" title={noteText}>
 					{noteText}
 				</span>
+			{/if}
+			{#if saveError}
+				<span class="text-xs text-[var(--dash-error)]">Not saved: {saveError}</span>
 			{/if}
 			{#if !compact}
 				<button
@@ -426,29 +509,31 @@
 {/snippet}
 
 {#snippet categorySkills(category: CategoryItem)}
-	<SkillTagsEditor
-		bind:skills={category.skills}
-		{levelOptions}
-		{versionSlugs}
-		{hasAnyLevel}
-		{hasAnyExperience}
-		{hasAnyVersionTags}
-		bind:showLevel
-		bind:showExperience
-		bind:showVersionTags
-		viewSwitches={false}
-		oncreate={onskillcreate ? (skill) => onskillcreate(category, skill) : undefined}
-		onupdate={onskillupdate ? (skill) => onskillupdate(category, skill) : undefined}
-		onremove={onskillremove ? (skill) => onskillremove(category, skill) : undefined}
-		onreorder={onskillreorder ? (skills) => onskillreorder(category, skills) : undefined}
-		onshownon={onskillshownon
-			? (skill, shownOn) => onskillshownon(category, skill, shownOn)
-			: undefined}
-	/>
+	{#if live && !category.id}
+		<p class="text-sm text-[var(--dash-text-muted)]">Give the category a name to add skills.</p>
+	{:else}
+		<SkillTagsEditor
+			bind:skills={category.skills}
+			{levelOptions}
+			{versionSlugs}
+			{hasAnyLevel}
+			{hasAnyExperience}
+			{hasAnyVersionTags}
+			bind:showLevel
+			bind:showExperience
+			bind:showVersionTags
+			viewSwitches={false}
+			onsave={onskillsave
+				? (skill, value, previous) => onskillsave(category, skill, value, previous)
+				: undefined}
+			onremove={onskillremove ? (skill) => onskillremove(category, skill) : undefined}
+			onreorder={onskillreorder ? (skills) => onskillreorder(category, skills) : undefined}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet categoryVersionTags(category: CategoryItem)}
-	{#if versionSlugs.length > 0}
+	{#if versionSlugs.length > 0 && !(live && !category.id)}
 		{@const tags = catTags(category)}
 		{@const suggestions = catTagSuggestions(category)}
 		{@const expanded = tagsExpanded.has(category)}

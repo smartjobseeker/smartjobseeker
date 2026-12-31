@@ -30,6 +30,9 @@ import {
 	muchShorter,
 	postingAddress,
 	postingId,
+	postingKey,
+	postingKeys,
+	samePage,
 	sharesId,
 	textOverlap,
 	type PostingIdentity
@@ -200,6 +203,8 @@ async function findHeldPosting(
 		: address
 			? eq(jobsTable.source_url, address)
 			: sql`FALSE`;
+	const key = postingKey(posting.source_url);
+	const hadId = key ? sql`${key} = ANY(${jobsTable.other_posting_keys})` : sql`FALSE`;
 	const candidates = await db.query.jobs.findMany({
 		where: and(
 			eq(jobsTable.created_manually, false),
@@ -208,7 +213,7 @@ async function findHeldPosting(
 			platformId === null
 				? isNull(jobsTable.job_platform_id)
 				: eq(jobsTable.job_platform_id, platformId),
-			or(mentionsId, sql`lower(${jobsTable.title}) = lower(${posting.title})`)
+			or(mentionsId, hadId, sql`lower(${jobsTable.title}) = lower(${posting.title})`)
 		),
 		orderBy: asc(jobsTable.id)
 	});
@@ -380,7 +385,8 @@ export async function upsertJob(
 		title,
 		company: effectiveCompany,
 		office_location: locationForMatching,
-		job_description: jobData.job_description
+		job_description: jobData.job_description,
+		source_html_stripped: jobData.source_html_stripped
 	};
 
 	// Find existing job: by ID if provided, then the profile's own copy of this
@@ -551,11 +557,13 @@ export async function upsertJob(
 
 			// The model words the same page a little differently every time, and
 			// each new wording was scored again. So the text and what was read
-			// from it stay while the posting says what it said.
+			// from it stay while the posting says what it said. A posting put up
+			// a second time says what the first one did.
+			const postedAgain = !sharesId(existing, posting) && samePage(existing, posting);
 			const textStays = appliedTo
 				? !isStub(existing.job_description) ||
 					muchShorter(jobData.job_description, existing.job_description)
-				: keepsText(existing.job_description, jobData.job_description);
+				: postedAgain || keepsText(existing.job_description, jobData.job_description);
 			if (textStays) {
 				baseJobData.job_description = existing.job_description;
 				baseJobData.company_description = existing.company_description;
@@ -586,6 +594,16 @@ export async function upsertJob(
 			cameAcross && !fromFeed && !appliedTo && existing.job_platform_id === numericPlatformId;
 		const newId = mayMove ? postingId(normalizedUrl) : null;
 		const movedTo = newId && newId !== postingId(existing.source_url) ? normalizedUrl : null;
+
+		// The numbers it goes by besides the one in its address, so that the next
+		// import knows the posting under each of them without opening it.
+		const ownKey = postingKey(movedTo ?? existing.source_url);
+		const otherKeys =
+			cameAcross && !fromFeed && existing.job_platform_id === numericPlatformId
+				? [...new Set([...postingKeys(existing), ...postingKeys(posting)])].filter(
+						(key) => key !== ownKey
+					)
+				: existing.other_posting_keys;
 
 		// Detect changes before updating
 		const changes: UpsertResult['changes'] = {};
@@ -635,6 +653,7 @@ export async function upsertJob(
 				...baseJobData,
 				...multiSelectData,
 				...(movedTo ? { source_url: movedTo } : {}),
+				other_posting_keys: otherKeys,
 				job_poster: effectiveJobPoster,
 				status: effectiveStatus,
 				skills_required: jobData.skills_required,

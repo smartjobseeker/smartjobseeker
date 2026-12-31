@@ -11,7 +11,7 @@ export const GUIDE_SECTIONS = [
 	{ slug: 'how-it-works', title: 'How it works' },
 	{ slug: 'getting-the-best-results', title: 'Getting the best results' },
 	{ slug: 'devices', title: 'Devices & sharing' },
-	{ slug: 'matching', title: 'Matching & alerts' },
+	{ slug: 'matching', title: 'Matching & emails' },
 	{ slug: 'resumes-and-cvs', title: 'Resumes & CVs' },
 	{ slug: 'sharing-your-cv', title: 'Sharing your CV' },
 	{ slug: 'interview-prep', title: 'Interview prep' },

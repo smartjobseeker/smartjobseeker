@@ -46,9 +46,8 @@ import {
 	profiles
 } from '#lib/server/db/schema.ts';
 import {
-	decisionsForVersion,
-	describeOverrides,
-	tailorVersionForApplication
+	tailorVersionForApplication,
+	versionItemStates
 } from '#lib/server/profile/tailor-version.ts';
 import { tailoredSlugFor } from '#lib/version-overrides.ts';
 
@@ -200,24 +199,22 @@ async function main() {
 		(await extendedIdOf(first.versionId)) === baseId
 	);
 
-	// The review panel reads these back through a join; a decision whose item
-	// cannot be named is dropped, so an empty result here would mean the run
+	// The resume tab reads these back per item; none at all would mean the run
 	// decided about nothing anyone can see.
-	const described = await describeOverrides(
-		(await decisionsForVersion(first.versionId)).map((r) => ({
-			id: r.id,
-			entity_type: r.entity_type,
-			entity_id: r.entity_id,
-			action: r.action,
-			reason: r.reason,
-			sort: r.sort,
-			source: r.source
-		}))
-	);
+	const listed = (
+		await versionItemStates({
+			profileId,
+			applicationId: application.id,
+			docType: 'resume',
+			versionSlug: first.versionSlug
+		})
+	)
+		.flatMap((group) => group.rows)
+		.filter((row) => row.source === 'tailoring');
 	check(
-		'the decisions can be read back with their labels',
-		described.length > 0,
-		`${described.length} of ${stored.length} nameable`
+		'the decisions show on the items they are about',
+		listed.length > 0,
+		`${listed.length} of ${stored.length} listed`
 	);
 
 	console.log(`\nrerun: replace this feature’s work, and nothing else`);

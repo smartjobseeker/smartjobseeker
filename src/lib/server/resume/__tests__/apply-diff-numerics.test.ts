@@ -124,14 +124,19 @@ describe('numeric fields arriving as strings', () => {
 
 describe('other profiles, which the review sends back as text', () => {
 	it('adds the new ones and leaves what is stored as it was', async () => {
-		const stored = { id: 'abc1', name: 'GitLab', url: 'https://gitlab.com/alex', documents: true };
+		const stored = {
+			id: 'abc1',
+			name: 'GitLab',
+			url: 'https://gitlab.com/alex',
+			documents: ['resume']
+		};
 		state.otherProfiles = [stored];
 		await applyDiffToProfile(1, 'user-1', {
 			basics: { otherProfiles: 'GitLab: https://gitlab.com/alex\nnpm: https://npmjs.com/~alex' }
 		} as never);
 		expect(written('other_profiles')).toEqual([
 			stored,
-			expect.objectContaining({ name: 'npm', url: 'https://npmjs.com/~alex', documents: false })
+			expect.objectContaining({ name: 'npm', url: 'https://npmjs.com/~alex', documents: ['cv'] })
 		]);
 	});
 });

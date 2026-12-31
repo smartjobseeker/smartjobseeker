@@ -31,6 +31,7 @@ import {
 	REFERENCE_TAGS,
 	tagSlug
 } from '#lib/profile-visibility.ts';
+import { chainToggles } from '#lib/resume-contact-fields.ts';
 import {
 	indexOverrides,
 	OVERRIDE_ENTITIES,
@@ -77,7 +78,13 @@ export function createProfileFilter(
 	profileVersions: VersionObj[] | undefined,
 	type: string | null,
 	versionId: number | null,
-	versionFromUrl: string
+	versionFromUrl: string,
+	/**
+	 * Decides about an item before its tags and the version do; undefined leaves
+	 * it to them. For the page that edits a document, which draws what is left
+	 * out as well (document-editing.ts), in the order this gives it.
+	 */
+	decide?: (entityType: string, id: number) => boolean | undefined
 ): ProfileFilter {
 	function getVersion(idx: string | number): VersionObj | undefined {
 		if (!profileVersions) return undefined;
@@ -110,12 +117,7 @@ export function createProfileFilter(
 	const versionObjs = getAllVersionObjs(rootVersion);
 	const versionSlugs = versionObjs.map((v) => v?.slug).filter(Boolean) as string[];
 
-	const toggles: string[] = [];
-	versionObjs.forEach((vo) => {
-		if (Array.isArray(vo?.toggles) && vo.toggles.length) {
-			(vo.toggles as string[]).forEach((t) => toggles.push(t));
-		}
-	});
+	const toggles = chainToggles(versionObjs.map((vo) => vo?.toggles));
 
 	// Chain order is root-first (the version being viewed, then what it extends),
 	// and indexOverrides lets the first writer win — so a tailored version's own
@@ -148,6 +150,10 @@ export function createProfileFilter(
 		};
 
 		const kept = objList.filter((obj) => {
+			const id = (obj as { id?: unknown }).id;
+			const decided = entityType && typeof id === 'number' ? decide?.(entityType, id) : undefined;
+			if (decided !== undefined) return decided;
+
 			// The per-job exception, in both directions: an include re-admits an item
 			// the tags hold back (a profile-only skill this job requires) without
 			// touching the shared tag array; an exclude drops one the tags allow.

@@ -33,7 +33,7 @@ describe('an import task', () => {
 	beforeAll(() => b.page.setDefaultTimeout(8000));
 	let first: number;
 	let second: number;
-	const noteInput = () => b.page.getByPlaceholder('e.g., Remote only, senior roles');
+	const noteInput = () => b.page.getByRole('textbox', { name: 'Note' });
 	const storedNote = (id: number) => sql(`select note from search_tasks where id = ${id}`)[0][0];
 
 	beforeAll(async () => {
@@ -52,31 +52,30 @@ describe('an import task', () => {
 		sql(`delete from search_tasks where id in (${first}, ${second}) and note like 'E2E %'`);
 	});
 
-	it('saves its note, and shows it when the editor closes', async () => {
-		await b.page.goto(`/jobs/import/tasks/${first}`);
+	it('saves its note, and shows it on the page of the task', async () => {
+		await b.page.goto(`/jobs/import/tasks/${first}?settings`);
 		await b.page.waitForLoadState('networkidle');
-		await b.page.getByTitle('Edit note').click();
+		await b.page.getByRole('button', { name: 'More options' }).click();
 		expect(await noteInput().inputValue()).toBe('E2E first');
+		// A field saves once somebody touched it, which `fill` alone is not.
+		await noteInput().click();
 		await noteInput().fill('E2E first, changed');
-		await noteInput().press('Enter');
-		await expect.poll(() => storedNote(first), { timeout: 10000 }).toBe('E2E first, changed');
-		await b.page.getByText('E2E first, changed').waitFor();
+		// Straight back: the page waits for the save.
+		await b.page.getByRole('button', { name: 'Done' }).first().click();
+		await b.page.getByText('E2E first, changed').first().waitFor();
+		expect(storedNote(first)).toBe('E2E first, changed');
 	});
 
 	it('takes nothing along to another task', async () => {
-		await b.page.getByTitle('Edit note').click();
-		await noteInput().waitFor();
 		await follow(b.page, `/jobs/import/tasks/${second}`);
+		await b.page.getByText('E2E second', { exact: true }).first().waitFor();
+		expect(await b.page.getByText('E2E first, changed').count()).toBe(0);
+		await b.page.getByText('second term').first().waitFor();
+	});
 
-		await b.page.getByText('E2E second', { exact: true }).waitFor();
-		expect(await noteInput().count()).toBe(0);
-		await b.page.getByTitle('Edit note').click();
-		expect(await noteInput().inputValue()).toBe('E2E second');
-		await noteInput().fill('E2E second, changed');
-		await noteInput().press('Enter');
-		await expect.poll(() => storedNote(second), { timeout: 10000 }).toBe('E2E second, changed');
-		// The first task keeps its own.
-		expect(storedNote(first)).toBe('E2E first, changed');
+	it('has no browser buttons while no import runs', async () => {
+		expect(await b.page.getByRole('button', { name: /(watch|open) the browser/i }).count()).toBe(0);
+		expect(await b.page.getByTitle('Hide the browser').count()).toBe(0);
 	});
 });
 
@@ -136,6 +135,9 @@ describe("an application's activity", () => {
 		sql(`insert into application_records (application_id, record_type, title, content, extraction_status)
 			values (${APP_ID}, 'interview_recap', 'E2E note', 'Something to remember.', 'none'),
 				(${APP_ID}, 'message', 'E2E email', 'Thanks for applying.', 'none')`);
+		// The type filter is there from ten entries on.
+		sql(`insert into application_records (application_id, record_type, title, content, extraction_status)
+			select ${APP_ID}, 'note', 'E2E filler ' || n, 'Nothing much.', 'none' from generate_series(1, 9) n`);
 		await loginViaUI(b.page);
 		await b.page.goto(`/applications/${APP_ID}/activity`);
 		await b.page.waitForLoadState('networkidle');
@@ -145,7 +147,9 @@ describe("an application's activity", () => {
 	});
 
 	it('keeps an edit open while the list is filtered', async () => {
-		await card('E2E email').getByLabel('Actions').click();
+		await card('E2E email')
+			.getByRole('button', { name: /E2E email/ })
+			.click();
 		await b.page.getByRole('button', { name: 'Edit', exact: true }).click();
 		const title = b.page.locator('input[name="title"]');
 		expect(await title.inputValue()).toBe('E2E email');
@@ -161,8 +165,11 @@ describe("an application's activity", () => {
 	});
 
 	it('deletes the entry it asked about, and only that one', async () => {
-		await card('E2E note').getByLabel('Actions').click();
-		await b.page.getByRole('button', { name: 'Delete', exact: true }).click();
+		await card('E2E note')
+			.getByRole('button', { name: /E2E note/ })
+			.click();
+		// In the card: the page has a Delete of its own, for the application.
+		await card('E2E note').getByRole('button', { name: 'Delete', exact: true }).click();
 		await b.page.getByText('Delete "E2E note"?').waitFor();
 		await b.page.getByRole('button', { name: 'Confirm' }).click();
 		await expect.poll(() => card('E2E note').count(), { timeout: 10000 }).toBe(0);

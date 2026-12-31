@@ -280,6 +280,74 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(await jobs()).toMatchObject([{ id, source_url: url(GLOBEX, 'monday') }]);
 	});
 
+	it('knows a posting put up twice by its page, and by both numbers from then on', async () => {
+		const at = (number: number) => `https://board.example.com/jobs/${number}`;
+		const page = (own: string) => `<main>${words('page', 1000)} ${own}</main>`;
+		const summary = (own: string) => `${words('page', 20)} ${words(own, 40)}`;
+		const first = await importJob(
+			{ job_description: summary('one'), source_html_stripped: page('posted monday') },
+			at(1255605)
+		);
+		const again = await importJob(
+			{ job_description: summary('two'), source_html_stripped: page('posted tuesday') },
+			at(1255587)
+		);
+		expect(again.id).toBe(first.id);
+		// The same words as the first time, so there is nothing to score again.
+		expect(again.changes).toBeUndefined();
+		const stored = () => q(`SELECT source_url, other_posting_keys, job_description FROM jobs`);
+		const known = {
+			source_url: at(1255605),
+			other_posting_keys: ['board.example.com/1255587'],
+			job_description: summary('one')
+		};
+		expect(await stored()).toEqual([known]);
+		await importJob({ job_description: summary('two') }, at(1255587));
+		await importJob({ job_description: summary('one') }, at(1255605));
+		expect(await stored()).toMatchObject([
+			{ source_url: known.source_url, other_posting_keys: known.other_posting_keys }
+		]);
+
+		// Another one under that title has a page of its own.
+		const other = `<main>${words('page', 1000)} ${words('law', 60)}</main>`;
+		const third = await importJob(
+			{ job_description: summary('three'), source_html_stripped: other },
+			at(1255213)
+		);
+		expect(third.created).toBe(true);
+	});
+
+	it('folds two stored copies of such a posting, and keeps both numbers', async () => {
+		for (const [number, own] of [
+			[1255605, 'one'],
+			[1255587, 'two']
+		]) {
+			await q(
+				`WITH job AS (
+					INSERT INTO jobs (title, company, job_poster, job_description, source_html_stripped,
+						source_url, job_platform_id, status, scrape_count)
+					VALUES ('Consultant', 'Acme', 'Indeed', $1, $2, $3, $4, 'hiring', 1) RETURNING id
+				) INSERT INTO job_importers (job_id, profile_id) SELECT id, $5 FROM job`,
+				[
+					`${words('page', 20)} ${words(String(own), 40)}`,
+					`<main>${words('page', 1000)}</main>`,
+					`https://board.example.com/jobs/${number}`,
+					board,
+					ALEX
+				]
+			);
+		}
+		const groups = await merge.findCopies();
+		expect(groups).toHaveLength(1);
+		await merge.mergeCopies(groups[0]);
+		expect(await q(`SELECT source_url, other_posting_keys FROM jobs`)).toEqual([
+			{
+				source_url: 'https://board.example.com/jobs/1255605',
+				other_posting_keys: ['board.example.com/1255587']
+			}
+		]);
+	});
+
 	/** The row as stored, all columns. */
 	const row = async (id: number) =>
 		(

@@ -422,13 +422,12 @@ export const capability_edits = pgTable(
 		 */
 		profile_id: integer().notNull(),
 		/**
-		 * Which surface made it: `chat` today, `mcp` next.
+		 * Which surface made it: `chat`, `mcp` or `ui`.
 		 *
 		 * Text rather than an enum, for the reason `capability` is text: the code
 		 * is the authority, and a migration to add a surface is a migration to
-		 * write nothing. `ui` is deliberately NOT in use — form actions write
-		 * through `profile/write.ts` and never touch the registry, so claiming
-		 * them here would be a column that lies by omission.
+		 * write nothing. `ui` is a person's own edit, recorded by the write layer
+		 * rather than the registry (`profile/change-log.ts`).
 		 */
 		source: varchar({ length: 16 }).notNull(),
 		/** A key of CAPABILITIES. Text, not an enum: the registry is the authority. */
@@ -442,8 +441,13 @@ export const capability_edits = pgTable(
 		 * and what a type naming only `id` and `label` hid from the reader that
 		 * wanted it. No migration: the column was always jsonb and always held
 		 * this.
+		 *
+		 * `restored` marks an older version put back (`recordRestore` in
+		 * `profile/change-log.ts`).
 		 */
-		target: jsonb().$type<{ id: number; label: string; match?: string; path?: string }>().notNull(),
+		target: jsonb()
+			.$type<{ id: number; label: string; match?: string; path?: string; restored?: boolean }>()
+			.notNull(),
 		/** What was written. */
 		fields: jsonb().$type<Record<string, unknown>>().notNull(),
 		/**
@@ -464,7 +468,12 @@ export const capability_edits = pgTable(
 		proposal_id: integer(),
 		date_created: timestamp({ withTimezone: true, mode: 'date' })
 			.default(sql`CURRENT_TIMESTAMP`)
-			.notNull()
+			.notNull(),
+		/**
+		 * When a later save of the same editing session last joined this row
+		 * (`profile/change-log.ts`). Null for a change made in one write.
+		 */
+		date_updated: timestamp({ withTimezone: true, mode: 'date' })
 	},
 	(table) => [
 		// The only read: this profile's changes, newest first.

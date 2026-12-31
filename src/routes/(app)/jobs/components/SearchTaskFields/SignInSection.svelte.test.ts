@@ -10,11 +10,8 @@ const site = {
 const props = {
 	searchTask: { platform_id: 7, job_platform: site },
 	signInState: null,
-	canEditSignInPage: false,
 	onSignIn: null,
-	signingIn: false,
 	desktopApp: false,
-	deviceMissing: false,
 	verificationEmailAddress: null
 };
 
@@ -27,19 +24,20 @@ describe('SignInSection', () => {
 		expect(onSignIn).toHaveBeenCalledOnce();
 	});
 
-	test('offers the same on a site that shows its jobs to anyone', () => {
+	test('offers the same on a site that shows its jobs to anyone, and to who is signed in', async () => {
 		const searchTask = { platform_id: 7, job_platform: { ...site, sign_in_first: false } };
-		render(SignInSection, { ...props, searchTask, onSignIn: () => {} });
-		expect(screen.getByText(/shows its jobs to anyone/)).toBeTruthy();
+		const { rerender } = render(SignInSection, { ...props, searchTask, onSignIn: () => {} });
+		expect(screen.getByText(/Not needed/)).toBeTruthy();
 		expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+		await rerender({ signInState: 'signed_in' });
+		expect(screen.getByRole('button', { name: 'Sign in again' })).toBeTruthy();
 	});
 
-	test('says where to sign in when this page cannot open the browser', async () => {
-		const { rerender } = render(SignInSection, { ...props, desktopApp: true });
+	test('says where to sign in on the desktop app, and nothing without a device', async () => {
+		const { container, rerender } = render(SignInSection, { ...props, desktopApp: true });
 		expect(screen.getByText(/in the desktop app/)).toBeTruthy();
-		await rerender({ deviceMissing: true });
-		expect(screen.getByText(/Connect a device/)).toBeTruthy();
-		expect(screen.queryByRole('button')).toBeNull();
+		await rerender({ desktopApp: false });
+		expect(container.textContent?.trim()).toBe('');
 	});
 
 	test('shows the forwarding address only when it is given one', async () => {
@@ -47,12 +45,5 @@ describe('SignInSection', () => {
 		expect(screen.queryByText('Emailed codes')).toBeNull();
 		await rerender({ verificationEmailAddress: 'verify-1@example.com' });
 		expect(screen.getByText('verify-1@example.com')).toBeTruthy();
-	});
-
-	test('shows the sign-in page’s address only to who may change it', async () => {
-		const { rerender } = render(SignInSection, props);
-		expect(screen.queryByText(site.login_page_url)).toBeNull();
-		await rerender({ canEditSignInPage: true });
-		expect(screen.getByText(site.login_page_url)).toBeTruthy();
 	});
 });

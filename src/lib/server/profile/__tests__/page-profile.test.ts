@@ -285,8 +285,18 @@ describe('the contact details a page carries (SEC-012)', () => {
 		});
 	});
 
-	it('include a profile on another site only when it is ticked and the version shows it', () => {
-		const other = (id: string, documents: boolean) => ({
+	it('are back on the document of a version that shows what its base hides', () => {
+		const page = pageProfile(
+			withToggles(['hide:phone', 'hide:location'], ['show:phone']),
+			11,
+			null,
+			'cv'
+		);
+		expect(page).toMatchObject({ phone_number: CONTACT.phone_number, location: null });
+	});
+
+	it('include a profile on another site only on its own documents, where the version shows it', () => {
+		const other = (id: string, documents: string[]) => ({
 			id,
 			name: id,
 			url: `https://${id}.example.com/alex`,
@@ -294,12 +304,18 @@ describe('the contact details a page carries (SEC-012)', () => {
 		});
 		const source = {
 			...withToggles(['hide:other:b'], []),
-			other_profiles: [other('a', true), other('b', true), other('c', false)]
+			other_profiles: [
+				other('a', ['resume', 'cv']),
+				other('b', ['cv']),
+				other('c', []),
+				other('d', ['cv'])
+			]
 		};
 		const ids = (page: { other_profiles: Array<{ id: string }> }) =>
 			page.other_profiles.map((p) => p.id);
-		expect(ids(pageProfile(source, 11, null, 'cv'))).toEqual(['a']);
-		expect(ids(pageProfile(source, 11))).toEqual(['a', 'b', 'c']);
+		expect(ids(pageProfile(source, 11, null, 'cv'))).toEqual(['a', 'd']);
+		expect(ids(pageProfile(source, 11, null, 'resume'))).toEqual(['a']);
+		expect(ids(pageProfile(source, 11))).toEqual(['a', 'b', 'c', 'd']);
 	});
 
 	it('include the nationality only where a version prints it', () => {

@@ -4,72 +4,14 @@
 import { queryRawDirect as queryRaw, sql, sqlJoin } from '#lib/server/db/index.ts';
 import { OWN_IMPORTS_ONLY } from '#lib/server/jobs/job-access.ts';
 import { buildEligibilityFilter, skillGateApplies } from '#lib/server/job/eligibility.ts';
-import { findExactSkillMatches, hasArrayOverlap } from '../matcher-utils.ts';
+import { findExactSkillMatches } from '../matcher-utils.ts';
 import {
-	buildNormalizeMap,
-	getPatterns,
-	JOB_TYPES,
-	WORK_LOCATIONS
-} from '#lib/data/job-taxonomy.ts';
-import { toExperienceBuckets } from '#lib/job-platforms/search-filters.ts';
+	preferenceChecks,
+	type PreferenceCheck,
+	type PreferenceFields
+} from '../preference-checks.ts';
 import type { ImportSource, Jobs as jobs } from '#lib/server/db/schema.ts';
 import type { JobMatchConfig } from './config.js';
-
-// Taxonomy-derived lookup maps (built once at module load)
-const workLocationMap = buildNormalizeMap(WORK_LOCATIONS);
-const workLocationPatterns = getPatterns(WORK_LOCATIONS);
-const jobTypeMap = buildNormalizeMap(JOB_TYPES);
-const jobTypePatterns = getPatterns(JOB_TYPES);
-
-/**
- * Normalize scraped work location strings to canonical values.
- * Aliases and patterns are defined in job-taxonomy.ts.
- */
-function normalizeWorkLocation(loc: string): string {
-	const t = loc.toLowerCase().trim();
-
-	// Compound values like "On-site, Remote" or "On-site, Hybrid, Remote"
-	// Split and return the most flexible option: remote > hybrid > onsite
-	if (t.includes(',')) {
-		const parts = t.split(',').map((p) => normalizeWorkLocation(p.trim()));
-		if (parts.includes('remote')) return 'remote';
-		if (parts.includes('hybrid')) return 'hybrid';
-		if (parts.includes('onsite')) return 'onsite';
-		return parts[0];
-	}
-
-	// Exact alias match
-	const exact = workLocationMap.get(t);
-	if (exact) return exact;
-
-	// Pattern match (includes/startsWith)
-	for (const p of workLocationPatterns) {
-		if (p.mode === 'includes' && t.includes(p.pattern)) return p.canonical;
-		if (p.mode === 'startsWith' && t.startsWith(p.pattern)) return p.canonical;
-	}
-
-	return loc;
-}
-
-/**
- * Normalize scraped job type strings to canonical values.
- * Aliases and patterns are defined in job-taxonomy.ts.
- */
-function normalizeJobType(type: string): string {
-	const t = type.toLowerCase().trim();
-
-	// Exact alias match
-	const exact = jobTypeMap.get(t);
-	if (exact) return exact;
-
-	// Pattern match (includes/startsWith)
-	for (const p of jobTypePatterns) {
-		if (p.mode === 'includes' && t.includes(p.pattern)) return p.canonical;
-		if (p.mode === 'startsWith' && t.startsWith(p.pattern)) return p.canonical;
-	}
-
-	return type;
-}
 
 /**
  * How the profile came to hold this job: `manual` when the applicant added it
@@ -89,78 +31,26 @@ export async function importSource(profileId: number, jobId: number): Promise<Im
 	return rows[0]?.source ?? null;
 }
 
+const MISS_SENTENCES: Record<PreferenceCheck['key'], (offers: string) => string> = {
+	work_mode: (offers) => `Work location mismatch: job offers ${offers}`,
+	job_type: (offers) => `Job type mismatch: job is ${offers}`,
+	level: (offers) => `Experience level mismatch: job is ${offers}`
+};
+
 /**
- * The applicant's preferences this job falls outside of: work arrangement,
- * employment type, experience level. One sentence each, empty when it fits.
+ * The applicant's preferences this job falls outside of, one sentence each,
+ * empty when it fits.
  *
  * `checkEligibility` refuses a job for these unless the applicant added it by
  * hand; `scoreMatch` stores them for a hand-added job it scored anyway.
  */
-export function preferenceMisses(job: jobs, config: JobMatchConfig): string[] {
-	const misses: string[] = [];
-
-	// Parse JSON arrays from job (they can be null, JSON null, or actual arrays)
-	const jobWorkLocation = Array.isArray(job.work_location) ? (job.work_location as string[]) : [];
-	const jobTypes = Array.isArray(job.job_types) ? (job.job_types as string[]) : [];
-	const jobExperienceLevels = Array.isArray(job.experience_levels)
-		? (job.experience_levels as string[])
-		: [];
-
-	// Work location check (skip if job has no work location data)
-	// Normalize scraped work locations to canonical values before comparing
-	if (
-		jobWorkLocation.length > 0 &&
-		config.work_location &&
-		config.work_location.length > 0 &&
-		!hasArrayOverlap(jobWorkLocation.map(normalizeWorkLocation), config.work_location)
-	) {
-		misses.push(
-			`Work location mismatch: job offers ${jobWorkLocation.join(
-				', '
-			)} but your preferences are ${config.work_location.join(', ')}`
+export function preferenceMisses(job: PreferenceFields, config: JobMatchConfig): string[] {
+	return preferenceChecks(job, config)
+		.filter((c) => c.misses)
+		.map(
+			(c) =>
+				`${MISS_SENTENCES[c.key](c.offers.join(', '))} but your preferences are ${c.wants.join(', ')}`
 		);
-	}
-
-	// Job types check (skip if job has no type data)
-	// Normalize scraped job types to canonical values before comparing
-	if (
-		jobTypes.length > 0 &&
-		config.job_types &&
-		config.job_types.length > 0 &&
-		!hasArrayOverlap(jobTypes.map(normalizeJobType), config.job_types)
-	) {
-		misses.push(
-			`Job type mismatch: job is ${jobTypes.join(
-				', '
-			)} but your preferences are ${config.job_types.join(', ')}`
-		);
-	}
-
-	// Experience level check (skip if job has no level data or user has no
-	// preference). Both sides collapse to the canonical buckets — the job's
-	// fine-grained taxonomy levels (junior, mid_senior, staff…) and the user's
-	// stored labels alike — so this mirrors the source-side filter exactly.
-	if (
-		jobExperienceLevels.length > 0 &&
-		config.experience_levels &&
-		config.experience_levels.length > 0
-	) {
-		const jobBuckets = toExperienceBuckets(jobExperienceLevels);
-		const wantBuckets = toExperienceBuckets(config.experience_levels);
-		if (
-			jobBuckets.length > 0 &&
-			wantBuckets.length > 0 &&
-			!hasArrayOverlap(jobBuckets, wantBuckets)
-		) {
-			misses.push(
-				`Experience level mismatch: job is ${jobExperienceLevels.join(
-					', '
-				)} but your preferences are ${config.experience_levels.join(', ')}`
-			);
-		}
-	}
-
-	return misses;
 }
 
 /**

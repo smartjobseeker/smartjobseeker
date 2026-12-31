@@ -27,7 +27,16 @@
  * fields as well, one each, under `other:<id>`. They are the profile's, not
  * this registry's, and one prints only once the applicant ticked it there.
  */
+import { normalizeTemplateType } from './profile-visibility.ts';
 import { asOtherProfiles, type OtherProfile } from './other-profiles.ts';
+
+/** What the page that edits a document calls a contact detail (document-editing.ts). */
+export const CONTACT_ENTITY = 'contact';
+
+/** One contact detail of a document, and whether it prints. */
+export interface ContactState extends ContactFieldDef {
+	on: boolean;
+}
 
 export interface ContactFieldDef {
 	key: string;
@@ -50,21 +59,78 @@ export function isContactHidden(key: string, toggles: string[] | unknown): boole
 	return Array.isArray(toggles) && toggles.includes(`hide:${key}`);
 }
 
+/**
+ * The toggles a document goes by: its version's own, then those of every
+ * version it builds on, in that order.
+ *
+ * A version hides a contact detail with `hide:<key>`, and one built on it hides
+ * it too. `show:<key>` puts it back on a version for one job; the first to say
+ * something about a detail decides. What comes out holds `hide:` tokens only.
+ */
+export function chainToggles(chain: ReadonlyArray<unknown>): string[] {
+	const rest: string[] = [];
+	const hidden = new Map<string, boolean>();
+	for (const own of chain) {
+		if (!Array.isArray(own)) continue;
+		for (const toggle of own.map(String)) {
+			const [, does, key] = /^(hide|show):(.+)$/.exec(toggle) ?? [];
+			if (!key) rest.push(toggle);
+			else if (!hidden.has(key)) hidden.set(key, does === 'hide');
+		}
+	}
+	return [...rest, ...[...hidden].filter(([, off]) => off).map(([key]) => `hide:${key}`)];
+}
+
+/**
+ * A version's own toggles with one contact detail shown or hidden. `inherited`
+ * are the toggles of the versions it builds on: it only says what they don't.
+ */
+export function withContact(
+	own: unknown,
+	key: string,
+	on: boolean,
+	inherited: ReadonlyArray<string>
+): string[] {
+	const rest = (Array.isArray(own) ? own.map(String) : []).filter(
+		(toggle) => toggle !== `hide:${key}` && toggle !== `show:${key}`
+	);
+	if (on === !isContactHidden(key, inherited)) return rest;
+	return [...rest, `${on ? 'show' : 'hide'}:${key}`];
+}
+
 /** The contact key of a profile on another site. */
 export const otherContactKey = (id: string): string => `other:${id}`;
 
-/** The other profiles a document prints: ticked by the applicant, not hidden by its version. */
-export function printedOtherProfiles(stored: unknown, toggles: string[] | unknown): OtherProfile[] {
-	return asOtherProfiles(stored).filter(
-		({ id, documents }) => documents && !isContactHidden(otherContactKey(id), toggles)
-	);
+/**
+ * The other profiles a document prints: the ones the applicant put on that kind
+ * of document (`type`), not hidden by its version.
+ */
+export function printedOtherProfiles(
+	stored: unknown,
+	toggles: string[] | unknown,
+	type: string | null | undefined,
+	/** Which to draw whatever the version says, on the page that edits the document. */
+	decide?: (entityType: string, key: string) => boolean | undefined
+): OtherProfile[] {
+	const document = normalizeTemplateType(type);
+	return asOtherProfiles(stored).filter(({ id, documents }) => {
+		const key = otherContactKey(id);
+		return (
+			documents.some((d) => d === document) &&
+			(decide?.(CONTACT_ENTITY, key) ?? !isContactHidden(key, toggles))
+		);
+	});
 }
 
 /** The other profiles a version can hide: the ones the applicant ticked for documents. */
 export function otherContactFields(stored: unknown): ContactFieldDef[] {
 	return asOtherProfiles(stored)
-		.filter(({ documents }) => documents)
-		.map(({ id, name }) => ({ key: otherContactKey(id), label: name }));
+		.filter(({ documents }) => documents.length > 0)
+		.map(({ id, name, documents }) => ({
+			key: otherContactKey(id),
+			label:
+				documents.length > 1 ? name : `${name} (${documents[0] === 'cv' ? 'CV' : 'resume'} only)`
+		}));
 }
 
 /**
@@ -99,5 +165,7 @@ export function buildToggles(
 	]
 		.filter((key) => !visible.has(key))
 		.map((key) => `hide:${key}`);
-	return [...preserved, ...hidden];
+	// Hidden now, so no longer shown in spite of the version it builds on.
+	const shown = preserved.filter((t) => !hidden.includes(t.replace(/^show:/, 'hide:')));
+	return [...shown, ...hidden];
 }

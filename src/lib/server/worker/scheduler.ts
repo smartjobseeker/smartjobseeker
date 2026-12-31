@@ -10,6 +10,7 @@ import { config } from '#lib/server/config.ts';
 import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
 import { type DevicePace, queueImportRun } from '#lib/server/import-tasks/queue-run.ts';
+import { nextRegularRun, type TaskSchedule } from '#lib/server/import-tasks/schedule.ts';
 import { PLATFORM_PAUSED } from '#lib/job-platforms/taxonomy.ts';
 import { getActiveJobForSearch, getWaitingJobForSearch } from '#lib/server/queue/scraper-queue.ts';
 import { firstKnownTimezone } from '#lib/server/utils/zoned-hour.ts';
@@ -67,45 +68,14 @@ function loadDueTasks() {
 /**
  * Push a due task to its next slot instead of leaving it due.
  *
- * Shared by the "not now" gates in the cycle below, so the timezone
- * precedence (the user's setting, then the profile's location, then the
- * browser's, then UTC) lives in one place. Without it a skipped task stays due
- * and is re-evaluated every 60 seconds, which is a log line a minute per task.
+ * Shared by the "not now" gates in the cycle below. Without it a skipped task
+ * stays due and is re-evaluated every 60 seconds, which is a log line a minute
+ * per task.
  */
-async function deferScheduledTask(task: {
-	id: number;
-	schedule_interval_hours: number | null;
-	schedule_preferred_hour: number | null;
-	profile: {
-		user_id: string | null;
-		location_timezone: string | null;
-		browser_timezone: string | null;
-	} | null;
-	job_platform: { fetch_mode: string | null } | null;
-}): Promise<void> {
-	const userRecord = task.profile?.user_id
-		? await db.query.users.findFirst({
-				where: eq(users.id, task.profile.user_id),
-				columns: { timezone: true }
-			})
-		: null;
-	const tz = firstKnownTimezone(
-		userRecord?.timezone,
-		task.profile?.location_timezone,
-		task.profile?.browser_timezone
-	);
+async function deferScheduledTask(task: TaskSchedule & { id: number }): Promise<void> {
 	await db
 		.update(search_tasks)
-		.set({
-			next_scheduled_run: spreadRunSlot(
-				calculateNextScheduledRun(
-					task.schedule_interval_hours ?? 24,
-					task.schedule_preferred_hour ?? 9,
-					tz
-				),
-				task.job_platform?.fetch_mode
-			)
-		})
+		.set({ next_scheduled_run: await nextRegularRun(task) })
 		.where(eq(search_tasks.id, task.id));
 }
 

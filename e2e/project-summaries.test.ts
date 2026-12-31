@@ -15,7 +15,7 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loginViaUI, useBrowser } from './browser';
+import { deleteFromPage, loginViaUI, useBrowser } from './browser';
 import { sql } from './db';
 
 describe('project summaries', () => {
@@ -74,10 +74,9 @@ describe('project summaries', () => {
 			await back.waitFor({ timeout: 15000 });
 			expect(await back.inputValue()).toBe(typed);
 		} finally {
-			await page.request.fetch(
-				`${projectUrl.origin}/api/profile-section/work_experience_project/${projectId}`,
-				{ method: 'DELETE' }
-			);
+			expect(
+				await deleteFromPage(page, `/api/profile-section/work_experience_project/${projectId}`)
+			).toBe(200);
 		}
 	}, 90000);
 
@@ -121,9 +120,8 @@ describe('project summaries', () => {
 			expect(await description.inputValue()).toBe(story);
 			expect(await outcome.inputValue()).toBe(result);
 		} finally {
-			await page.request.fetch(
-				`${projectUrl.origin}/api/profile-section/side_project/${projectId}`,
-				{ method: 'DELETE' }
+			expect(await deleteFromPage(page, `/api/profile-section/side_project/${projectId}`)).toBe(
+				200
 			);
 		}
 	}, 90000);

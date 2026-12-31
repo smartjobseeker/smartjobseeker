@@ -25,13 +25,14 @@
 		roundName,
 		type InterviewRound
 	} from '#lib/application-status.ts';
-	import type { TimeFormat } from '#lib/format-date.ts';
+	import { formatMonthDay, type TimeFormat } from '#lib/format-date.ts';
 	import type { StepKey } from '#lib/status-steps.ts';
 
 	let {
 		status,
 		rounds,
 		sent,
+		appliedOn,
 		today,
 		timeFormat = '24h',
 		open,
@@ -41,6 +42,7 @@
 		rounds: readonly InterviewRound[];
 		/** Whether the application has gone out, which puts "Applied" behind it. */
 		sent: boolean;
+		appliedOn: string | null;
 		today: string;
 		timeFormat?: TimeFormat;
 		/** The step shown below the track. */
@@ -76,7 +78,7 @@
 				? {
 						key: 'applied',
 						title: 'Applied',
-						lines: [],
+						lines: appliedOn ? [formatMonthDay(appliedOn, { timezone: 'UTC' })] : [],
 						mark: 'done',
 						badge: 'check'
 					}

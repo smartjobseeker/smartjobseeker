@@ -11,7 +11,7 @@
 	<div class="text-center">
 		<div
 			class="text-lg font-semibold sm:text-xl {stats.basicsChanged > 0
-				? 'text-amber-600'
+				? 'text-[var(--dash-warning)]'
 				: 'text-[var(--dash-text-muted)]'}"
 		>
 			{stats.basicsChanged}

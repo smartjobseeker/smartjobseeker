@@ -77,9 +77,8 @@ export interface CoverageScope {
 	 * — the map is precomputed per (base template × version) and the picker is
 	 * unsaved client state. Flipping to a template of the other kind without
 	 * saving leaves these numbers describing the saved one; saving re-runs the
-	 * load. Making it live means giving the map a third axis, which the sibling
-	 * maps keyed alongside it (`outOfReach`, `exclusions`, `heldBackParents`)
-	 * would have to grow too.
+	 * load. Making it live means giving the map a third axis, which the
+	 * map keyed alongside it (`outOfReach`) would have to grow too.
 	 */
 	template?: string | null;
 }
@@ -257,8 +256,8 @@ export async function getVersionCoverage(
 				}
 			}
 
-			// What the one-click action here would do, asked of the same function the
-			// API route uses to do it.
+			// Whether lifting the skill's own tags would show it here, which is what a
+			// run does for a required one.
 			const target = versionSlug || SHOW_ON_ALL;
 
 			const hidden: HiddenSkill[] = [];
@@ -277,14 +276,12 @@ export async function getVersionCoverage(
 				hidden.push({
 					id: skill.id,
 					name: skill.name,
-					liftable: lifted.length > 0 && visibleCategories.has(skill.categoryId),
-					carriedBy: carrierOf(skill.name, printed)
+					liftable: lifted.length > 0 && visibleCategories.has(skill.categoryId)
 				});
 			}
 
 			// Every required skill this document does not name but prints inside a
-			// longer name. The hidden ones already say so on their own entry; this is
-			// for the rest, which the profile holds under no name of their own.
+			// longer name.
 			const carried: Record<string, string> = {};
 			for (const name of wanted) {
 				if (visible.has(name)) continue;

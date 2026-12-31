@@ -15,7 +15,7 @@ import {
 function entry(shown: string[], hidden: Array<[string, boolean]>, required = 8): VersionCoverage {
 	return {
 		shown,
-		hidden: hidden.map(([name, liftable], i) => ({ id: i + 1, name, liftable, carriedBy: null })),
+		hidden: hidden.map(([name, liftable], i) => ({ id: i + 1, name, liftable })),
 		carried: {},
 		owned: shown.length + hidden.length,
 		required

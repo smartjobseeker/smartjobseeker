@@ -13,7 +13,7 @@
  * like `app`, which would force HTTPS on an HTTP-only service.
  */
 
-import { chromium, type Browser, type BrowserContext, type Page } from 'patchright';
+import { chromium, errors, type Browser, type BrowserContext, type Page } from 'patchright';
 import { execSync } from 'child_process';
 import { beforeAll, afterAll, afterEach, expect } from 'vitest';
 
@@ -70,6 +70,30 @@ async function watchPageErrors(context: BrowserContext, page: Page, found: strin
 	await cdp.send('Runtime.enable');
 }
 
+/** How long a page may take to go quiet. Well under a test's 30 seconds. */
+const QUIET_MS = 10_000;
+
+/**
+ * Let `waitForLoadState('networkidle')` go on after a while instead of failing.
+ *
+ * Now and then the driver never hears the end of a request that Chrome made
+ * twice around a navigation, and then the network never counts as quiet, on a
+ * page that is complete (2026-12-29, twice in some 30 runs of one file). The wait is
+ * only there to give the page time. What the test looks for next says whether
+ * it loaded, so a page that did not still fails, on that.
+ */
+function goOnWhenNeverQuiet(page: Page) {
+	const wait = page.waitForLoadState.bind(page);
+	page.waitForLoadState = async (state, options) => {
+		if (state !== 'networkidle') return wait(state, options);
+		try {
+			await wait(state, { timeout: QUIET_MS, ...options });
+		} catch (err) {
+			if (!(err instanceof errors.TimeoutError)) throw err;
+		}
+	};
+}
+
 let browser: Browser | null = null;
 let appUrl: string | null = null;
 
@@ -103,6 +127,7 @@ export function useBrowser() {
 			viewport: { width: 1280, height: 720 }
 		});
 		page = await context.newPage();
+		goOnWhenNeverQuiet(page);
 		await watchPagePolicy(context, page, policyViolations);
 		await watchPageErrors(context, page, pageErrors);
 		// A page a test opens itself (a link in a new tab) is watched too.
@@ -202,27 +227,27 @@ async function acceptTerms(page: Page) {
 }
 
 /**
- * Commit the version chosen in "Use a general version".
+ * Send a general version, the first with a name, from "Use a general version".
  *
- * The commit button is labelled
- * `{recorded ? 'Save' : 'Set'}{pickedHasPdf ? '' : ' & make the PDF'}` in
- * VersionPicker.svelte, so it answers to a plain "Set" only while the picked
- * version already has a rendered PDF. Pick one that does not — the normal case,
- * since the button's whole job there is to offer the render — and an exact
- * `/^Set$/` stops matching. That is what hung seven resume tests on a button
- * sitting right there under a different name, so match the family instead.
- *
- * Clicking may then start that render, which is not an in-flight request the
- * whole time and so can slip past `networkidle`; wait for the button to stop
- * saying it is working before treating the write as done.
+ * A click on one sends it. That may render its PDF first, which is not an
+ * in-flight request the whole time and so can slip past `networkidle`; the list
+ * closes once it is saved, so wait for that before treating the write as done.
  */
-export async function commitPickedVersion(page: Page) {
-	await page.getByRole('button', { name: /^(Set|Save)( & make the PDF)?$/ }).click();
-	await page
-		.getByRole('button', { name: /^(Making the PDF…|Saving…)$/ })
-		.waitFor({ state: 'detached', timeout: 60000 })
-		.catch(() => {
-			/* already finished before we looked — the common case */
-		});
+export async function useGeneralVersion(page: Page) {
+	await page.getByRole('button', { name: 'Use a general version' }).click();
+	const version = generalVersions(page).first();
+	await version.click();
+	await version.waitFor({ state: 'detached', timeout: 60000 });
 	await page.waitForLoadState('networkidle');
 }
+
+/** The versions in that list, without the plain document, which has no slug. */
+export const generalVersions = (page: Page) =>
+	page.locator('button[name="version_slug"]:not([value=""])');
+
+/**
+ * Delete something a test made, asked from inside the page. `page.request` asks
+ * from the host, which cannot reach the app's container under rootless Docker.
+ */
+export const deleteFromPage = (page: Page, path: string): Promise<number> =>
+	page.evaluate(async (p) => (await fetch(p, { method: 'DELETE' })).status, path);

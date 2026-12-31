@@ -1,214 +1,85 @@
-import { describe, expect, test } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
-import SimplifiedAddTaskForm, {
-	type ImportablePlatform,
-	type PreferredDevice
-} from '../SimplifiedAddTaskForm.svelte';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import SimplifiedAddTaskForm from '../SimplifiedAddTaskForm.svelte';
 
-const platforms: ImportablePlatform[] = [
+const platforms = [
 	{
 		id: 16,
 		key: 'linkedin',
 		name: 'LinkedIn',
 		url: 'https://www.linkedin.com/',
-		search_page_url: 'https://www.linkedin.com/jobs/search/',
-		login_page_url: 'https://www.linkedin.com/login',
-		sign_in_first: true
+		search_page_url: 'https://www.linkedin.com/jobs/search/'
 	},
 	{
 		id: 21,
-		key: 'remoteok',
-		name: 'RemoteOK',
-		url: 'https://remoteok.com/',
-		search_page_url: 'https://remoteok.com/remote-dev-jobs',
-		// It has accounts, and shows its jobs without one.
-		login_page_url: 'https://remoteok.com/login',
-		sign_in_first: false
+		key: 'sveltejobs',
+		name: 'SvelteJobs',
+		url: 'https://sveltejobs.dev/',
+		search_page_url: null
 	}
 ];
 
-async function pickPlatform(name: string) {
-	const input = screen.getByLabelText('Site');
-	await fireEvent.focus(input);
-	await fireEvent.input(input, { target: { value: name } });
-	const option = screen.getAllByRole('option').find((o) => o.textContent?.includes(name));
-	await fireEvent.click(option!);
-}
+/** What the form held each time it was sent. */
+let sent: Record<string, FormDataEntryValue>[] = [];
 
-function ownDevice(overrides: Partial<PreferredDevice> = {}): PreferredDevice {
-	return {
-		apiKeyId: 42,
-		apiKeyName: 'NAS',
-		...overrides
-	};
-}
-
-function renderForm(
-	preferredDevice: PreferredDevice | null,
-	deviceStatusChecked = true
-): HTMLElement {
-	const { container } = render(SimplifiedAddTaskForm, {
-		platforms,
-		defaultMaxJobs: 25,
-		preferredDevice,
-		deviceStatusChecked,
-		onCancel: () => {}
-	});
-	return container as HTMLElement;
-}
-
-function hiddenValue(container: HTMLElement, name: string): string | null {
-	const el = container.querySelector<HTMLInputElement>(`input[type="hidden"][name="${name}"]`);
-	return el ? el.value : null;
-}
-
-describe('SimplifiedAddTaskForm — where the task runs', () => {
-	// A connected device is pinned to the task, and the server default applies
-	// only when there is none.
-	test('pins the task to a connected device', () => {
-		const container = renderForm(ownDevice());
-
-		expect(hiddenValue(container, 'browser_provider')).toBe('tunnel');
-		expect(hiddenValue(container, 'sjsbrowser_api_key')).toBe('42');
-	});
-
-	test('defers to the server default when no device is connected', () => {
-		const container = renderForm(null);
-
-		// Empty: the create action resolves its own default, so the row is not
-		// pinned to a provider the operator may later change.
-		expect(hiddenValue(container, 'browser_provider')).toBe('');
-		expect(hiddenValue(container, 'sjsbrowser_api_key')).toBeNull();
-	});
-
-	test('names the device it will run on', () => {
-		renderForm(ownDevice());
-		expect(screen.getByText(/Runs on NAS/)).toBeDefined();
-	});
-
-	test('asks for a device when there is none', () => {
-		renderForm(null);
-		expect(screen.getByText(/Connect one before the first run/)).toBeDefined();
-		expect(screen.getByText(/choose one that is shared with\s+you/)).toBeDefined();
-	});
-
-	test('does not claim a destination before the status check resolves', () => {
-		renderForm(null, false);
-
-		expect(screen.getByText(/Checking for a connected device/)).toBeDefined();
-		expect(screen.queryByText(/Connect one before the first run/)).toBeNull();
+beforeEach(() => {
+	sent = [];
+	vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(function (
+		this: HTMLFormElement
+	) {
+		sent.push(Object.fromEntries(new FormData(this)));
 	});
 });
+afterEach(() => vi.restoreAllMocks());
 
-describe('SimplifiedAddTaskForm — adding a site we do not have yet', () => {
-	async function pickOtherSite(container: HTMLElement, typed = '') {
-		const input = screen.getByLabelText('Site');
-		await fireEvent.focus(input);
-		if (typed) await fireEvent.input(input, { target: { value: typed } });
-		const create = screen
-			.getAllByRole('option')
-			.find((o) => /Add .*(new site|site we don)/.test(o.textContent ?? ''));
-		await fireEvent.click(create!);
-		return container;
-	}
+function renderForm(props: { tasks?: { id: number; platform_id: number }[] } = {}) {
+	render(SimplifiedAddTaskForm, { platforms, onCancel: () => {}, ...props });
+}
 
-	async function fill(label: RegExp, value: string) {
-		await fireEvent.input(screen.getByLabelText(label), { target: { value } });
-	}
+async function type(value: string) {
+	await fireEvent.input(screen.getByRole('textbox'), { target: { value } });
+}
 
-	test('starts with nothing chosen and will not submit until it is', () => {
-		// The old <select> opened on the first platform with a search page,
-		// which is Turing here: a default nobody picked, on a site that has
-		// never returned a job.
-		const container = renderForm(null);
+const addButton = () => screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement;
 
-		expect((screen.getByLabelText('Site') as HTMLInputElement).value).toBe('');
-		expect(hiddenValue(container, 'platform_id')).toBeNull();
-		expect((screen.getByRole('button', { name: /Add task/ }) as HTMLButtonElement).disabled).toBe(
-			true
-		);
+describe('SimplifiedAddTaskForm', () => {
+	test('picking a board adds the task, with nothing else to fill in', async () => {
+		renderForm();
+		await fireEvent.click(screen.getByRole('button', { name: /^LinkedIn/ }));
+		await waitFor(() => expect(sent).toEqual([{ platform_id: '16' }]));
 	});
 
-	test('asks for a search URL and keywords, and nothing about signing in', async () => {
-		const container = renderForm(null);
-		await pickOtherSite(container);
-
-		expect(screen.getByLabelText(/Job search URL/)).toBeDefined();
-		// The keyword box used to be hidden for custom sites, on the assumption
-		// that a pasted URL already carried the search.
-		expect(screen.getByLabelText(/Keywords/)).toBeDefined();
-		// The login-page field was the wrong question at the wrong time: on its
-		// own it does nothing, and at add time the user rarely knows the answer.
-		expect(screen.queryByLabelText(/Login page URL/)).toBeNull();
+	test('adds a site by its address, also without https', async () => {
+		renderForm();
+		await type('acme.example.com/jobs');
+		await fireEvent.click(addButton());
+		await waitFor(() => expect(sent).toEqual([{ address: 'https://acme.example.com/jobs' }]));
 	});
 
-	test('sends the URL and keywords the user typed, and no login page', async () => {
-		const container = renderForm(null);
-		await pickOtherSite(container);
-		await fill(/Job search URL/, 'https://acme.example.com/jobs');
-		await fill(/Keywords/, 'python developer');
-
-		expect(hiddenValue(container, 'platform_is_new')).toBe('true');
-		expect(hiddenValue(container, 'platform_url')).toBe('https://acme.example.com');
-		expect(hiddenValue(container, 'search_url')).toBe('https://acme.example.com/jobs');
-		expect(hiddenValue(container, 'search_term')).toBe('python developer');
-		expect(hiddenValue(container, 'login_page_url')).toBeNull();
+	test('the address of a board we have picks that board', async () => {
+		renderForm();
+		await type('https://linkedin.com');
+		expect(screen.queryByRole('button', { name: /^SvelteJobs/ })).toBeNull();
+		await fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+		await waitFor(() => expect(sent).toEqual([{ platform_id: '16' }]));
 	});
 
-	test('carries a typed host into the search URL', async () => {
-		// Searching for a board we do not have should be the first step of
-		// adding it, not a dead end the user retypes their way out of.
-		const container = renderForm(null);
-		await pickOtherSite(container, 'acme.example.com/jobs');
-
-		expect((screen.getByLabelText(/Job search URL/) as HTMLInputElement).value).toBe(
-			'https://acme.example.com/jobs'
-		);
+	test('a name we do not know cannot be added, and says what is needed', async () => {
+		renderForm();
+		await type('Acme Careers');
+		expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+		expect(screen.getByText(/Paste its web address/)).toBeDefined();
 	});
 
-	test('carries a typed name into the site name, not the URL', async () => {
-		const container = renderForm(null);
-		await pickOtherSite(container, 'Acme Careers');
-
-		expect((screen.getByLabelText(/Site name/) as HTMLInputElement).value).toBe('Acme Careers');
-		expect((screen.getByLabelText(/Job search URL/) as HTMLInputElement).value).toBe('');
-	});
-
-	test('keeps a URL the user already typed when the picker is reopened', async () => {
-		const container = renderForm(null);
-		await pickOtherSite(container);
-		await fill(/Job search URL/, 'https://acme.example.com/jobs');
-		await pickOtherSite(container, 'somewhere.else.com');
-
-		expect((screen.getByLabelText(/Job search URL/) as HTMLInputElement).value).toBe(
-			'https://acme.example.com/jobs'
-		);
-	});
-
-	test('refuses to submit a search URL that is not absolute', async () => {
-		const container = renderForm(null);
-		await pickOtherSite(container);
-		await fill(/Job search URL/, 'acme.example.com/jobs');
-
-		expect(screen.getByText(/Enter a full URL including https/)).toBeDefined();
-		const submit = screen.getByRole('button', { name: /Add task/ }) as HTMLButtonElement;
-		expect(submit.disabled).toBe(true);
-	});
-});
-
-describe('SimplifiedAddTaskForm — sites that ask you to sign in', () => {
-	test('says so, rather than asking a question the user cannot answer yet', async () => {
-		renderForm(null);
-		await pickPlatform('LinkedIn');
-
-		expect(screen.getByText(/LinkedIn asks you to sign in/)).toBeDefined();
-		expect(screen.queryByLabelText(/Login page URL/)).toBeNull();
-	});
-
-	test('stays out of the way on a public board, also one with a sign-in page', async () => {
-		renderForm(null);
-		await pickPlatform('RemoteOK');
-
-		expect(screen.queryByText(/asks you to sign in/)).toBeNull();
+	test('a board in use can be searched again, a listing page opens its task', () => {
+		renderForm({
+			tasks: [
+				{ id: 7, platform_id: 16 },
+				{ id: 8, platform_id: 21 }
+			]
+		});
+		expect(screen.getByRole('button', { name: /LinkedIn.*1 task/ })).toBeDefined();
+		const link = screen.getByRole('link', { name: /SvelteJobs.*Open task/ });
+		expect(link.getAttribute('href')).toMatch(/\/jobs\/import\/tasks\/8$/);
 	});
 });

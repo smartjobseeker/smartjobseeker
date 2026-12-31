@@ -126,6 +126,23 @@ export async function endDeviceTurn(apiKeyId: number, userId: string): Promise<v
 }
 
 /**
+ * This person is done with the browser they opened by hand, so imports that
+ * wait for it can go on. An import of theirs that runs is left alone.
+ *
+ * Best effort and never throws: it also ends by itself once they are away.
+ */
+export async function doneWithBrowser(apiKeyId: number, userId: string): Promise<void> {
+	try {
+		await tunnelControlFetchAs({ userId }, `/done/${apiKeyId}`, {
+			method: 'POST',
+			signal: AbortSignal.timeout(5000)
+		});
+	} catch (err) {
+		console.warn(`[tunnel-control] Could not free the browser of key ${apiKeyId}:`, err);
+	}
+}
+
+/**
  * Tell the tunnel server to drop a device whose key was just revoked or
  * deleted. A key is checked when its device connects and not again, so the
  * connection it already has outlives the key unless it is closed here.

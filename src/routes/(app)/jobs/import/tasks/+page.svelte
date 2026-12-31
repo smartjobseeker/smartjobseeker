@@ -395,10 +395,8 @@
 	{#if showAddForm}
 		<SimplifiedAddTaskForm
 			platforms={data.importablePlatforms}
+			tasks={searchTasks}
 			allowCustom={!data.isDemo}
-			defaultMaxJobs={data.defaultMaxJobs}
-			{preferredDevice}
-			deviceStatusChecked={desktopStatusChecked}
 			onCancel={resetAddForm}
 		/>
 	{/if}
@@ -463,13 +461,13 @@
 						</div>
 
 						<div class="min-w-0 flex-1">
-							<!-- Title: platform name + optional note -->
+							<!-- Title: platform name, and what tells it from another on that site -->
 							<h3 class="text-sm font-medium text-[var(--dash-text)] sm:text-base">
 								{search.job_platform?.name || 'Search task'}
-								{#if search.note}
+								{#if search.note || search.search_term}
 									<span class="font-normal text-[var(--dash-text-secondary)]">—</span>
 									<span class="text-sm font-normal text-[var(--dash-text-secondary)]">
-										{search.note}
+										{search.note || search.search_term}
 									</span>
 								{/if}
 							</h3>

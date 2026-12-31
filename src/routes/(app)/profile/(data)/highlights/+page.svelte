@@ -2,22 +2,12 @@
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faCheck,
-		faEnvelope,
-		faLightbulb,
-		faPencil,
-		faPlus,
-		faStar,
-		faTimes,
-		faTrash
-	} from '@fortawesome/free-solid-svg-icons';
+	import { faEnvelope, faLightbulb, faPlus, faStar } from '@fortawesome/free-solid-svg-icons';
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-	import { iconFor } from '#lib/components/PortfolioSite/showcase/icons.ts';
 	import SectionHeader from '../../components/SectionHeader.svelte';
 	import EmptyState from '../../components/EmptyState.svelte';
 	import ConfirmModal from '../../components/ConfirmModal.svelte';
-	import Card from '../../../components/Card.svelte';
+	import HighlightRow from './HighlightRow.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -47,7 +37,6 @@
 
 	let highlights = $derived(data.highlights.filter((h) => h.type !== 'contact_for'));
 	let contactFor = $derived(data.highlights.filter((h) => h.type === 'contact_for'));
-	let editingId = $state<number | null>(null);
 	/** The list whose add form is open, one at a time. */
 	let adding = $state<Kind | null>(null);
 	let deleteId = $state<number | null>(null);
@@ -58,19 +47,6 @@
 	// Form states
 	let newText = $state('');
 	let newIconName = $state('');
-
-	let editText = $state('');
-	let editIconName = $state('');
-
-	function startEdit(highlight: Row) {
-		editingId = highlight.id;
-		editText = highlight.text || '';
-		editIconName = highlight.icon_name || '';
-	}
-
-	function cancelEdit() {
-		editingId = null;
-	}
 
 	function openAddForm(kind: Kind) {
 		adding = kind;
@@ -95,21 +71,6 @@
 			await update();
 			if (result.type === 'success') {
 				resetAddForm();
-			}
-		};
-	}
-
-	function handleEditSubmit() {
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
-			await update();
-			if (result.type === 'success') {
-				editingId = null;
 			}
 		};
 	}
@@ -180,111 +141,7 @@
 {#snippet rowList(rows: Row[], fallbackIcon: IconDefinition)}
 	<div class="space-y-3">
 		{#each rows as highlight (highlight.id)}
-			{@const icon = iconFor(highlight.icon_name || highlight.fa_icon)}
-			<Card padding="md">
-				{#if editingId === highlight.id}
-					<!-- Edit Mode -->
-					<form method="POST" action="?/update" use:enhance={handleEditSubmit}>
-						<input type="hidden" name="id" value={highlight.id} />
-						<div class="grid grid-cols-1 gap-4 md:grid-cols-4">
-							<div class="md:col-span-3">
-								<label
-									for="edit-text-{highlight.id}"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>
-									Text <span class="text-[var(--dash-error)]">*</span>
-								</label>
-								<input
-									type="text"
-									id="edit-text-{highlight.id}"
-									name="text"
-									bind:value={editText}
-									required
-									class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-								/>
-							</div>
-
-							<div>
-								<label
-									for="edit-icon-{highlight.id}"
-									class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-								>
-									Icon Name
-								</label>
-								<input
-									type="text"
-									id="edit-icon-{highlight.id}"
-									name="icon_name"
-									bind:value={editIconName}
-									class="w-full rounded-md border border-[var(--dash-border)] px-3 py-2 focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-								/>
-							</div>
-						</div>
-
-						<div class="mt-4 flex justify-end gap-2">
-							<button
-								type="button"
-								onclick={cancelEdit}
-								class="p-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-text)]"
-								aria-label="Cancel"
-							>
-								<FontAwesomeIcon icon={faTimes} class="h-4 w-4" />
-							</button>
-							<button
-								type="submit"
-								class="p-2 text-[var(--dash-primary)] transition-colors hover:text-[var(--dash-primary-hover)]"
-								aria-label="Save"
-							>
-								<FontAwesomeIcon icon={faCheck} class="h-4 w-4" />
-							</button>
-						</div>
-					</form>
-				{:else}
-					<!-- View Mode -->
-					<div class="flex items-center justify-between">
-						<div class="flex items-center gap-4">
-							<div
-								class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--dash-bg)]"
-							>
-								<FontAwesomeIcon
-									icon={icon ?? fallbackIcon}
-									class="h-5 w-5 text-[var(--dash-primary)]"
-								/>
-							</div>
-							<div>
-								<p class="text-[var(--dash-text)]">{highlight.text}</p>
-								{#if highlight.icon_name}
-									<p class="text-sm text-[var(--dash-text-secondary)]">
-										Icon: {highlight.icon_name}
-										{#if !icon}
-											<span>(not one the portfolio site has, so it shows no icon there)</span>
-										{/if}
-									</p>
-								{/if}
-							</div>
-						</div>
-
-						<div class="flex items-center gap-2">
-							<button
-								type="button"
-								onclick={() => startEdit(highlight)}
-								class="p-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
-								aria-label="Edit"
-							>
-								<FontAwesomeIcon icon={faPencil} class="h-4 w-4" />
-							</button>
-							<button
-								type="button"
-								onclick={() => (deleteId = highlight.id)}
-								class="p-2 text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-error)]"
-								aria-label="Delete"
-							>
-								<FontAwesomeIcon icon={faTrash} class="h-4 w-4" />
-							</button>
-						</div>
-					</div>
-				{/if}
-			</Card>
+			<HighlightRow {highlight} {fallbackIcon} onDelete={(id) => (deleteId = id)} />
 		{/each}
 	</div>
 {/snippet}

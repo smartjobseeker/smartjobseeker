@@ -16,7 +16,7 @@ import { profile_field_variants } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
-import { isVariantEntity, isVariantField } from '#lib/field-variants.ts';
+import { FIELD_VARIANT_VALUE, isVariantEntity, isVariantField } from '#lib/field-variants.ts';
 import {
 	createFieldVariant,
 	isVariantOwned,
@@ -25,6 +25,12 @@ import {
 	listTemplateDefaults,
 	listWordingUses
 } from '#lib/server/profile/field-variants.ts';
+import {
+	currentWording,
+	recordOverlayEdits,
+	WORDING,
+	type HistoryItem
+} from '#lib/server/profile/overlay-history.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 
 /**
@@ -134,7 +140,12 @@ export const PUT: RequestHandler = async ({ locals, cookies, request }) => {
 		patch.value = value;
 	}
 
+	const item: HistoryItem = { entity: WORDING, id, profileId };
+	const before = String((await currentWording(item)).value ?? '');
 	await db.update(profile_field_variants).set(patch).where(eq(profile_field_variants.id, id));
+	if (typeof patch.value === 'string') {
+		await recordOverlayEdits(item, [{ field: FIELD_VARIANT_VALUE, before, after: patch.value }]);
+	}
 
 	await touchProfile(profileId);
 	return json({ success: true });

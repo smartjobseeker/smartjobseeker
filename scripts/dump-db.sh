@@ -130,12 +130,18 @@ do
   TABLE="${TABLE_INFO%%:*}"
   FK_COL="${TABLE_INFO##*:}"
 
+  # A generated column can be read but not loaded.
+  COLS=$(psql -At -c "
+SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = '${TABLE}' AND is_generated = 'NEVER'")
+
   psql -c "
-COPY (SELECT * FROM ${TABLE} WHERE ${FK_COL} IN (${INCLUDED_JOBS_SUBQUERY})) TO STDOUT WITH (FORMAT csv, HEADER false, NULL 'NULL_VALUE')
+COPY (SELECT ${COLS} FROM ${TABLE} WHERE ${FK_COL} IN (${INCLUDED_JOBS_SUBQUERY})) TO STDOUT WITH (FORMAT csv, HEADER false, NULL 'NULL_VALUE')
 " | {
     echo ""
     echo "-- ${TABLE} rows for included jobs"
-    echo "COPY public.${TABLE} FROM stdin WITH (FORMAT csv, NULL 'NULL_VALUE');"
+    echo "COPY public.${TABLE} (${COLS}) FROM stdin WITH (FORMAT csv, NULL 'NULL_VALUE');"
     cat
     echo "\\."
   } >> "$SMART_FILE"

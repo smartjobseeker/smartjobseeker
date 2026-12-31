@@ -3,6 +3,7 @@
  * Removes unnecessary elements to minimize token usage
  */
 
+import type { CheerioAPI } from 'cheerio';
 import { type ChildNode, hasChildren, isComment, isTag, isText, type ParentNode } from 'domhandler';
 import { loadHtml } from './load';
 import { removeNodes } from './tree';
@@ -104,7 +105,6 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 	// job extraction. Discovery opts out via keepFormElements so the LLM can see
 	// the search-form inputs it needs to identify and fill.
 	if (!options.keepFormElements) {
-		$('form').remove();
 		$('input').remove();
 		$('select').remove();
 		$('textarea').remove();
@@ -114,6 +114,7 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 		$('datalist').remove();
 		$('option').remove();
 		$('optgroup').remove();
+		removeForms($);
 	}
 
 	// Remove all forms of hidden content
@@ -343,6 +344,29 @@ export function stripHtmlForLlm(html: string, options: StripHtmlOptions = {}): s
 	}
 
 	return cleaned;
+}
+
+/**
+ * Forms go, but not one that holds most of the page's text: older ASP.NET sites
+ * put everything in one form, the job list included. Called once the fields are
+ * gone, so a long list of options doesn't count.
+ */
+function removeForms($: CheerioAPI): void {
+	const textLength = (text: string) => text.replace(/\s+/g, '').length;
+	const forms = $('form').toArray();
+	if (forms.length === 0) return;
+	const onPage = textLength($.root().text());
+	const small: ChildNode[] = [];
+	for (const form of forms) {
+		if (textLength($(form).text()) > onPage / 2) {
+			// A plain block from here on, so what follows treats it like one.
+			form.name = 'div';
+			form.attribs = {};
+		} else {
+			small.push(form);
+		}
+	}
+	removeNodes(small);
 }
 
 /**

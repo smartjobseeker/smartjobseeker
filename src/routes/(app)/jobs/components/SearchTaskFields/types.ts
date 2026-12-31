@@ -1,5 +1,5 @@
 /**
- * What the settings half of an import task's page is given.
+ * What the settings of an import task are given.
  */
 import type { TimeFormat } from '#lib/format-date.ts';
 import type { SignInState } from '#lib/import-tasks/sign-in.ts';
@@ -40,7 +40,6 @@ export interface SearchTaskFieldsProps {
 	serverBrowserProvider: string;
 	searchTask?: SearchTaskFieldsRow | null;
 	searchTaskId?: number;
-	uiPreferences?: Record<string, unknown>;
 	desktopConnected?: boolean | null;
 	preferredDevice?: {
 		apiKeyId: number;
@@ -71,8 +70,8 @@ export interface SearchTaskFieldsProps {
 	 * Null when that browser cannot be opened from here.
 	 */
 	onSignIn?: (() => void) | null;
-	/** True while that request is in flight. */
-	signingIn?: boolean;
+	/** Opens the site in that browser without an import. Null when it cannot be opened from here. */
+	onOpenBrowser?: (() => void) | null;
 	/** The device runs the desktop app, whose browser only opens from the app itself. */
 	desktopApp?: boolean;
 	/** Staff flag — unlocks the per-action debug screenshots toggle. */

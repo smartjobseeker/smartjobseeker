@@ -184,8 +184,8 @@ describe('an answer written with the assistant', () => {
 	});
 
 	it('leaves alone what is being typed on the page', async () => {
-		await b.page.getByRole('button', { name: 'Write my own' }).click();
-		const own = b.page.locator('main [contenteditable="true"]').last();
+		await b.page.getByRole('button', { name: 'Edit', exact: true }).click();
+		const own = b.page.locator('main [contenteditable="true"]').first();
 		await own.fill('My own words so far');
 
 		await b.page.getByPlaceholder('Ask your assistant…').fill('Make it shorter');
@@ -327,6 +327,9 @@ describe.each(PROFILE_TEXTS)('a $noun written with the assistant', (text) => {
 		await b.page.getByRole('button', { name: 'Delete version' }).click();
 		await b.page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
 		await expect.poll(holds).toBe('');
+		// On the page as well, which refreshes a moment later: a story's fields
+		// follow it, over what the next test types there.
+		await main().getByRole('button', { name: 'Delete version' }).waitFor({ state: 'detached' });
 	});
 
 	it('saves what the user writes themselves as a version', async () => {

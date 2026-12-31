@@ -104,9 +104,9 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'setting up or sharing the computer their searches run on'
 	},
 	{
-		name: 'Email Digest',
+		name: 'Matches by Email',
 		path: '/jobs/import/notifications',
-		what: 'when their top matches are mailed to them'
+		what: 'when their top matches are mailed'
 	},
 	{
 		name: 'Application documents',
@@ -219,7 +219,7 @@ export const ACTED_ON_AREAS: readonly AppArea[] = [
 	{ name: 'Overview', path: '/home', what: 'how their search is going' },
 	{ name: 'Jobs', path: '/jobs', what: 'every job they have, with its match score' },
 	{
-		name: 'Match Config',
+		name: 'Job Preferences',
 		path: '/jobs/import/config',
 		what: 'work types, levels and places a job is matched on'
 	},
@@ -385,12 +385,12 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 		// Short on purpose: this block ships on every turn on every page, and its
 		// size is ratcheted. What the config cannot do is stated here in one
 		// clause because that is the sentence the model got wrong with no
-		// capability in reach (Phase 0 C1 sent the user to Match Config to add
+		// capability in reach (Phase 0 C1 sent the user to Job Preferences to add
 		// "excluded keywords or industries", which has never existed). The full
 		// version lives in the capability's own contract, which renders only
 		// where the capability is live.
 		groups.settings.length
-			? `- On /jobs and Match Config (/jobs/import/config): ${groups.settings.join(' · ')} ` +
+			? `- On /jobs and Job Preferences (/jobs/import/config): ${groups.settings.join(' · ')} ` +
 				`(work types, levels, remote or on-site, places). No industry, keyword ` +
 				`or salary filter exists.`
 			: '',

@@ -32,7 +32,7 @@ them up with you](/guide/connected-apps).
 
 Imported jobs are scored against your profile. Start with your [top
 matches](/jobs?sort=top). Lots of low scores usually means a search is too
-broad. More in [Matching & alerts](/guide/matching).
+broad. More in [Matching & emails](/guide/matching).
 
 ## 4. Start from a suggestion, then make it yours
 

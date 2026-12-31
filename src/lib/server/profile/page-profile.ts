@@ -29,7 +29,11 @@
 
 import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { isAnonymous } from '#lib/resume-anonymity.ts';
-import { isContactHidden, printedOtherProfiles } from '#lib/resume-contact-fields.ts';
+import {
+	CONTACT_ENTITY,
+	isContactHidden,
+	printedOtherProfiles
+} from '#lib/resume-contact-fields.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { anonymiseTree, identityOf } from '#lib/server/profile/anonymity.ts';
 import { withoutFieldVariants } from '#lib/server/profile/field-variants.ts';
@@ -235,6 +239,9 @@ export type PageDocument = 'resume' | 'cv';
 
 type Row = Record<string, unknown>;
 
+/** Rows to carry, or not, whatever the document prints: see createProfileFilter. */
+export type RowDecision = (entityType: string, id: number | string) => boolean | undefined;
+
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : []);
 
 /**
@@ -259,13 +266,15 @@ function documentRows(
 	page: Row,
 	versions: PageVersion[],
 	document: PageDocument,
-	versionId: number | null | undefined
+	versionId: number | null | undefined,
+	decide?: RowDecision
 ): void {
 	const { filterOnTags, filterReferences, toggles } = createProfileFilter(
 		versions,
 		document,
 		versionId ?? null,
-		''
+		'',
+		decide
 	);
 
 	page.work_experiences = filterOnTags(
@@ -303,9 +312,10 @@ function documentRows(
 
 	// What the version hides in the document stays off the page's data (SEC-012).
 	for (const [key, columns] of Object.entries(CONTACT_COLUMNS)) {
-		if (isContactHidden(key, toggles)) for (const column of columns) page[column] = null;
+		const carried = decide?.(CONTACT_ENTITY, key) ?? !isContactHidden(key, toggles);
+		if (!carried) for (const column of columns) page[column] = null;
 	}
-	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles);
+	page.other_profiles = printedOtherProfiles(page.other_profiles, toggles, document, decide);
 	if (!toggles.includes('nationality')) page.nationality = null;
 }
 
@@ -320,13 +330,17 @@ function documentRows(
  * the tree then holds only the rows that document prints (`documentRows`). Without
  * it the page is the portfolio's, whose rows portfolio-pages.ts chooses.
  *
+ * `decide` is for the owner's own page that edits the document, which carries
+ * rows the document leaves out. Never for a page someone else can open.
+ *
  * A column left out here is null, as an empty one is, so the tree keeps its shape.
  */
 export function pageProfile<T extends { profile_versions?: ReadonlyArray<TreeVersion> | null }>(
 	profile: T,
 	versionId: number | null | undefined,
 	locale: string | null = null,
-	document: PageDocument | null = null
+	document: PageDocument | null = null,
+	decide?: RowDecision
 ): PageProfile<T> {
 	// Read before the private columns go: the applicant's own company name is
 	// one of them, and it is how an anonymous page recognises their business.
@@ -336,7 +350,7 @@ export function pageProfile<T extends { profile_versions?: ReadonlyArray<TreeVer
 	const versions = pageVersions(profile.profile_versions ?? [], versionId);
 	page.profile_versions = versions;
 	if (document) {
-		documentRows(page, versions, document, versionId);
+		documentRows(page, versions, document, versionId, decide);
 	} else {
 		for (const column of PAGE_PROFILE_COLUMNS) {
 			if (column in page && !PORTFOLIO_PROFILE_COLUMNS.includes(column)) page[column] = null;

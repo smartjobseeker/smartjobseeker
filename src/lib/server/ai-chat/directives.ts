@@ -134,7 +134,7 @@ export const COLUMN_BACKED_TOPICS = {
 		label: 'Which jobs they want',
 		refusal:
 			'Which jobs they want — work types, seniority, remote or on-site, places — ' +
-			'is their Match Config: propose edit_match_config instead. ' +
+			'is set in their Job Preferences: propose edit_match_config instead. ' +
 			'Stored here it would sit beside that config and drift from it.'
 	}
 } as const;

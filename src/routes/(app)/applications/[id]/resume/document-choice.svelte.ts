@@ -16,21 +16,21 @@ export type DocumentChoice = ReturnType<typeof documentChoice>;
 export function documentChoice(
 	props: () => Pick<
 		DocumentForJobData,
-		'app' | 'versions' | 'tailored' | 'defaultBase' | 'hasJob' | 'pdfKeys'
-	>,
-	/** Runs once the record is cleared. */
-	onCleared: () => void
+		'app' | 'versions' | 'tailored' | 'defaultBase' | 'hasJob' | 'pdfKeys' | 'tailoringNow'
+	>
 ) {
-	const { app, versions, tailored, defaultBase, hasJob, pdfKeys } = $derived(props());
+	const { app, versions, tailored, defaultBase, hasJob, pdfKeys, tailoringNow } = $derived(props());
 
 	/**
 	 * Which document type this card is about — local state, not a read of the
 	 * record. Tailoring takes it as an input, so deriving it from what was
 	 * recorded meant a CV could not be tailored until a CV had already been
 	 * recorded, which took the version picker to do: the control this card
-	 * exists to stop needing.
+	 * exists to stop needing. A run already going says which it is for.
 	 */
-	let docType = $state<DocType>(untrack(() => (app.cv_type_sent === 'cv' ? 'cv' : 'resume')));
+	let docType = $state<DocType>(
+		untrack(() => tailoringNow ?? (app.cv_type_sent === 'cv' ? 'cv' : 'resume'))
+	);
 	const docLabel = $derived(docType === 'cv' ? 'CV' : 'resume');
 
 	/** Everything selectable here: the library, plus this job's own version. */
@@ -49,29 +49,24 @@ export function documentChoice(
 	 */
 	const pickerBase = $derived(tailored ? (tailored.baseSlug ?? '') : (app.cv_version_sent ?? ''));
 
-	let working = $state(false);
 	let cvSaved = $state(false);
 
-	/**
-	 * The library picker, opened by "Change" or by the disclosure under the
-	 * tailor button. Closed, the card states an answer instead of asking a
-	 * question — a dropdown left on screen next to a chosen version asks it again
-	 * on every visit, and nothing distinguished the version being sent from the
-	 * one merely sitting in a select.
-	 */
+	/** The options. Closed, the page states an answer instead of asking a question on every visit. */
 	let picking = $state(false);
 	/**
-	 * Which version the picker is on. Unrecorded, it opens on the version this
-	 * profile actually sends rather than on nothing — the likely answer, and the
-	 * only one the version-less option used to stand in for.
+	 * Where the picker opens: on what is recorded, else on this job's own
+	 * version, else on the version this profile usually sends.
 	 */
-	function initialVersionSlug(): string {
-		if (app.cv_version_sent) return app.cv_version_sent;
-		return app.cv_type_sent ? '' : (defaultBase?.[docType] ?? '');
-	}
-	let versionSlug = $state<string>(initialVersionSlug());
-	/** Whether the picker has been touched this visit — see `describing`. */
-	let touched = $state(false);
+	const openingSlug = $derived(
+		app.cv_version_sent ||
+			(app.cv_type_sent ? '' : (tailored?.slug ?? defaultBase?.[docType] ?? ''))
+	);
+	/** What the applicant put the picker on since it opened; null before that. */
+	let chosenSlug = $state<string | null>(null);
+	/** Their pick, unless that version is gone, as a tailored one is once deleted. */
+	const pickedSlug = $derived(
+		chosenSlug === null || (chosenSlug && !nameOf(chosenSlug)) ? openingSlug : chosenSlug
+	);
 
 	/**
 	 * Which template and which language the document goes out in.
@@ -112,14 +107,11 @@ export function documentChoice(
 			)
 	);
 	const pickedHasPdf = $derived(
-		!versionSlug || pdfKeys.includes(exportKey(docType, versionSlug, templateSlug, localeCode))
+		!pickedSlug || pdfKeys.includes(exportKey(docType, pickedSlug, templateSlug, localeCode))
 	);
 
-	/**
-	 * The picker also stands in when there is nothing else to offer: no version
-	 * tailored for this job, and no job to tailor one against.
-	 */
-	const pickerOpen = $derived(picking || (!hasJob && !tailored));
+	/** The picker stands in when there is no version tailored and no job to tailor one against. */
+	const pickerOpen = $derived(!tailored && !hasJob);
 
 	/**
 	 * What the record currently claims, in the SAVED values rather than the
@@ -132,28 +124,22 @@ export function documentChoice(
 			: `the plain ${app.cv_type_sent === 'cv' ? 'CV' : 'resume'}`
 	);
 
-	/**
-	 * Back to nothing recorded. The local picker has to be reset with it:
-	 * `touched` is component state, so a card that had been clicked would keep
-	 * describing a document against a record that no longer exists.
-	 */
+	/** Back to nothing recorded, and the picker back to where it opens. */
 	function handleClear() {
 		return async ({ update }: { update: () => Promise<void> }) => {
 			await update();
-			versionSlug = initialVersionSlug();
+			chosenSlug = null;
 			templateSlug = DEFAULT_TEMPLATE_ID;
 			localeCode = BASE_LOCALE;
-			touched = false;
 			picking = false;
-			onCleared();
 		};
 	}
 
-	function track() {
-		working = true;
+	function handleMakePdf() {
+		makingPdf = true;
 		return async ({ update }: { update: () => Promise<void> }) => {
 			await update();
-			working = false;
+			makingPdf = false;
 		};
 	}
 
@@ -170,6 +156,7 @@ export function documentChoice(
 			saving = false;
 			if (result.type === 'success') {
 				picking = false;
+				chosenSlug = null;
 				cvSaved = true;
 				setTimeout(() => {
 					cvSaved = false;
@@ -180,8 +167,7 @@ export function documentChoice(
 
 	/**
 	 * Saving can include rendering a PDF, which takes seconds rather than
-	 * milliseconds — see `pickedHasPdf`. Separate from `working` because that one
-	 * gates the destructive buttons in the record row, which this must not.
+	 * milliseconds — see `pickedHasPdf`.
 	 */
 	let saving = $state(false);
 	/** Rendering a PDF for what is already recorded, from the repair button. */
@@ -189,7 +175,7 @@ export function documentChoice(
 
 	function cancelPicking() {
 		docType = app.cv_type_sent === 'cv' ? 'cv' : 'resume';
-		versionSlug = initialVersionSlug();
+		chosenSlug = null;
 		templateSlug = app.cv_template_sent || DEFAULT_TEMPLATE_ID;
 		localeCode = app.cv_locale_sent || BASE_LOCALE;
 		picking = false;
@@ -207,9 +193,6 @@ export function documentChoice(
 		},
 		get pickerBase() {
 			return pickerBase;
-		},
-		get working() {
-			return working;
 		},
 		get cvSaved() {
 			return cvSaved;
@@ -242,16 +225,10 @@ export function documentChoice(
 			picking = value;
 		},
 		get versionSlug() {
-			return versionSlug;
+			return pickedSlug;
 		},
 		set versionSlug(value: string) {
-			versionSlug = value;
-		},
-		get touched() {
-			return touched;
-		},
-		set touched(value: boolean) {
-			touched = value;
+			chosenSlug = value;
 		},
 		get templateSlug() {
 			return templateSlug;
@@ -268,12 +245,9 @@ export function documentChoice(
 		get makingPdf() {
 			return makingPdf;
 		},
-		set makingPdf(value: boolean) {
-			makingPdf = value;
-		},
 		nameOf,
 		handleClear,
-		track,
+		handleMakePdf,
 		handleCvSubmit,
 		cancelPicking
 	};

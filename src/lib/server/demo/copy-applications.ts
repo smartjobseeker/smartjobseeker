@@ -49,6 +49,7 @@ import {
 	applications,
 	cheat_sheets,
 	people,
+	profile_field_variants,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -56,7 +57,7 @@ import {
 	project_stories
 } from '#lib/server/db/schema.ts';
 import type { EntityMap } from '#lib/server/export/entity-map.ts';
-import { tailoredSlugFor } from '#lib/version-overrides.ts';
+import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 
 type Tx = Parameters<Parameters<typeof dbDirect.transaction>[0]>[0];
 
@@ -203,13 +204,39 @@ async function copyTailoredVersions(
 			})
 			.returning({ id: profile_versions.id });
 
+		// Text written for this version alone. The profile's wordings, which
+		// `mapEntity` knows, are the ones any version can print.
+		const texts = await tx
+			.select()
+			.from(profile_field_variants)
+			.where(eq(profile_field_variants.version_id, id))
+			.orderBy(asc(profile_field_variants.id));
+		const textIds = new Map<number, number>();
+		for (const { id: textId, ...text } of texts) {
+			const entityId = mapEntity(text.entity_type, text.entity_id);
+			if (entityId === null) continue;
+			const [createdText] = await tx
+				.insert(profile_field_variants)
+				.values({
+					...text,
+					profile_id: target.profileId,
+					version_id: created.id,
+					entity_id: entityId
+				})
+				.returning({ id: profile_field_variants.id });
+			textIds.set(textId, createdText.id);
+		}
+
 		const overrides = await tx
 			.select()
 			.from(profile_version_overrides)
 			.where(eq(profile_version_overrides.version_id, id))
 			.orderBy(asc(profile_version_overrides.id));
 		for (const { id: _overrideId, ...override } of overrides) {
-			const entityId = mapEntity(override.entity_type, override.entity_id);
+			const entityId =
+				(override.entity_type === OVERRIDE_ENTITIES.fieldVariant &&
+					textIds.get(override.entity_id)) ||
+				mapEntity(override.entity_type, override.entity_id);
 			if (entityId === null) {
 				dropped++;
 				continue;

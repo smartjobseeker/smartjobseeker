@@ -29,6 +29,12 @@
 		 * headerActions sit beside the link, between it and the chevron.
 		 */
 		href?: string;
+		/**
+		 * The drag handle, while the list is being reordered. It takes the
+		 * icon's place on a card with `href`, which then links nowhere and
+		 * hides its actions and chevron; everything else stays where it was.
+		 */
+		grip?: Snippet;
 		expandedContent?: Snippet;
 		editContent?: Snippet;
 		footer?: Snippet;
@@ -50,6 +56,7 @@
 		meta,
 		headerActions,
 		href,
+		grip,
 		expandedContent,
 		editContent,
 		footer
@@ -73,11 +80,19 @@
 		<!-- The whole card opens the entry's page. The caller passes href already
 		     resolved; the rule only sees resolve() written in the attribute. -->
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
-		<div class="group flex items-stretch transition-colors hover:bg-[var(--dash-bg)]">
-			<a {href} class="flex min-w-0 flex-1 items-start gap-3 p-3 sm:p-4">
+		<div
+			class="flex items-stretch {grip ? '' : 'group transition-colors hover:bg-[var(--dash-bg)]'}"
+		>
+			<svelte:element
+				this={grip ? 'div' : 'a'}
+				href={grip ? undefined : href}
+				class="flex min-w-0 flex-1 items-start gap-3 p-3 sm:p-4"
+			>
 				<!-- Logo left on desktop; on mobile the text comes first -->
 				<div class="flex-shrink-0">
-					{#if imageUrl}
+					{#if grip}
+						{@render grip()}
+					{:else if imageUrl}
 						<img src={imageUrl} alt={imageAlt} class="h-12 w-12 rounded-lg object-cover" />
 					{:else}
 						<div class="flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--dash-bg)]">
@@ -118,10 +133,12 @@
 						</div>
 					{/if}
 				</div>
-			</a>
-			<!-- Actions sit outside the link: a control inside one is invalid. -->
+			</svelte:element>
+			<!-- Actions sit outside the link: a control inside one is invalid.
+			     They and the chevron are invisible during a reorder, so the text
+			     keeps its width. -->
 			{#if headerActions}
-				<div class="flex flex-shrink-0 items-center gap-1">
+				<div class="flex flex-shrink-0 items-center gap-1 {grip ? 'invisible' : ''}">
 					{@render headerActions()}
 				</div>
 			{/if}
@@ -129,7 +146,9 @@
 				{href}
 				tabindex="-1"
 				aria-hidden="true"
-				class="flex flex-shrink-0 items-center pr-3 pl-1.5 text-[var(--dash-text-muted)] transition-colors group-hover:text-[var(--dash-primary)] sm:pr-4"
+				class="flex flex-shrink-0 items-center pr-3 pl-1.5 text-[var(--dash-text-muted)] transition-colors group-hover:text-[var(--dash-primary)] sm:pr-4 {grip
+					? 'invisible'
+					: ''}"
 			>
 				<FontAwesomeIcon icon={faChevronRight} class="h-4 w-4" />
 			</a>

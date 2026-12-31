@@ -18,6 +18,11 @@ export interface SiteSetup {
 	check: SiteCheck | null;
 }
 
+/** The page opened and can be searched, so nothing is left to do. */
+export function isSetUp(setup: SiteSetup | null): boolean {
+	return setup?.status === 'done' && setup.check?.access === 'open' && setup.check.keywords;
+}
+
 /** Each looks at a page through the user's own browser, and costs a model call. */
 export const SITE_SETUPS_A_DAY = 10;
 

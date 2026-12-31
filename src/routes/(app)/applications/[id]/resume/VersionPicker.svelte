@@ -1,7 +1,9 @@
 <script lang="ts">
 	/**
-	 * Picking which of the applicant's versions goes to this job, or the one
-	 * tailored for it. The host page must expose `setCvSent`.
+	 * Which version goes to this job, and how it goes out: the one tailored for
+	 * it, when there is one, or a general one. Under Options only how: which one
+	 * is chosen on the page itself (UseGeneral). The host page must expose
+	 * `setCvSent`.
 	 */
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -22,7 +24,8 @@
 		profileSlug,
 		hasJob,
 		templates,
-		availableLocales
+		availableLocales,
+		onlyHow = false
 	}: Pick<
 		DocumentForJobData,
 		| 'app'
@@ -34,7 +37,7 @@
 		| 'hasJob'
 		| 'templates'
 		| 'availableLocales'
-	> & { choice: DocumentChoice } = $props();
+	> & { choice: DocumentChoice; onlyHow?: boolean } = $props();
 
 	const {
 		docType,
@@ -49,20 +52,6 @@
 		handleCvSubmit,
 		cancelPicking
 	} = $derived(choice);
-
-	/**
-	 * A tailored version about to be sent as the other type. It is one selection,
-	 * made for the type it was tailored as: a CV's was never cut to a page, and
-	 * a resume's was. Sending it as the other one is allowed, and regenerating
-	 * (which posts the type picked here) is what makes it that document.
-	 */
-	let tailoredAsOther = $derived(
-		!!tailored &&
-			versionSlug === tailored.slug &&
-			app.cv_version_sent === tailored.slug &&
-			!!app.cv_type_sent &&
-			app.cv_type_sent !== docType
-	);
 
 	/**
 	 * Whether "no version" names something sendable.
@@ -96,8 +85,21 @@
 		// Nothing to say for a profile that names none of the job's skills
 		// anywhere: every version would read "names 0".
 		if (!entry || entry.required === 0 || entry.owned + entry.shown.length === 0) return '';
-		return ` — names ${entry.shown.length} of ${entry.required}`;
+		return ` · names ${entry.shown.length} of ${entry.required}`;
 	}
+
+	/**
+	 * It is one selection, made for the type it was tailored as: a CV's was never
+	 * cut to a page, and a resume's was. Sending it as the other one is allowed,
+	 * and tailoring again is what makes it that document.
+	 */
+	let asOther = $derived(
+		!!tailored &&
+			versionSlug === tailored.slug &&
+			app.cv_version_sent === tailored.slug &&
+			!!app.cv_type_sent &&
+			app.cv_type_sent !== docType
+	);
 
 	/**
 	 * Where to look at a candidate document before committing to it.
@@ -120,6 +122,15 @@
 	}
 </script>
 
+{#snippet general()}
+	{#if offerPlain}
+		<option value="">Your plain {docLabel} (no version){covLabel('')}</option>
+	{/if}
+	{#each versions as v (v.slug)}
+		<option value={v.slug}>{v.name}{covLabel(v.slug)}</option>
+	{/each}
+{/snippet}
+
 {#if !hasJob}
 	<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
 		Link a job to this application to tailor a {docLabel} for it. Until then, pick the general version
@@ -129,26 +140,33 @@
 <form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
 	<input type="hidden" name="cv_type_sent" value={docType} />
 	<PresentationControls {choice} {templates} {availableLocales} />
+	{#if asOther}
+		<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
+			{docType === 'resume'
+				? 'This was tailored as a CV, which has no page limit. Tailor it again below to fit it to a resume’s length.'
+				: 'This was tailored as a resume, so lines were left out to fit the page. Tailor it again below to get them back on the CV.'}
+		</p>
+	{/if}
 	<div class="flex flex-col gap-2 sm:flex-row">
-		<select
-			name="version_slug"
-			bind:value={choice.versionSlug}
-			onchange={() => (choice.touched = true)}
-			aria-label="Version to send"
-			class="flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-		>
-			{#if offerPlain}
-				<option value="">Your plain {docLabel} (no version){covLabel('')}</option>
-			{/if}
-			{#each versions as v (v.slug)}
-				<option value={v.slug}>{v.name}{covLabel(v.slug)}</option>
-			{/each}
-			{#if tailored}
-				<option value={tailored.slug}>
-					{tailored.name} — tailored for this job{covLabel(tailored.slug)}
-				</option>
-			{/if}
-		</select>
+		{#if onlyHow}
+			<input type="hidden" name="version_slug" value={versionSlug} />
+		{:else}
+			<select
+				name="version_slug"
+				bind:value={choice.versionSlug}
+				aria-label="Version to send"
+				class="flex-1 rounded-md border border-[var(--dash-border)] px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
+			>
+				{#if tailored}
+					<option value={tailored.slug}>Tailored for this job{covLabel(tailored.slug)}</option>
+					<optgroup label="General versions">
+						{@render general()}
+					</optgroup>
+				{:else}
+					{@render general()}
+				{/if}
+			</select>
+		{/if}
 		<!-- The label says when the save is also a render. Exports are
 	     keyed by version, template and language together, so a
 	     combination nobody has exported yet has no PDF — and the save
@@ -189,11 +207,4 @@
 			</button>
 		{/if}
 	</div>
-	{#if tailoredAsOther}
-		<p class="mt-2 text-xs text-[var(--dash-text-secondary)]">
-			{docType === 'resume'
-				? 'This was tailored as a CV, which has no page limit. Regenerate it below to fit it to a resume’s length.'
-				: 'This was tailored as a resume, so lines were left out to fit the page. Regenerate it below to get them back on the CV.'}
-		</p>
-	{/if}
 </form>

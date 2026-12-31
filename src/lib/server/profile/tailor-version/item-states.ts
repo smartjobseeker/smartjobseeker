@@ -79,12 +79,10 @@ export function educationLabel(entry: {
 /**
  * Every item a document could print, with whether it does and why.
  *
- * The diff answers "what did tailoring change"; this answers "what is on it",
- * which is the question you have to answer to change something tailoring did
- * NOT decide about. Those were unreachable: an item nobody surfaced and nobody
- * dropped left no row anywhere, so the only way to reach it was to go and edit
- * the tags on your profile — which changes every job that uses that version,
- * the one thing a per-job document exists to avoid.
+ * An item nobody surfaced and nobody dropped left no row anywhere, so the only
+ * way to reach it was to go and edit the tags on your profile, which changes
+ * every job that uses that version, the one thing a per-job document exists to
+ * avoid.
  *
  * Skills and education are the clearest case. A run never drops a single skill
  * and never touches an education entry, so for most of them this panel is the
@@ -100,16 +98,8 @@ export async function versionItemStates(opts: {
 	applicationId: number | null;
 	docType: string;
 	versionSlug: string;
-	/**
-	 * The version `versionSlug` builds on, which every row's `baseOn` answers
-	 * about. Omit it when the document described is itself the base (a library
-	 * version nothing has tailored yet); pass null when a tailored version's base
-	 * can't be resolved, and then no row claims to know.
-	 */
-	baseSlug?: string | null;
 }): Promise<ItemGroup[]> {
 	const { profileId, applicationId, docType, versionSlug } = opts;
-	const baseSlug = opts.baseSlug === undefined ? versionSlug : opts.baseSlug;
 
 	const profile = await getProfileByIdentifier(profileId);
 	if (!profile) return [];
@@ -143,27 +133,6 @@ export async function versionItemStates(opts: {
 
 	const built = buildCandidates(profile, docType, versionSlug, requiredSkills, undefined, sections);
 	const printed = printedByFilter(profile, docType, versionSlug);
-
-	// The same two questions asked of the base, so a decision can be told apart
-	// from a change: a toggle that puts an item back the way the base has it is
-	// recorded, but it is not something the document gained or lost.
-	const baseBuilt =
-		baseSlug === null
-			? []
-			: baseSlug === versionSlug
-				? built
-				: buildCandidates(profile, docType, baseSlug, requiredSkills, undefined, sections);
-	const basePrinted =
-		baseSlug === null
-			? null
-			: baseSlug === versionSlug
-				? printed
-				: printedByFilter(profile, docType, baseSlug);
-	// A bullet's own answer rather than its role's: an override names the bullet,
-	// so whether it agrees with the base is a question about the bullet.
-	const baseVisible = new Map(
-		baseBuilt.map((c) => [refKey(c), c.visibleIfParentShown ?? c.visible])
-	);
 
 	let scoreOf = new Map<string, number>();
 	if (job) {
@@ -214,7 +183,6 @@ export async function versionItemStates(opts: {
 					? candidate.label.slice(stripPrefix.length + 2)
 					: candidate.label,
 			on: candidate.visible,
-			baseOn: baseVisible.get(key),
 			reason: '',
 			source: 'base',
 			score: scoreOf.get(key) ?? null
@@ -247,7 +215,6 @@ export async function versionItemStates(opts: {
 		label: string;
 		tags: unknown;
 		on: boolean;
-		baseOn: boolean | undefined;
 		parentOn: boolean;
 	}): ItemRow {
 		const key = `${item.entityType}:${item.entityId}`;
@@ -257,7 +224,6 @@ export async function versionItemStates(opts: {
 			entityId: item.entityId,
 			label: item.label,
 			on: item.on,
-			baseOn: item.baseOn,
 			reason: '',
 			source: 'base',
 			score: scoreOf.get(key) ?? null,
@@ -304,7 +270,7 @@ export async function versionItemStates(opts: {
 	for (const role of profile.work_experiences ?? []) {
 		const title = [role.position, role.name].filter(Boolean).join(' at ') || `role ${role.id}`;
 		const rows = (byParent.get(role.id) ?? []).map((c) => describe(c, title));
-		if (rows.length === 0 && printed.roles.has(role.id)) continue;
+		// One with nothing under it too: the role itself is what gets switched.
 		groups.push({
 			key: `${OVERRIDE_ENTITIES.workExperience}:${role.id}`,
 			section: 'experience',
@@ -316,7 +282,6 @@ export async function versionItemStates(opts: {
 					.filter(Boolean)
 					.join(' – ') || null,
 			on: printed.roles.has(role.id),
-			baseOn: basePrinted?.roles.has(role.id),
 			rows
 		});
 	}
@@ -374,7 +339,6 @@ export async function versionItemStates(opts: {
 			title: text(category.name) || 'Skills',
 			subtitle: null,
 			on,
-			baseOn: basePrinted?.categories.has(category.id),
 			rows: skills.map((skill) =>
 				describeItem({
 					entityType: OVERRIDE_ENTITIES.skill,
@@ -382,7 +346,6 @@ export async function versionItemStates(opts: {
 					label: text(skill.name) || `skill ${skill.id}`,
 					tags: skill.tags,
 					on: printed.skills.has(skill.id),
-					baseOn: basePrinted?.skills.has(skill.id),
 					parentOn: on
 				})
 			),
@@ -414,7 +377,6 @@ export async function versionItemStates(opts: {
 					label: educationLabel(entry),
 					tags: entry.tags,
 					on: printed.education.has(entry.id),
-					baseOn: basePrinted?.education.has(entry.id),
 					parentOn: true
 				})
 			)
@@ -442,7 +404,6 @@ export async function versionItemStates(opts: {
 					label: referenceLabel(entry),
 					tags: REFERENCE_TAGS,
 					on: printed.references.has(entry.id),
-					baseOn: basePrinted?.references.has(entry.id),
 					parentOn: true
 				})
 			)

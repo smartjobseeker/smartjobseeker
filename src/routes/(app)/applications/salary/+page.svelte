@@ -169,7 +169,7 @@
 			{@render addPane(
 				'Employed',
 				faBuilding,
-				'Your match settings look for freelance work only. Add a salary to see what it leaves you a month.',
+				'Your job preferences ask for freelance work only. Add a salary to see what it leaves you a month.',
 				'Add a salary ask',
 				() => (employedOn = true),
 				employedField
@@ -187,7 +187,7 @@
 			{@render addPane(
 				'Freelance',
 				faLaptop,
-				'Your match settings look for employment only. Add a rate to see what it leaves you a month.',
+				'Your job preferences ask for employment only. Add a rate to see what it leaves you a month.',
 				'Add a freelance rate',
 				() => (freelanceOn = true),
 				freelanceField

@@ -91,10 +91,7 @@
 		</div>
 	{/if}
 	<!--
-		Says out loud that these three do not wait for Save, because in the skill
-		editor the Save button is still on screen below them and governs everything
-		else there. The indicator is silent at rest by design, and silence next to
-		a Save button reads as "this needs it".
+		Says that the switches save themselves. The indicator is silent at rest.
 	-->
 	<p class="mt-1 text-[10px] leading-snug text-[var(--dash-text-muted)]">
 		{missingNote}

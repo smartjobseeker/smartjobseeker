@@ -6,7 +6,12 @@ import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
 import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
 import { WORK_MODES } from '#lib/work-mode.ts';
 import { error as httpError } from '@sveltejs/kit';
-import { MAX_OTHER_PROFILES, MAX_PROFILE_NAME, profileUrl } from '#lib/other-profiles.ts';
+import {
+	MAX_OTHER_PROFILES,
+	MAX_PROFILE_NAME,
+	PROFILE_DOCUMENTS,
+	profileUrl
+} from '#lib/other-profiles.ts';
 
 const trimmedString = (maxLen = 255) => z.string().trim().max(maxLen);
 
@@ -158,13 +163,10 @@ export const techSkillQuickAddSchema = z.object({
 /**
  * Change a skill the profile already has.
  *
- * `show_on` is the one-click lift the documents tab sends — "all", or a single
- * version slug to whitelist. The remaining fields are the fuller edit offered
- * from a job page; they're all optional, so a caller sends only what changed.
+ * Everything but the id is optional, so a caller sends only what changed.
  */
 export const techSkillUpdateSchema = z.object({
 	id: positiveInt(),
-	show_on: optionalTrimmedString(),
 	level: optionalTrimmedString(50),
 	category_id: positiveInt().optional().nullable(),
 	category_name: optionalTrimmedString(),
@@ -176,12 +178,8 @@ export const techSkillUpdateSchema = z.object({
 	 * The base templates the skill appears on, as a whole set — the skills
 	 * page's three Show-on switches, which each save themselves.
 	 *
-	 * Named for `setBaseTemplates` rather than after the switches' label, so it
-	 * cannot be read as a typo for `show_on` above. The two say different
-	 * things: `show_on` lifts a held-back skill onto somewhere, this one states
-	 * where it is shown and where it is not, all three at once. Sending the
-	 * whole set is what makes a switch unambiguous — an incremental "also show
-	 * it here" has no single right answer against a positive whitelist.
+	 * Sending the whole set is what makes a switch unambiguous: an incremental
+	 * "also show it here" has no single right answer against a positive whitelist.
 	 */
 	base_templates: z.array(z.string().trim().max(64)).optional()
 });
@@ -191,7 +189,7 @@ export const techSkillUpdateSchema = z.object({
 /** A profile on a site of the applicant's choosing (lib/other-profiles.ts). */
 const otherProfileSchema = z.object({
 	id: z.string().max(32).optional(),
-	documents: z.boolean().optional(),
+	documents: z.array(z.enum(PROFILE_DOCUMENTS)).optional(),
 	name: z.string().trim().min(1).max(MAX_PROFILE_NAME),
 	url: z.string().transform((value, ctx) => {
 		const url = profileUrl(value);

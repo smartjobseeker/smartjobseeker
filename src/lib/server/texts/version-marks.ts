@@ -338,6 +338,27 @@ export async function unmarkApplicationTextsSent(
 }
 
 /**
+ * The day the application went out was put right, or it did not go out after
+ * all (`to` null): its letters and answers marked sent on that day follow. One
+ * marked with another day has a day of its own, and keeps it.
+ */
+export async function moveApplicationTextsSent(
+	applicationId: number,
+	from: string,
+	to: string | null
+): Promise<void> {
+	for (const { vt, id } of await textsThatGoOut(applicationId)) {
+		const versions = await markedVersions(vt, id);
+		if (!versions.some((v) => v.sent_on === from)) continue;
+		await db
+			.update(vt.table)
+			.set({ sent_on: to })
+			.where(and(eq(vt.fk, id), eq(vt.table.sent_on, from)));
+		await syncLiveText(vt, id);
+	}
+}
+
+/**
  * Mark the version an email went out as, from the Activity entry its sending was
  * logged as. For an import from before versions were marked: the version that
  * says what the entry says, else the text as it is now. The text stays what it

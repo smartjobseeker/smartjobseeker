@@ -11,3 +11,6 @@ export const VIEW_TAKEN_BACK = 4409;
  * so nobody notices who may still have it (SEC-072).
  */
 export const VIEW_EXPIRED = 4410;
+
+/** The same person opened it somewhere else, and a device has one live view. */
+export const VIEW_ELSEWHERE = 4411;

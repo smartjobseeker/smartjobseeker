@@ -3,17 +3,33 @@
 You can export everything you put into Smart Job Seeker, and you can delete your
 account.
 
+## Getting an old text back
+
+Your profile saves as you type. **Undo**, beside or below what you changed, takes
+back the last change for as long as you stay on the page.
+
+For anything older, use the clock above a text field. It's there once the field
+has an older version: point at the field or click in it, and on a phone it always
+shows. It lists what the field said before, and when that was replaced.
+**Restore** puts a text back, and the text it replaces joins the list. A
+translation and an alternative wording each have their own: open that one first.
+
+Older versions are kept for 90 days, and the ten newest of each field for longer.
+You can delete those of a field yourself with **Clear history** in the same list.
+The text the field has now stays.
+
 ## Exporting
 
-[Export](/data/profile-export) writes your profile, or your whole account, to a
-file you keep. Your match and email settings export separately, handy for
-setting up a second profile the same way.
+[Export](/data/profile-export) downloads everything in the selected profile as
+one file. You can also export only the profile, or only your search settings,
+which is handy for setting up a second profile the same way.
 
 ## Importing
 
-[Import](/data/profile-import) reads an archive back in and shows you what would
-change first. It can create a **new profile**, the safe default, or **replace**
-the selected one.
+[Import](/data/profile-import) takes your CV or any file you exported here, and
+works out which it is. From a CV you pick what to add to your profile. An export
+becomes a **new profile**, the safe default, or you **add** its CV content to the
+selected one. A ZIP export can also **replace** the selected one.
 
 > **Replace can't be undone.** If you're restoring a backup because something
 > went wrong, import it as a new profile and compare the two before you delete

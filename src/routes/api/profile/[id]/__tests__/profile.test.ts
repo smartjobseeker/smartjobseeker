@@ -48,6 +48,9 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	}
 }));
 
+const recorded = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/profile/profile-row-history.ts', () => ({ recordProfileRowEdit: recorded }));
+
 import { PATCH } from '../+server';
 import { GET } from '../export.json/+server';
 import { PUT } from '../browser-info/+server';
@@ -82,6 +85,13 @@ describe('PATCH /api/profile/[id]', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockUpdateWhere.mockResolvedValue({});
+	});
+
+	it('records what a save replaced', async () => {
+		const before = { id: 1, slug: null, github_profile: 'https://example.com/alex-morgan' };
+		mockFindFirst.mockResolvedValue(before);
+		await PATCH(createEvent({ body: { github_profile: '`' } }));
+		expect(recorded).toHaveBeenCalledWith(1, { github_profile: '`' }, before);
 	});
 
 	it('rejects unauthenticated', async () => {

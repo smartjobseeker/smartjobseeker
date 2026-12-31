@@ -62,7 +62,6 @@ export {
 	roleFloorFor,
 	OLD_ENOUGH_TO_LEAVE_ALONE,
 	surfaceScore,
-	canSurface,
 	waitsForMust,
 	canBringBack,
 	beyondReach
@@ -71,10 +70,7 @@ export {
 	type ItemRow,
 	type ItemSection,
 	type ItemGroup,
-	type SkillWordRow,
-	undoneDecision,
-	baseOnByItem,
-	keptAsBase
+	type SkillWordRow
 } from './tailoring/item-rows';
 
 /**
@@ -211,7 +207,7 @@ export function selectForJob(candidates: Candidate[], options: SelectionOptions)
 	// One thing is still gated by tags alone: a whole ROLE. Adding one changes
 	// the shape of a history rather than its emphasis, and "my resume covers the
 	// last ten years" is not a per-job judgement. A bullet on a role this
-	// document omits stays out — canSurface enforces that, and the item panel is
+	// document omits stays out — canBringBack enforces that, and the item panel is
 	// where a role gets turned on by hand.
 	// The one threshold left, and it comes from the embedding model rather than
 	// from the base: genuinely related to THIS job. It replaces a median that a

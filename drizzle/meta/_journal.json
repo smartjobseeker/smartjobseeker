@@ -1219,6 +1219,41 @@
       "when": 1798561288559,
       "tag": "0173_record_tailored_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798568284706,
+      "tag": "0174_edit_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798572986455,
+      "tag": "0175_wordings_for_one_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798616300512,
+      "tag": "0176_preference_fit",
+      "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798637642031,
+      "tag": "0177_flowery_gauntlet",
+      "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1798673186158,
+      "tag": "0178_digest_minimum_for_total_score",
+      "breakpoints": true
     }
   ]
 }

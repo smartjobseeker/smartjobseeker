@@ -205,7 +205,7 @@ describe('assistant modes', () => {
 		await b.page.goto('/home');
 		await b.page.waitForLoadState('networkidle');
 		// Its button comes with the menu: above the menu's own, clear of the links.
-		const ask = b.page.getByRole('button', { name: 'Ask your assistant' });
+		const ask = b.page.getByRole('button', { name: 'Ask AI' });
 		expect(await ask.count()).toBe(0);
 		await b.page.getByRole('button', { name: 'Open menu' }).click();
 		const askBox = await box(ask);
@@ -228,6 +228,20 @@ describe('assistant modes', () => {
 		await panel.getByRole('link', { name: 'your skills' }).click();
 		await b.page.waitForURL('**/profile/skills');
 		await panel.waitFor({ state: 'detached' });
+	});
+
+	it('closes the menu the logo opened on a tap beside it', async () => {
+		await b.page.setViewportSize({ width: 390, height: 800 });
+		await b.page.goto('/home');
+		await b.page.waitForLoadState('networkidle');
+		const ask = b.page.getByRole('button', { name: 'Ask AI' });
+		await b.page.getByRole('link', { name: 'Smart Job Seeker, home' }).click();
+		await ask.waitFor();
+		// The overlay reaches under the menu, so tap where only the overlay is.
+		await b.page
+			.locator('button[aria-label="Close menu"].inset-0')
+			.click({ position: { x: 370, y: 300 }, timeout: 5000 });
+		await ask.waitFor({ state: 'detached' });
 	});
 
 	it('keeps a feedback draft clear of the menu button on a phone', async () => {

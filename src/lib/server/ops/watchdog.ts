@@ -73,7 +73,7 @@ export interface Signals {
 	providerRefusals: ProviderRefusal[];
 	/**
 	 * Minutes since the matcher loop last beat; null when no beat is on record.
-	 * Left out (undefined) when it could not be read, which is not an alert.
+	 * Left out (undefined) when it has not been read yet, which is not an alert.
 	 */
 	matcherBeatMin?: number | null;
 	/** The worker's recurring jobs whose latest cycle failed. */
@@ -323,14 +323,30 @@ async function queueSignal(name: string, queue: Queue, now: number): Promise<Que
 	};
 }
 
-export async function collectSignals(t: Thresholds, now: number = Date.now()): Promise<Signals> {
+/**
+ * Reads everything the rules look at. `previous` is the last check's reading:
+ * what cannot be read this time keeps its value from there, since a failed read
+ * says nothing about the condition. Read as "nothing wrong", it sent a
+ * "Cleared", and the same alert again at the next check.
+ */
+export async function collectSignals(
+	t: Thresholds,
+	now: number = Date.now(),
+	previous?: Signals
+): Promise<Signals> {
 	const queues = await Promise.all(
 		watchedQueues().map(async ([name, get]) => {
 			try {
 				return await queueSignal(name, get(), now);
 			} catch (err) {
 				console.warn(`[Ops] Could not read queue ${name}:`, err);
-				return { name, waiting: 0, oldestWaitingMin: null };
+				return (
+					previous?.queues.find((q) => q.name === name) ?? {
+						name,
+						waiting: 0,
+						oldestWaitingMin: null
+					}
+				);
 			}
 		})
 	);
@@ -364,7 +380,7 @@ export async function collectSignals(t: Thresholds, now: number = Date.now()): P
 		byKind[kind] = (byKind[kind] ?? 0) + n;
 	}
 
-	let matcherBeatMin: number | null | undefined;
+	let matcherBeatMin = previous?.matcherBeatMin;
 	try {
 		const age = await matcherLastBeatAgeMs(now);
 		matcherBeatMin = age === null ? null : age / 60_000;
@@ -372,7 +388,7 @@ export async function collectSignals(t: Thresholds, now: number = Date.now()): P
 		console.warn('[Ops] Could not read the matcher heartbeat:', err);
 	}
 
-	let filterMisses: FilterMiss[] | undefined;
+	let filterMisses = previous?.filterMisses;
 	try {
 		filterMisses = await readFilterMisses();
 	} catch (err) {
@@ -401,6 +417,8 @@ export async function collectSignals(t: Thresholds, now: number = Date.now()): P
 export class Watchdog {
 	/** key → when it was last announced. */
 	private active = new Map<string, { alert: FiringAlert; lastSentAt: number }>();
+	/** What the last check read, for what the next one cannot. */
+	private lastSignals: Signals | undefined;
 
 	/** @param failingJobs reads the worker's job registry (`PeriodicJobs.failing`). */
 	constructor(
@@ -440,7 +458,8 @@ export class Watchdog {
 
 	/** One full check: read, evaluate, notify. */
 	async check(t: Thresholds = thresholdsFromEnv()): Promise<void> {
-		const signals = await collectSignals(t);
+		const signals = await collectSignals(t, Date.now(), this.lastSignals);
+		this.lastSignals = signals;
 		await this.apply(evaluateSignals({ ...signals, failingJobs: this.failingJobs() }, t));
 	}
 }

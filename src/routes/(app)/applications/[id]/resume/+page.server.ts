@@ -16,19 +16,16 @@ import { exportKey } from '#lib/utils/profile-doc-url.ts';
 import { getVersionCoverage } from '#lib/server/profile/hidden-required-skills.ts';
 import { specWarning } from '#lib/version-coverage.ts';
 import {
-	decisionsForVersion,
-	describeOverrides,
 	jobMatchRead,
-	relevantExclusionsByVersion,
-	versionItemStates,
-	type VersionReach
+	outOfReachByVersion,
+	versionItemStates
 } from '#lib/server/profile/tailor-version.ts';
-import { baseOnByItem, keptAsBase } from '#lib/tailoring.ts';
-import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
+import { documentToEdit } from '#lib/server/profile/document-to-edit.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
 import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { loadSkillWords, suggestPlace } from '#lib/server/profile/skill-words.ts';
 import { provenanceFor } from '#lib/match-provenance.ts';
+import { tailoringRunState } from '#lib/server/profile/tailoring-run.ts';
 import { recordedPdfLeaks } from './sent-document.server';
 import { tailoringActions } from './tailoring-actions.server';
 import { documentActions } from './document-actions.server';
@@ -213,22 +210,17 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 			}
 		: null;
 
-	// The annotated diff, and what selection cannot fix. Both only matter once a
-	// tailored version exists, so neither costs anything until then.
-	const [decisions, matchRead, reach] = await Promise.all([
-		tailored ? decisionsForVersion(tailored.id).then(describeOverrides) : Promise.resolve([]),
+	const [matchRead, outOfReach] = await Promise.all([
 		layoutData.application?.job?.id
-			? jobMatchRead(layoutData.selectedProfile.id, layoutData.application.job.id, {
-					explain: !!tailored
-				})
-			: Promise.resolve({ gaps: [], matched: [], details: null }),
-		// What each candidate document leaves out that speaks to this job, and
-		// what it puts beyond reach entirely — the measure the base suggestion
-		// ranks on. Free after the first view: item vectors and the job's own
-		// vector are cached.
-		isNaN(applicationId)
-			? Promise.resolve<VersionReach>({ exclusions: {}, outOfReach: {}, heldBackParents: {} })
-			: relevantExclusionsByVersion({
+			? jobMatchRead(layoutData.selectedProfile.id, layoutData.application.job.id)
+			: Promise.resolve({ matched: [], details: null }),
+		// What each version would put beyond a run's reach, the measure the base
+		// suggestion ranks on, so only wanted while there is nothing tailored yet.
+		// Free after the first view: item vectors and the job's own vector are
+		// cached.
+		isNaN(applicationId) || tailored
+			? Promise.resolve<Record<string, number>>({})
+			: outOfReachByVersion({
 					profileId: layoutData.selectedProfile.id,
 					applicationId,
 					versionSlugs: ['', ...usable.map((v) => v.slug)]
@@ -273,7 +265,7 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 			return { skill, from, ...suggestPlace(skill, from, skillGroups) };
 		});
 
-	/** The words this job's own version carries, for the strip and the review. */
+	/** The words this job's own version carries, which are not suggested again. */
 	const jobWords = tailored
 		? (await loadSkillWords(layoutData.selectedProfile.id, [tailored.id])).map((word) => ({
 				id: word.id,
@@ -286,84 +278,66 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		: [];
 
 	/**
-	 * Everything the document being sent could print, for the panel that edits it.
-	 *
-	 * Described for the tailored version when there is one, else for whatever is
-	 * recorded — the two flows the panel serves. With nothing recorded there is
-	 * no document to describe, and the panel stays out of the way.
+	 * The document going out: the recorded one, or the tailored version while
+	 * nothing is recorded. With neither there is nothing to show.
 	 */
-	const panelType = layoutData.application?.cv_type_sent === 'cv' ? 'cv' : 'resume';
-	const panelSlug =
-		tailored?.slug ??
-		(layoutData.application?.cv_type_sent ? (layoutData.application?.cv_version_sent ?? '') : null);
-	const items =
-		panelSlug === null
-			? []
-			: await versionItemStates({
+	const application = layoutData.application;
+	const shownType = application?.cv_type_sent === 'cv' ? 'cv' : 'resume';
+	const shownSlug = application?.cv_type_sent
+		? (application.cv_version_sent ?? '')
+		: (tailored?.slug ?? null);
+	const shownId = shownSlug ? (usable.find((v) => v.slug === shownSlug)?.id ?? null) : null;
+	/**
+	 * Recorded, and deleted since. The record stays, but the document is gone:
+	 * drawing the profile without a version under its name would show what was
+	 * never sent, and an edit there would replace the record.
+	 */
+	const versionGone = !!shownSlug && shownId === null;
+	/** A general version sent while the tailored one is kept is shown, not edited. */
+	const editable = shownSlug !== null && !versionGone && (!tailored || shownSlug === tailored.slug);
+
+	const [items, wordings] = editable
+		? await Promise.all([
+				versionItemStates({
 					profileId: layoutData.selectedProfile.id,
 					applicationId: isNaN(applicationId) ? null : applicationId,
-					docType: panelType,
-					versionSlug: panelSlug,
-					// What "the way it was" means for each row: the version the tailored
-					// one extends, or, with nothing tailored yet, the version itself.
-					baseSlug: tailored ? tailored.baseSlug : undefined
+					docType: shownType,
+					versionSlug: shownSlug
+				}),
+				wordingStatesFor(layoutData.selectedProfile.id, shownId)
+			])
+		: [[], []];
+	const shown =
+		shownSlug === null || versionGone
+			? null
+			: await documentToEdit({
+					profileId: layoutData.selectedProfile.id,
+					docType: shownType,
+					versionId: shownId,
+					templateSlug: application?.cv_template_sent ?? null,
+					lang: application?.cv_locale_sent ?? null,
+					items,
+					editable
 				});
-
-	/**
-	 * What the same document says for each field that can be worded more than
-	 * one way — its title, each role's position — for the panel's selectors.
-	 * Described for the version the panel describes: the job's own, or the
-	 * recorded library version, whose picks the job's version will inherit.
-	 */
-	const versionIdOf = (slug: string | null | undefined) =>
-		slug ? (usable.find((v) => v.slug === slug)?.id ?? null) : null;
-	const wordings =
-		panelSlug === null
-			? []
-			: await wordingStatesFor(
-					layoutData.selectedProfile.id,
-					tailored?.id ?? versionIdOf(panelSlug)
-				);
-
-	/**
-	 * Which of the applicant's own decisions put an item back the way the base has
-	 * it. Every toggle is recorded now, so that a regeneration leaves it alone,
-	 * and the review would otherwise list "you put this back" under what the
-	 * document gained.
-	 */
-	const baseOn = baseOnByItem(items);
-	// The same question for a wording: what the version this one builds on says.
-	// Asked only when a decision is about one, which most documents never have.
-	const baseWordings =
-		tailored && decisions.some((d) => d.entityType === OVERRIDE_ENTITIES.fieldVariant)
-			? new Set(
-					(await wordingStatesFor(layoutData.selectedProfile.id, versionIdOf(tailored.baseSlug)))
-						.map((w) => w.pickedId)
-						.filter((id): id is number => id !== null)
-				)
-			: undefined;
 
 	return {
 		versions: usable
 			.filter((v) => v.application_id === null)
 			.map(({ slug, name }) => ({ slug, name })),
+		document: shown?.document ?? null,
+		contacts: shown?.contacts ?? [],
 		items,
 		wordings,
 		tailored,
+		/** Going on right now, whoever started it: see tailoring-run.svelte.ts. */
+		tailoringNow: isNaN(applicationId)
+			? null
+			: (await tailoringRunState(layoutData.selectedProfile.id, applicationId)).running,
 		profileMovedOn,
 		coverage,
-		decisions: decisions.map((d) => ({ ...d, keptAsBase: keptAsBase(d, baseOn, baseWordings) })),
-		gaps: matchRead.gaps,
 		creditedNotNamed,
 		jobWords,
-		skillGroups: skillGroups.map(({ id, name, tech_skills: skills }) => ({
-			id,
-			name: name ?? 'Skills',
-			skills: skills.map((s) => ({ id: s.id, name: s.name ?? '' }))
-		})),
-		exclusions: reach.exclusions,
-		outOfReach: reach.outOfReach,
-		heldBackParents: reach.heldBackParents,
+		outOfReach,
 		defaultBase,
 		templates: templates.map((t) => ({ slug: t.slug, name: t.name })),
 		availableLocales,

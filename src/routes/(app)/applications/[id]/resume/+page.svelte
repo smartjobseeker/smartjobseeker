@@ -9,7 +9,7 @@
 	 * tab is its own tab: it is a workspace for one artifact, used in bursts
 	 * while preparing an application. Splitting it also takes the analysis off
 	 * the Overview's load — coverage for every template x version pair, the
-	 * match read, and the relevance scoring behind the exclusion warnings were
+	 * match read, and the relevance scoring behind the base suggestion were
 	 * all being computed to read a note.
 	 *
 	 * One card, not two. The page used to pair a version picker with a tailoring
@@ -36,10 +36,12 @@
 			? {
 					ranker: form.tailored.ranker,
 					targetPages: form.tailored.targetPages,
-					pages: form.tailored.pages
+					pages: form.tailored.pages,
+					changes: form.tailored.changes
 				}
 			: null
 	);
+	let tailoringError = $derived(form && 'tailoringFailed' in form ? form.error : null);
 
 	/**
 	 * What the save reported about the PDF it tried to render alongside it. The
@@ -61,18 +63,15 @@
 	{app}
 	versions={data.versions ?? []}
 	tailored={data.tailored ?? null}
+	document={data.document ?? null}
 	profileMovedOn={data.profileMovedOn ?? false}
-	decisions={data.decisions ?? []}
-	gaps={data.gaps ?? []}
 	items={data.items ?? []}
+	contacts={data.contacts ?? []}
 	wordings={data.wordings ?? []}
 	coverage={data.coverage ?? {}}
 	creditedNotNamed={data.creditedNotNamed ?? []}
 	jobWords={data.jobWords ?? []}
-	skillGroups={data.skillGroups ?? []}
-	exclusions={data.exclusions ?? {}}
 	outOfReach={data.outOfReach ?? {}}
-	heldBackParents={data.heldBackParents ?? {}}
 	defaultBase={data.defaultBase}
 	templates={data.templates ?? []}
 	availableLocales={data.availableLocales ?? []}
@@ -80,7 +79,9 @@
 	anonymousSlugs={data.anonymousSlugs ?? []}
 	anonymityHits={data.anonymityHits ?? null}
 	{profileSlug}
+	tailoringNow={data.tailoringNow ?? null}
 	{lastRun}
+	{tailoringError}
 	specWarning={data.specWarning ?? null}
 	hasJob={!!app.job}
 />

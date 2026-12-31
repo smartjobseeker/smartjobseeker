@@ -6,6 +6,8 @@
 	import { roleDetailDep } from '#lib/project-detail.ts';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import AchievementsList, { type AchievementItem } from '#lib/components/AchievementsList.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
@@ -224,6 +226,7 @@
 			}
 		},
 		onSaved: (v) => {
+			fieldHistory.saved('work_experience', experience.id);
 			// The header above the tabs shows the company and position.
 			void invalidate(roleDetailDep(experience.id));
 			editName = v.name;
@@ -347,16 +350,26 @@
 		     sentences (headline, summary, company description) take the full
 		     width; the short ones share a row. -->
 		<div class="grid grid-cols-1 gap-x-4 gap-y-5 md:grid-cols-2">
-			<div>
-				<label for="edit-name" class={labelClass}>
-					Company name<span class="text-[var(--dash-error)]">*</span>
-				</label>
+			<div class="group/field">
+				<div class="flex items-center justify-between gap-2">
+					<label for="edit-name" class={labelClass}>
+						Company name<span class="text-[var(--dash-error)]">*</span>
+					</label>
+					<FieldHistory
+						entity="work_experience"
+						id={experience.id}
+						field="name"
+						label="Company name"
+						onrestore={(v) => (editName = v)}
+					/>
+				</div>
 				<input type="text" id="edit-name" bind:value={editName} required class={inputClass} />
 			</div>
 
 			<TranslatableField
 				entity="work_experience"
 				id={experience.id}
+				history
 				field="position"
 				label="Position"
 				required
@@ -402,6 +415,7 @@
 				<TranslatableField
 					entity="work_experience"
 					id={experience.id}
+					history
 					field="headline"
 					label="Headline"
 					bind:value={editHeadline}
@@ -414,6 +428,7 @@
 				<TranslatableField
 					entity="work_experience"
 					id={experience.id}
+					history
 					field="summary"
 					label="Role summary"
 					multiline
@@ -432,14 +447,24 @@
 			<TranslatableField
 				entity="work_experience"
 				id={experience.id}
+				history
 				field="location"
 				label="Location"
 				bind:value={editLocation}
 				placeholder="e.g. Amsterdam, NL"
 				hint="Where the company is"
 			/>
-			<div>
-				<label for="edit-website" class={labelClass}>Website</label>
+			<div class="group/field">
+				<div class="flex items-center justify-between gap-2">
+					<label for="edit-website" class={labelClass}>Website</label>
+					<FieldHistory
+						entity="work_experience"
+						id={experience.id}
+						field="website"
+						label="Website"
+						onrestore={(v) => (editWebsite = v)}
+					/>
+				</div>
 				<input
 					type="url"
 					id="edit-website"
@@ -452,6 +477,7 @@
 				<TranslatableField
 					entity="work_experience"
 					id={experience.id}
+					history
 					field="description"
 					label="Company description"
 					bind:value={editDescription}

@@ -2,6 +2,7 @@
 	// What is left to do before the task runs well: what stops it from running, and
 	// signing in to the site, which a run would otherwise stop for.
 	import { resolve } from '$app/paths';
+	import type { Snippet } from 'svelte';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faDesktop,
@@ -24,7 +25,8 @@
 		desktopApp = false,
 		deviceSet = true,
 		onChooseDevice = null,
-		onSignIn
+		onSignIn,
+		belowSignIn
 	}: {
 		blockers: ImportTaskBlocker[];
 		signIn: SignInStep;
@@ -39,6 +41,8 @@
 		/** Goes to the task's device setting. Null when there is nothing to choose. */
 		onChooseDevice?: (() => void) | null;
 		onSignIn: () => void;
+		/** What came of pressing it, when the browser did not open. */
+		belowSignIn?: Snippet;
 	} = $props();
 
 	const needsDevice = $derived(blockers.some((blocker) => blocker.key === 'device'));
@@ -121,6 +125,7 @@
 							{signInOpened ? 'Open the sign-in page again' : 'Sign in now'}
 						{/if}
 					</button>
+					{@render belowSignIn?.()}
 				{/if}
 			</div>
 		</div>

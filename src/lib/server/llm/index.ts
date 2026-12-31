@@ -41,6 +41,15 @@ export { cosineSimilarity, embed, embedBatch, isEmbeddingConfigured } from './em
 export { z } from 'zod';
 
 /**
+ * No call was made: the account may cause no spend now, its plan used up for one.
+ * The message is for its owner. Not in `isFatalLLMError`, which stops work for
+ * everyone, where this is about one account.
+ */
+export class SpendBlockedError extends Error {
+	override name = 'SpendBlockedError';
+}
+
+/**
  * Check if an error is a fatal LLM error that should stop processing.
  * Fatal errors: quota exceeded, authentication failure, rate limiting.
  */

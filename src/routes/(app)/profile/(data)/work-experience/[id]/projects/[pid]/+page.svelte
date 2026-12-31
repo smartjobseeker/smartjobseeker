@@ -24,6 +24,7 @@
 	import ProjectSuggestions from '#lib/components/ProjectSuggestions.svelte';
 	import ProjectInterview from '#lib/components/ProjectInterview.svelte';
 	import { sectionRows } from '#lib/components/section-rows.svelte.ts';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import { SITE_TEMPLATE_TAGS } from '#lib/profile-visibility.ts';
 	import Card from '../../../../../../components/Card.svelte';
 	import TechnologyChips from '../../../../../components/TechnologyChips.svelte';
@@ -56,6 +57,7 @@
 	 */
 	function refresh() {
 		void invalidate(projectDetailDep('work_experience_project', data.project.id));
+		fieldHistory.saved('work_experience_project', data.project.id);
 	}
 
 	// The store (and the technologies list below) start from `data` once, at
@@ -119,6 +121,7 @@
 				<TranslatableField
 					entity="work_experience_project"
 					id={row.id ?? 0}
+					history
 					field="name"
 					autocomplete="off"
 					label="Project Name"
@@ -130,6 +133,7 @@
 				<TranslatableField
 					entity="work_experience_project"
 					id={row.id ?? 0}
+					history
 					field="project_role"
 					autocomplete="off"
 					label="Your role"
@@ -140,6 +144,7 @@
 				/>
 				<ProjectLinkFields
 					idPrefix="proj"
+					history={{ entity: 'work_experience_project', id: data.project.id }}
 					bind:url={() => row.data.url, (v) => set({ url: v })}
 					bind:repoUrl={() => row.data.repo_url, (v) => set({ repo_url: v })}
 					bind:startDate={() => row.data.start_date, (v) => set({ start_date: v })}
@@ -151,6 +156,7 @@
 			<TranslatableField
 				entity="work_experience_project"
 				id={row.id ?? 0}
+				history
 				field="summary"
 				autocomplete="off"
 				label="Summary"
@@ -165,6 +171,7 @@
 			<TranslatableField
 				entity="work_experience_project"
 				id={row.id ?? 0}
+				history
 				field="description"
 				autocomplete="off"
 				label="Description"
@@ -178,6 +185,7 @@
 			<TranslatableField
 				entity="work_experience_project"
 				id={row.id ?? 0}
+				history
 				field="outcome"
 				autocomplete="off"
 				label="Outcome"

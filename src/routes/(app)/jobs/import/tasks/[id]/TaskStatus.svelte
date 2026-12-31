@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Where the task stands, and what it asks of the user.
+	import type { Snippet } from 'svelte';
 	import type { InterventionProps } from './intervention';
 	import type { Run, TimeStyle } from './run-format';
 	import Spinner from '#lib/components/Spinner.svelte';
@@ -27,7 +28,8 @@
 		time,
 		intervention,
 		showForceStop,
-		forceStop
+		forceStop,
+		startsAfter
 	}: {
 		searchTask: PageData['searchTask'];
 		/** Nothing is left that stops it from running. */
@@ -44,6 +46,8 @@
 		intervention: InterventionProps;
 		showForceStop: boolean;
 		forceStop: () => void;
+		/** While queued: which import it waits for. */
+		startsAfter?: Snippet;
 	} = $props();
 
 	const status = $derived(shownStatus(searchTask.status, searchTask.status_message));
@@ -108,7 +112,13 @@
 		</div>
 		<div class="min-w-0">
 			<p class="font-medium text-[var(--dash-text)]">Queued</p>
-			<p class="text-sm text-[var(--dash-text-secondary)]">Waiting in queue to start...</p>
+			<p class="text-sm text-[var(--dash-text-secondary)]">
+				{#if startsAfter}
+					{@render startsAfter()}
+				{:else}
+					Starts automatically
+				{/if}
+			</p>
 		</div>
 	{:else if searchTask.status === 'running'}
 		<div
@@ -138,7 +148,7 @@
 				{#if isMagicLink}
 					Paste the login URL from your email below, then click Continue
 				{:else}
-					Complete the action in the browser view, then click Continue
+					Complete the action in the browser, then click Continue
 				{/if}
 			</p>
 			{#if isVerification && verificationEmailAddress}

@@ -74,6 +74,7 @@ import {
 	applications,
 	cheat_sheets,
 	people,
+	profile_field_variants,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -91,6 +92,7 @@ const KNOWN: Record<string, Record<number, number>> = {
 	tech_skill_category: { 5: 50 },
 	tech_skill: { 61: 601 },
 	side_project: { 9: 90 },
+	work_experience: { 13: 130 },
 	work_experience_project: { 41: 401 }
 };
 const mapEntity = (type: string, id: number) => KNOWN[type]?.[id] ?? null;
@@ -99,7 +101,7 @@ const written = (table: unknown) =>
 	fake.state.inserted.filter((row) => row.table === table).map((row) => row.values);
 
 /** One application with a stage move, a timeline entry, a letter and a version. */
-function queueOneApplication() {
+function queueOneApplication(texts: unknown[] = [], chosen: unknown[] = []) {
 	fake.state.reads.push(
 		// stories
 		[
@@ -146,6 +148,8 @@ function queueOneApplication() {
 		[],
 		// versions made for the application
 		[{ id: 51, profile_id: SOURCE, application_id: 45, slug: 'app-45', name: 'For Acme Corp' }],
+		// text written for it alone
+		texts,
 		// its decisions: one that maps, one about a row the copy does not have
 		[
 			{
@@ -163,7 +167,8 @@ function queueOneApplication() {
 				entity_id: 78,
 				action: 'include',
 				reason: 'Gone since'
-			}
+			},
+			...chosen
 		],
 		// its skill words
 		[{ id: 71, version_id: 51, category_id: 5, name: 'Postgres', before_skill_id: 61 }],
@@ -296,6 +301,47 @@ describe('copyApplicationsAndPrep', () => {
 		expect(written(profile_version_extensions)).toEqual([
 			{ extender_id: versionId, extended_id: 800 }
 		]);
+	});
+
+	it('takes along the text written for that version alone, and that it prints it', async () => {
+		const text = {
+			id: 81,
+			profile_id: SOURCE,
+			version_id: 51,
+			entity_type: 'work_experience',
+			entity_id: 13,
+			field: 'position',
+			value: 'Backend engineer'
+		};
+		const chosen = { version_id: 51, entity_type: 'profile_field_variant', action: 'include' };
+		queueOneApplication(
+			[text, { ...text, id: 82, entity_id: 14 }],
+			[
+				{ ...chosen, id: 63, entity_id: 81 },
+				{ ...chosen, id: 64, entity_id: 82 }
+			]
+		);
+		const copied = await copyApplicationsAndPrep(SOURCE, TARGET, mapEntity);
+
+		const versionId = fake.state.inserted.find((row) => row.table === profile_versions)!.id;
+		const textId = fake.state.inserted.find((row) => row.table === profile_field_variants)!.id;
+		// The role of the second one is not in the copy.
+		expect(written(profile_field_variants)).toEqual([
+			{
+				profile_id: TARGET,
+				version_id: versionId,
+				entity_type: 'work_experience',
+				entity_id: 130,
+				field: 'position',
+				value: 'Backend engineer'
+			}
+		]);
+		expect(written(profile_version_overrides)).toContainEqual({
+			...chosen,
+			version_id: versionId,
+			entity_id: textId
+		});
+		expect(copied.droppedDecisions).toBe(2);
 	});
 
 	it('leaves a library version’s slug alone in the record of what was sent', async () => {

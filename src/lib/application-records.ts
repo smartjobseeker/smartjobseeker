@@ -90,23 +90,6 @@ export function getRecordTypeLabel(type: string | null): string {
 	return recordTypes.find((t) => t.value === type)?.label || 'Note / update';
 }
 
-/** Tailwind classes per type, mirroring the status-pill treatment elsewhere. */
-export const recordTypeColors: Record<string, string> = {
-	message: 'bg-teal-100 text-teal-700',
-	interview_recap: 'bg-blue-100 text-blue-700',
-	feedback: 'bg-amber-100 text-amber-700',
-	assessment: 'bg-indigo-100 text-indigo-700',
-	transcript: 'bg-purple-100 text-purple-700',
-	offer: 'bg-emerald-100 text-emerald-700',
-	contract: 'bg-green-100 text-green-800',
-	research: 'bg-slate-100 text-slate-700',
-	note: 'bg-gray-100 text-gray-700'
-};
-
-export function getRecordTypeColor(type: string | null): string {
-	return recordTypeColors[type || 'note'] || recordTypeColors.note;
-}
-
 /**
  * Today, as the `event_date` column wants it.
  *

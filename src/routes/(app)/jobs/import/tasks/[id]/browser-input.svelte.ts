@@ -143,13 +143,6 @@ export function browserInput(taskId: () => number, runId: () => number | null) {
 		}
 	}
 
-	function reset() {
-		typeTextValue = '';
-		typeTextMessage = null;
-		navigateUrlValue = '';
-		navigateUrlMessage = null;
-	}
-
 	return {
 		get typeTextValue() {
 			return typeTextValue;
@@ -181,8 +174,7 @@ export function browserInput(taskId: () => number, runId: () => number | null) {
 		sendTypeText,
 		submitBrowserForm,
 		clearBrowserInput,
-		sendNavigateUrl,
-		reset
+		sendNavigateUrl
 	};
 }
 

@@ -133,6 +133,28 @@ describe('sectionRows', () => {
 		expect(sent.filter((r) => r.method === 'POST')).toHaveLength(1);
 	});
 
+	it('sends what was typed while a new row was being created', async () => {
+		let land = () => {};
+		vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+			sent.push({ url, method: init?.method ?? 'GET', body: JSON.parse(init?.body as string) });
+			return new Promise<Response>((resolve) => {
+				land = () => resolve({ ok: true, json: () => Promise.resolve({ id: 99 }) } as Response);
+			});
+		});
+		const store = makeStore();
+		const row = store.add();
+		store.update(row, { name: 'Mig' });
+		store.update(row, { name: 'Migration' });
+		await settle();
+		land();
+		await settle();
+
+		expect(sent.map((r) => [r.method, r.body?.name, r.body?.expected])).toEqual([
+			['POST', 'Mig', undefined],
+			['PATCH', 'Migration', { name: 'Mig' }]
+		]);
+	});
+
 	it('patches only what changed', async () => {
 		const store = makeStore([{ id: 1, name: 'Migration' }]);
 		const [row] = store.rows;

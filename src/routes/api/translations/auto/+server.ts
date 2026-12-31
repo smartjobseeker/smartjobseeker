@@ -6,7 +6,13 @@ import { profile_translations } from '#lib/server/db/schema.ts';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { getSelectedProfileId } from '#lib/server/profile/selected-profile.ts';
 import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
-import { collectTranslatable } from '#lib/server/profile/translations.ts';
+import { collectTranslatable, storeTranslation } from '#lib/server/profile/translations.ts';
+import {
+	historyEntityOf,
+	inLanguage,
+	recordOverlayEdits,
+	type OverlayChange
+} from '#lib/server/profile/overlay-history.ts';
 import { touchProfile } from '#lib/server/profile/touch-profile.ts';
 import {
 	translateFields,
@@ -96,7 +102,6 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 		error(502, 'Translation service failed');
 	}
 
-	const now = new Date();
 	const written: Array<{
 		entity: string;
 		id: number;
@@ -105,32 +110,23 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 		value: string;
 	}> = [];
 
+	/** What to log, one change per item. */
+	const replaced = new Map<string, { entity: string; id: number; changes: OverlayChange[] }>();
+
 	for (let i = 0; i < targets.length; i++) {
 		const value = translated.get(i);
 		if (!value) continue;
 		const t = targets[i];
-		await db
-			.insert(profile_translations)
-			.values({
-				profile_id: profileId,
-				entity_type: t.entity,
-				entity_id: t.id,
-				field: t.field,
-				locale,
-				value,
-				date_created: now,
-				date_updated: now
-			})
-			.onConflictDoUpdate({
-				target: [
-					profile_translations.profile_id,
-					profile_translations.entity_type,
-					profile_translations.entity_id,
-					profile_translations.field,
-					profile_translations.locale
-				],
-				set: { value, date_updated: now }
-			});
+		const at = { entity: t.entity, id: t.id, field: t.field, locale };
+		const before = await storeTranslation(profileId, at, value);
+		// A first translation replaces nothing. One for every field of a profile
+		// would push everything else off Recent Changes.
+		if (single || before !== null) {
+			const key = `${t.entity}:${t.id}`;
+			const item = replaced.get(key) ?? { entity: t.entity, id: t.id, changes: [] };
+			item.changes.push({ field: inLanguage(t.field, locale), before, after: value.trim() });
+			replaced.set(key, item);
+		}
 		written.push({
 			entity: t.entity,
 			id: t.id,
@@ -138,6 +134,11 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 			locale,
 			value
 		});
+	}
+
+	for (const { entity, id, changes } of replaced.values()) {
+		const owner = historyEntityOf(entity);
+		if (owner) await recordOverlayEdits({ entity: owner, id, profileId }, changes);
 	}
 
 	if (written.length > 0) await touchProfile(profileId);

@@ -101,4 +101,55 @@ describe('highlights page', () => {
 		expect(row('Consulting').textContent).toContain('not one the portfolio site has');
 		expect(row('Application development').textContent).not.toContain('not one');
 	});
+
+	describe('editing a line', () => {
+		let written: { url: string; body: unknown }[];
+		beforeEach(() => {
+			written = [];
+			vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+				if (init?.method === 'PATCH') written.push({ url, body: JSON.parse(String(init.body)) });
+				return new Response('{}');
+			});
+		});
+
+		async function open() {
+			renderPage();
+			await fireEvent.click(within(contactFor()).getAllByLabelText('Edit')[0]);
+			const text = screen.getByLabelText(/^Text/) as HTMLInputElement;
+			await fireEvent.pointerDown(text);
+			return text;
+		}
+
+		test('saves it without a Save button, and only what changed', async () => {
+			const text = await open();
+			await fireEvent.input(text, { target: { value: 'App development' } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+			await waitFor(() =>
+				expect(written).toEqual([
+					{
+						url: '/api/profile-section/highlight/2',
+						body: { text: 'App development', expected: { text: 'Application development' } }
+					}
+				])
+			);
+			expect(within(contactFor()).getByText('App development')).toBeTruthy();
+		});
+
+		test('an emptied text is not saved, and comes back on Done', async () => {
+			const text = await open();
+			await fireEvent.input(text, { target: { value: '' } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+			expect(within(contactFor()).getByText('Application development')).toBeTruthy();
+			expect(written).toEqual([]);
+		});
+
+		test('Undo puts the old text back in the box', async () => {
+			const text = await open();
+			await fireEvent.input(text, { target: { value: 'App development' } });
+			await fireEvent.blur(text);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+			await waitFor(() => expect(text.value).toBe('Application development'));
+			expect(written.at(-1)?.body).toMatchObject({ text: 'Application development' });
+		});
+	});
 });

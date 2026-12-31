@@ -14,7 +14,9 @@ import { type Args, type ReadActor, type ToolResult, argInt, ok } from './result
 
 export async function listChanges(args: Args, key: ReadActor): Promise<ToolResult> {
 	const requested = argInt(args, 'limit') ?? 20;
-	const entries = await readEditLog(key.profileId, Math.min(Math.max(requested, 1), 50));
+	const entries = await readEditLog(key.profileId, Math.min(Math.max(requested, 1), 50), {
+		forAgent: true
+	});
 
 	const changes = entries.map((e) => ({
 		change_id: e.id,

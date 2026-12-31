@@ -2,7 +2,7 @@
  * What the job list shows of the jobs someone marked, against a real database:
  * a scratch database built from the migrations, and the page's own query.
  *
- * - a job marked Not interested is in no list but the one that asks for it,
+ * - a hidden job is in no list but the one that asks for it,
  *   and each list says how many it left out;
  * - a marked job that was never scored is still found under its mark, or
  *   leaving it out of All would make it unreachable;

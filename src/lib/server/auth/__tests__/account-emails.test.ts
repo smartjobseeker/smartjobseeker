@@ -80,6 +80,14 @@ describe('inviteMail', () => {
 		expect(mail.html).not.toContain('sharing');
 	});
 
+	it('says what the product does, for someone who has not heard of it', () => {
+		const mail = inviteMail({ to: 'a@example.com', token: 'abc', days: 30 });
+		expect(mail.html).toContain('scores each one against your profile');
+		expect(mail.html).toContain('the CV and letter');
+		// No "the beta is free": self-hosted instances send this mail too.
+		expect(mail.html).not.toMatch(/beta|free/i);
+	});
+
 	it('names the plan and the devices that come with it', () => {
 		const mail = inviteMail({
 			to: 'a@example.com',

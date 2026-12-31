@@ -7,6 +7,8 @@
 	import { faArrowLeft, faQuoteLeft } from '@fortawesome/free-solid-svg-icons';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import TranslatableField from '#lib/components/TranslatableField.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
@@ -74,6 +76,7 @@
 			}
 		},
 		onSaved: (v) => {
+			fieldHistory.saved('reference', reference.id);
 			editAuthor = v.author;
 			editAuthorPosition = v.authorPosition;
 			editAuthorEmail = v.authorEmail;
@@ -126,10 +129,19 @@
 	<Card padding="lg">
 		<div class="space-y-4">
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-				<div>
-					<label for="edit-author" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Author Name <span class="text-[var(--dash-error)]">*</span>
-					</label>
+				<div class="group/field">
+					<div class="mb-1 flex items-center justify-between gap-2">
+						<label for="edit-author" class="block text-sm font-medium text-[var(--dash-text)]">
+							Author Name <span class="text-[var(--dash-error)]">*</span>
+						</label>
+						<FieldHistory
+							entity="reference"
+							id={reference.id}
+							field="author"
+							label="Author Name"
+							onrestore={(v) => (editAuthor = v)}
+						/>
+					</div>
 					<input
 						type="text"
 						id="edit-author"
@@ -142,16 +154,26 @@
 				<TranslatableField
 					entity="reference"
 					id={reference.id}
+					history
 					field="author_position"
 					label="Position"
 					bind:value={editAuthorPosition}
 					placeholder="e.g., CTO at Company Inc."
 				/>
 
-				<div>
-					<label for="edit-email" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Email Address
-					</label>
+				<div class="group/field">
+					<div class="mb-1 flex items-center justify-between gap-2">
+						<label for="edit-email" class="block text-sm font-medium text-[var(--dash-text)]">
+							Email Address
+						</label>
+						<FieldHistory
+							entity="reference"
+							id={reference.id}
+							field="author_email"
+							label="Email Address"
+							onrestore={(v) => (editAuthorEmail = v)}
+						/>
+					</div>
 					<input
 						type="email"
 						id="edit-email"
@@ -162,10 +184,19 @@
 					/>
 				</div>
 
-				<div>
-					<label for="edit-phone" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-						Phone Number
-					</label>
+				<div class="group/field">
+					<div class="mb-1 flex items-center justify-between gap-2">
+						<label for="edit-phone" class="block text-sm font-medium text-[var(--dash-text)]">
+							Phone Number
+						</label>
+						<FieldHistory
+							entity="reference"
+							id={reference.id}
+							field="author_phone"
+							label="Phone Number"
+							onrestore={(v) => (editAuthorPhone = v)}
+						/>
+					</div>
 					<input
 						type="tel"
 						id="edit-phone"
@@ -185,6 +216,7 @@
 			<TranslatableField
 				entity="reference"
 				id={reference.id}
+				history
 				field="text"
 				label="Reference Text"
 				multiline

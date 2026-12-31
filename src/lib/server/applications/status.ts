@@ -40,6 +40,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { application_status_log, applications } from '#lib/server/db/schema.ts';
 import {
 	markApplicationTextsSent,
+	moveApplicationTextsSent,
 	unmarkApplicationTextsSent,
 	type SendOptions,
 	type SentMarks
@@ -311,6 +312,12 @@ export async function writeApplicationStatus(
 		 * take back.
 		 */
 		collapseInitialEntry?: boolean;
+		/**
+		 * A move back to Preparing says it never went out, so the applied date goes,
+		 * and the "sent" on its letters and answers with it. Set where the applicant
+		 * says it themselves: an undo could not put the date back.
+		 */
+		clearAppliedDate?: boolean;
 	} & SendOptions = {}
 ): Promise<StatusWriteResult | null> {
 	const existing = await db.query.applications.findFirst({
@@ -347,6 +354,16 @@ export async function writeApplicationStatus(
 	// timezone and can land a day either side of the one meant.
 	const appliedDateSet = !existing.application_sent_date && saysSent(after) ? today() : null;
 
+	// Only for a move to it: a note on one that was at Preparing, or that has no
+	// stage at all, says nothing about the day.
+	const notSentAfterAll =
+		opts.clearAppliedDate &&
+		after.status === 'applying' &&
+		after.step === 'Preparing' &&
+		before.step !== 'Preparing'
+			? existing.application_sent_date
+			: null;
+
 	await db
 		.update(applications)
 		.set({
@@ -354,12 +371,14 @@ export async function writeApplicationStatus(
 			status_step: after.step,
 			interview_rounds: after.rounds,
 			...(appliedDateSet ? { application_sent_date: appliedDateSet } : {}),
+			...(notSentAfterAll ? { application_sent_date: null } : {}),
 			date_updated: now
 		})
 		.where(and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)));
 
 	// Its letters and answers went out with it, as they read now.
 	if (appliedDateSet) await markApplicationTextsSent(applicationId, appliedDateSet, opts);
+	if (notSentAfterAll) await moveApplicationTextsSent(applicationId, notSentAfterAll, null);
 
 	if (!isLoggedChange(before, after) && !next.description) {
 		return { from: existing.status, logId: null, replaced: false, appliedDateSet };
@@ -405,6 +424,43 @@ export async function writeApplicationStatus(
 		.returning({ id: application_status_log.id });
 
 	return { from: existing.status, logId: logged.id, replaced: false, appliedDateSet };
+}
+
+/** Why this cannot be the day they applied, or null when it can. */
+export function appliedDateError(on: unknown, now: string = today()): string | null {
+	const day = typeof on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(on) ? new Date(on) : null;
+	// A day that is not there, February 30, comes back as another one or none.
+	if (!day || isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== on) {
+		return 'The day you applied has to be a date.';
+	}
+	return (on as string) > now ? 'The day you applied cannot be in the future.' : null;
+}
+
+/**
+ * Put right the day an application went out. Not an event of its own, so the
+ * timeline gets no row. False when the id is not theirs.
+ */
+export async function writeAppliedDate(
+	applicationId: number,
+	profileId: number,
+	on: string
+): Promise<boolean> {
+	const mine = and(eq(applications.id, applicationId), eq(applications.profile_id, profileId));
+	const existing = await db.query.applications.findFirst({
+		where: mine,
+		columns: { application_sent_date: true }
+	});
+	if (!existing) return false;
+	const from = existing.application_sent_date;
+	if (from === on) return true;
+
+	await db
+		.update(applications)
+		.set({ application_sent_date: on, date_updated: new Date() })
+		.where(mine);
+	if (from) await moveApplicationTextsSent(applicationId, from, on);
+	else await markApplicationTextsSent(applicationId, on);
+	return true;
 }
 
 /**

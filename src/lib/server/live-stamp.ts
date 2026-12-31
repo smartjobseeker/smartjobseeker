@@ -104,7 +104,9 @@ async function readChanges(
 				lastByAgent: sql<
 					number | null
 				>`max(${capability_edits.id}) filter (where ${capability_edits.source} <> 'ui')`,
-				reverted: sql<string | null>`max(${capability_edits.reverted_at})::text`
+				reverted: sql<string | null>`max(${capability_edits.reverted_at})::text`,
+				// A save that joins the session before it moves no id.
+				joined: sql<string | null>`max(${capability_edits.date_updated})::text`
 			})
 			.from(capability_edits)
 			.where(inArray(capability_edits.profile_id, owned)),
@@ -123,7 +125,7 @@ async function readChanges(
 	const e = edits[0];
 	const join = (parts: unknown[]) => parts.map((part) => part ?? '').join(':');
 	return {
-		changes: join([profileId, r?.pending, r?.last, r?.decided, e?.last, e?.reverted]),
+		changes: join([profileId, r?.pending, r?.last, r?.decided, e?.last, e?.reverted, e?.joined]),
 		applied: join([profileId, e?.lastByAgent, e?.reverted]),
 		printed: join([profileId, printed[0]?.profile, printed[0]?.versions])
 	};

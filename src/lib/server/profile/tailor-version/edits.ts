@@ -2,7 +2,7 @@
  * The applicant's own changes to an application's version.
  */
 import { and, eq } from 'drizzle-orm';
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import {
 	applications,
 	profile_version_overrides,
@@ -11,21 +11,34 @@ import {
 } from '#lib/server/db/schema.ts';
 import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
-import { undoneDecision } from '#lib/tailoring.ts';
 import {
 	isPrintedVariantField,
-	sameWording,
 	variantFieldLabel,
 	variantsForTarget,
 	type VariantEntity
 } from '#lib/field-variants.ts';
 import {
 	createFieldVariant,
+	deleteVersionText,
 	isVariantOwned,
 	listFieldVariants,
+	rewriteVersionText,
 	ownFieldText,
 	setVersionWording
 } from '#lib/server/profile/field-variants.ts';
+import {
+	chainToggles,
+	CONTACT_FIELDS,
+	otherContactFields,
+	withContact
+} from '#lib/resume-contact-fields.ts';
+import { holdVersions } from '#lib/server/profile/anonymity.ts';
+import {
+	removeStoredPdfs,
+	storedPdfs,
+	type StoredPdfs
+} from '#lib/server/profile/stored-version-pdfs.ts';
+import { versionChain } from '#lib/server/profile/skill-words.ts';
 import { provenanceFor } from '#lib/match-provenance.ts';
 import { type ProfileRow, text, asStringArray } from './shared';
 import { upsertTailoredVersion, defaultBaseSlug } from './store';
@@ -34,12 +47,10 @@ import { jobMatchRead } from './decisions';
 /**
  * Whether this profile holds the item an override is about to name.
  *
- * An override names its item by id alone, and the review diff prints the item's
- * text by looking that id up with no profile in the question (see
- * describeOverrides). A row written for somebody else's bullet would put their
- * words on this applicant's page. The renderer is scoped by the tree and prints
- * nothing for it, which is how the gap went unnoticed. A wording's owner is
- * checked the same way, where the row is written rather than where it is read.
+ * An override names its item by id alone, so a row can be written for somebody
+ * else's bullet. The renderer is scoped by the tree and prints nothing for it,
+ * which is how a gap here would go unnoticed. A wording's owner is checked the
+ * same way, where the row is written rather than where it is read.
  */
 function profileHoldsItem(profile: ProfileRow, entityType: string, entityId: number): boolean {
 	const holds = (list: ReadonlyArray<{ id: number }> | null | undefined) =>
@@ -87,8 +98,7 @@ function profileHoldsItem(profile: ProfileRow, entityType: string, entityId: num
  * sidecar a pure diff, and it made "put it back" the one choice a regeneration
  * could overrule: the run had hidden a bullet once, nothing stood in its way,
  * and it hid it again. A row that agrees with the base is how the applicant says
- * "I looked at this one", which is the one thing a run has to respect. The
- * review tells those rows apart from changes (see `keptAsBase`).
+ * "I looked at this one", which is the one thing a run has to respect.
  */
 export async function setItemStateForApplication(opts: {
 	profileId: number;
@@ -97,8 +107,11 @@ export async function setItemStateForApplication(opts: {
 	entityType: string;
 	entityId: number;
 	on: boolean;
+	/** The hidden role or group it is in, shown along with it: it can't print without. */
+	within?: { entityType: string; entityId: number } | null;
 }): Promise<{ versionSlug: string; created: boolean }> {
 	const { profileId, applicationId, baseSlug, entityType, entityId, on } = opts;
+	const within = on ? (opts.within ?? null) : null;
 
 	// A wording is the one entity here that is not reachable from the profile
 	// tree below, so it is checked on its own. Picks made from the version page
@@ -117,6 +130,9 @@ export async function setItemStateForApplication(opts: {
 		entityType !== OVERRIDE_ENTITIES.fieldVariant &&
 		!profileHoldsItem(profile, entityType, entityId)
 	) {
+		throw new Error('Item not found');
+	}
+	if (within && !profileHoldsItem(profile, within.entityType, within.entityId)) {
 		throw new Error('Item not found');
 	}
 
@@ -148,28 +164,99 @@ export async function setItemStateForApplication(opts: {
 	const now = new Date();
 	const action = on ? 'include' : 'exclude';
 	const reason = on ? 'you chose to show this' : 'you chose to hide this';
-	await db
-		.insert(profile_version_overrides)
-		.values({
-			version_id: versionId,
-			entity_type: entityType,
-			entity_id: entityId,
-			action,
-			reason,
-			source: 'user',
-			date_created: now,
-			date_updated: now
-		})
-		.onConflictDoUpdate({
-			target: [
-				profile_version_overrides.version_id,
-				profile_version_overrides.entity_type,
-				profile_version_overrides.entity_id
-			],
-			set: { action, sort: null, reason, source: 'user', date_updated: now }
-		});
+	const row = (type: string, id: number) => ({
+		version_id: versionId,
+		entity_type: type,
+		entity_id: id,
+		action,
+		reason,
+		source: 'user',
+		date_created: now,
+		date_updated: now
+	});
+	const item = row(entityType, entityId);
+	const insert = db.insert(profile_version_overrides);
+	await (
+		within ? insert.values([row(within.entityType, within.entityId), item]) : insert.values(item)
+	).onConflictDoUpdate({
+		target: [
+			profile_version_overrides.version_id,
+			profile_version_overrides.entity_type,
+			profile_version_overrides.entity_id
+		],
+		set: { action, sort: null, reason, source: 'user', date_updated: now }
+	});
 
 	return { versionSlug, created: !existing };
+}
+
+/**
+ * Show or hide one contact detail on this application's version, creating that
+ * version if it does not exist yet, as a toggle does.
+ *
+ * Kept in the version's `toggles`, as on a general version
+ * (resume-contact-fields.ts), and not stamped on it: `date_updated` says when a
+ * run last decided this document.
+ *
+ * Hiding one takes down every PDF stored for the version in the same step, since
+ * they still show it. They come back as `takenDown`, for the caller to make again.
+ */
+export async function setContactForApplication(opts: {
+	profileId: number;
+	applicationId: number;
+	baseSlug: string;
+	key: string;
+	on: boolean;
+}): Promise<{ versionSlug: string; created: boolean; takenDown: StoredPdfs[] }> {
+	const { profileId, applicationId, baseSlug, key, on } = opts;
+	const profile = await getProfileByIdentifier(profileId);
+	if (!profile) throw new Error('Profile not found');
+	const known = [...CONTACT_FIELDS, ...otherContactFields(profile.other_profiles)];
+	if (!known.some((field) => field.key === key)) throw new Error('Contact detail not found');
+
+	const application = await db.query.applications.findFirst({
+		where: and(eq(applications.id, applicationId), eq(applications.profile_id, profileId)),
+		with: { job: { columns: { title: true, company: true } } }
+	});
+	if (!application) throw new Error('Application not found');
+
+	return inDirectTransaction(async () => {
+		// A PDF being stored waits for this, or sees it.
+		await holdVersions(profileId, 'update');
+		const existing = await db.query.profile_versions.findFirst({
+			where: and(
+				eq(profile_versions.profile_id, profileId),
+				eq(profile_versions.application_id, applicationId)
+			),
+			columns: { id: true, slug: true }
+		});
+		const versionId =
+			existing?.id ??
+			(await upsertTailoredVersion({
+				profileId,
+				applicationId,
+				baseSlug,
+				jobTitle: text(application.job?.title),
+				company: text(application.job?.company)
+			}));
+
+		const versions = await db.query.profile_versions.findMany({
+			where: eq(profile_versions.profile_id, profileId),
+			columns: { id: true, toggles: true },
+			with: { extension_links: { columns: { extended_id: true } } }
+		});
+		const togglesOf = (id: number) => versions.find((version) => version.id === id)?.toggles;
+		const inherited = chainToggles(versionChain(versions, versionId).slice(1).map(togglesOf));
+		await db
+			.update(profile_versions)
+			.set({ toggles: withContact(togglesOf(versionId), key, on, inherited) })
+			.where(eq(profile_versions.id, versionId));
+
+		const versionSlug = existing?.slug ?? tailoredSlugFor(applicationId);
+		const takenDown = on ? [] : await storedPdfs(profileId, [versionSlug]);
+		if (!on) await removeStoredPdfs(profileId, [versionSlug]);
+		return { versionSlug, created: !existing, takenDown };
+	});
 }
 
 /**
@@ -181,18 +268,13 @@ export async function setItemStateForApplication(opts: {
  * text written here. Written text is the case this exists for: an agency asks
  * for a title for this one job. Without it that meant going to the profile to
  * add an alternative, then to the version to pick it — two pages for one
- * intent, and for a title on three roles, six. Here the text is saved as a
- * wording of that field and picked for this job in one step, so it is also in
- * the list the next time a job wants it.
+ * intent, and for a title on three roles, six. Here the text is saved for this
+ * job's version alone and picked in one step. It is not offered to other jobs,
+ * writing it again changes it, and choosing anything else drops it.
  *
  * Text that is already one of the field's wordings picks that one rather than
  * adding a copy, and text that is the profile's own value picks nothing: the
  * list should not grow a second entry for a title typed twice.
- *
- * A new wording is named after the company it was written for, and its "when
- * to use it" note says the kind of role, because that is all that is known
- * about when it applies and it is what a later tailoring run has to match a
- * job against. Both are the applicant's to change on the profile.
  */
 export async function setWordingForApplication(opts: {
 	profileId: number;
@@ -221,44 +303,11 @@ export async function setWordingForApplication(opts: {
 	if (!application) throw new Error('Application not found');
 
 	const what = variantFieldLabel(entity, field).toLowerCase();
-	const options = variantsForTarget(await listFieldVariants(profileId), entity, entityId, field);
-	let variantId: number | null;
-	let reason: string;
-	if (choice === null) {
-		variantId = null;
-		reason = `you chose your own ${what} for this job`;
-	} else if (typeof choice === 'number') {
-		// Checked before a version is made for it: the id is the form's, and a
-		// wording of another field would otherwise leave an empty version behind.
-		if (!options.some((v) => v.id === choice)) throw new Error('Wording not found');
-		variantId = choice;
-		reason = `you chose this ${what} for this job`;
-	} else {
-		const written = choice.text.trim();
-		if (!written) throw new Error('Write the wording first.');
-		const existing = options.find((v) => sameWording(v.value, written));
-		if (sameWording(own, written)) {
-			variantId = null;
-			reason = `you chose your own ${what} for this job`;
-		} else if (existing) {
-			variantId = existing.id;
-			reason = `you chose this ${what} for this job`;
-		} else {
-			const jobTitle = text(application.job?.title).trim();
-			const created = await createFieldVariant({
-				profileId,
-				entity,
-				entityId,
-				field,
-				label: (text(application.job?.company).trim() || jobTitle || 'For one job').slice(0, 255),
-				value: written,
-				note: jobTitle ? `roles like ${jobTitle}` : null
-			});
-			variantId = created.id;
-			reason = `you wrote this ${what} for this job`;
-		}
-	}
-
+	// Compared to the letter: a capital put right on the page is a change. A form
+	// sends its line breaks as CRLF.
+	const plain = (value: string) => value.replace(/\r\n?/g, '\n').trim();
+	const written = choice !== null && typeof choice === 'object' ? plain(choice.text) : null;
+	if (written === '') throw new Error('Write the wording first.');
 	const existingVersion = await db.query.profile_versions.findFirst({
 		where: and(
 			eq(profile_versions.profile_id, profileId),
@@ -266,6 +315,19 @@ export async function setWordingForApplication(opts: {
 		),
 		columns: { id: true, slug: true }
 	});
+	const options = variantsForTarget(
+		await listFieldVariants(profileId, {
+			ofVersions: existingVersion ? [existingVersion.id] : []
+		}),
+		entity,
+		entityId,
+		field
+	);
+	// Checked before a version is made for it: the id is the form's, and a
+	// wording of another field would otherwise leave an empty version behind.
+	if (typeof choice === 'number' && !options.some((v) => v.id === choice)) {
+		throw new Error('Wording not found');
+	}
 	const versionId =
 		existingVersion?.id ??
 		(await upsertTailoredVersion({
@@ -277,7 +339,41 @@ export async function setWordingForApplication(opts: {
 		}));
 	const versionSlug = existingVersion?.slug ?? tailoredSlugFor(applicationId);
 
-	const written = await setVersionWording({
+	/** The text written for this job before, which is rewritten rather than added to. */
+	const mine = options.find((v) => v.version_id === versionId);
+	let variantId: number | null;
+	let reason = `you chose this ${what} for this job`;
+	if (written === null) {
+		variantId = typeof choice === 'number' ? choice : null;
+	} else if (plain(own) === written) {
+		variantId = null;
+	} else {
+		variantId =
+			options.find((v) => v !== mine && plain(v.value) === written)?.id ?? mine?.id ?? null;
+		if (variantId === null) {
+			const created = await createFieldVariant({
+				profileId,
+				entity,
+				entityId,
+				field,
+				label: (
+					text(application.job?.company).trim() ||
+					text(application.job?.title).trim() ||
+					'For one job'
+				).slice(0, 255),
+				value: written,
+				versionId
+			});
+			variantId = created.id;
+			reason = `you wrote this ${what} for this job`;
+		} else if (variantId === mine?.id) {
+			await rewriteVersionText(variantId, written);
+			reason = `you wrote this ${what} for this job`;
+		}
+	}
+	if (variantId === null) reason = `you chose your own ${what} for this job`;
+
+	const set = await setVersionWording({
 		profileId,
 		versionId,
 		entity,
@@ -286,7 +382,8 @@ export async function setWordingForApplication(opts: {
 		variantId,
 		reason
 	});
-	if (!written) throw new Error('Wording not found');
+	if (!set) throw new Error('Wording not found');
+	if (mine && variantId !== mine.id) await deleteVersionText(mine.id);
 
 	return { versionSlug, created: !existingVersion };
 }
@@ -453,126 +550,5 @@ export async function removeSkillWordForApplication(opts: {
 				eq(profile_version_skill_words.version_id, version.id)
 			)
 		);
-	return { versionSlug: version.slug };
-}
-
-/**
- * Put one item back on the version already tailored for this application.
- *
- * The one-click fixes in the page's checks ("Put it back", a required skill the
- * document hides) are only offered once that version is the one being sent, so
- * unlike a toggle this never creates a version. A missing one means the page is
- * out of date, and making one here would record a document nobody looked at.
- */
-export async function includeInTailoredVersion(opts: {
-	profileId: number;
-	applicationId: number;
-	entityType: string;
-	entityId: number;
-}): Promise<{ versionSlug: string | null }> {
-	const { profileId, applicationId, entityType, entityId } = opts;
-
-	const profile = await getProfileByIdentifier(profileId);
-	if (!profile) throw new Error('Profile not found');
-	if (!profileHoldsItem(profile, entityType, entityId)) throw new Error('Item not found');
-
-	const version = await db.query.profile_versions.findFirst({
-		where: and(
-			eq(profile_versions.profile_id, profileId),
-			eq(profile_versions.application_id, applicationId)
-		),
-		columns: { id: true, slug: true }
-	});
-	if (!version) throw new Error('No tailored version for this application');
-
-	const now = new Date();
-	await db
-		.insert(profile_version_overrides)
-		.values({
-			version_id: version.id,
-			entity_type: entityType,
-			entity_id: entityId,
-			action: 'include',
-			reason: 'you asked for this back',
-			source: 'user',
-			date_created: now,
-			date_updated: now
-		})
-		.onConflictDoUpdate({
-			target: [
-				profile_version_overrides.version_id,
-				profile_version_overrides.entity_type,
-				profile_version_overrides.entity_id
-			],
-			set: {
-				action: 'include',
-				sort: null,
-				reason: 'you asked for this back',
-				source: 'user',
-				date_updated: now
-			}
-		});
-
-	return { versionSlug: version.slug };
-}
-
-/**
- * Take back one decision on this application's version, and keep it taken back.
- *
- * Tailoring's decisions are reversed into the applicant's own. Deleting the row,
- * which is what this used to do, returned the item to the base and left the
- * next regeneration free to make the same call again, so an "Undo" held only
- * until somebody pressed Regenerate. What the reversal is depends on what was
- * decided; see `undoneDecision`.
- *
- * The applicant's own decision is deleted instead. It is theirs to take back,
- * and what the item falls back to is the base as it stands.
- */
-export async function undoDecision(opts: {
-	profileId: number;
-	applicationId: number;
-	decisionId: number;
-}): Promise<{ versionSlug: string | null }> {
-	const { profileId, applicationId, decisionId } = opts;
-
-	// Ownership: the row must belong to a version owned by THIS application,
-	// which must belong to the selected profile.
-	const version = await db.query.profile_versions.findFirst({
-		where: and(
-			eq(profile_versions.profile_id, profileId),
-			eq(profile_versions.application_id, applicationId)
-		),
-		columns: { id: true, slug: true }
-	});
-	if (!version) throw new Error('No tailored version for this application');
-
-	const thisRow = () =>
-		and(
-			eq(profile_version_overrides.id, decisionId),
-			eq(profile_version_overrides.version_id, version.id)
-		);
-	const row = await db.query.profile_version_overrides.findFirst({
-		where: thisRow(),
-		columns: { id: true, entity_type: true, action: true, sort: true, source: true }
-	});
-	// Already gone, from a second tab or a regeneration in between.
-	if (!row) return { versionSlug: version.slug };
-
-	if (row.source === 'user') {
-		await db.delete(profile_version_overrides).where(thisRow());
-		return { versionSlug: version.slug };
-	}
-
-	const undone = undoneDecision(row);
-	await db
-		.update(profile_version_overrides)
-		.set({
-			action: undone.action,
-			sort: null,
-			reason: undone.reason,
-			source: 'user',
-			date_updated: new Date()
-		})
-		.where(thisRow());
 	return { versionSlug: version.slug };
 }

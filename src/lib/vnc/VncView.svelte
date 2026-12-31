@@ -10,6 +10,9 @@ A paste puts the text on the remote clipboard first and then presses Ctrl+V
 there, so the remote browser does a real paste into whatever has focus. The
 encoding and the shortcuts are in `clipboard.ts`, with why.
 
+With `viewOnly` it shows the browser and passes nothing on. On a touch screen a
+Keyboard button brings up the on-screen keyboard, which a canvas does not.
+
 The Paste button is in a bar above the picture, not on top of it: there it
 would cover the remote browser's tabs and address bar.
 
@@ -22,7 +25,9 @@ It fills its parent, which sets the size.
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faPaste, faRotateRight } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
-	import { VIEW_EXPIRED, VIEW_TAKEN_BACK } from './close-codes.ts';
+	import { VIEW_ELSEWHERE, VIEW_EXPIRED, VIEW_TAKEN_BACK } from './close-codes.ts';
+	import SoftKeyboard from './SoftKeyboard.svelte';
+	import { XK_BACKSPACE, keysymFor } from './soft-keys.ts';
 	import { clipboardShortcut, fromCutText, isMacPlatform, toCutText } from './clipboard.ts';
 
 	interface Props {
@@ -39,9 +44,23 @@ It fills its parent, which sets the size.
 		 * of the button too, when the server ends a view for its age.
 		 */
 		onreconnect?: () => void;
+		/** Watching only: no mouse, keys or clipboard go to the browser. */
+		viewOnly?: boolean;
+		/**
+		 * For a caller that shows something else while there is no picture: told each
+		 * change, with the server's close code when it is `closed`.
+		 */
+		onstatus?: (status: Status, closeCode?: number) => void;
 	}
 
-	let { url, password, title = 'Browser view', onreconnect }: Props = $props();
+	let {
+		url,
+		password,
+		title = 'Browser view',
+		onreconnect,
+		viewOnly = false,
+		onstatus
+	}: Props = $props();
 
 	// X keysyms. noVNC's keysym table is not among the package's exports.
 	const XK_CONTROL_L = 0xffe3;
@@ -80,6 +99,8 @@ It fills its parent, which sets the size.
 
 	let screen = $state<HTMLDivElement | null>(null);
 	let rfb: RFB | null = null;
+	/** The on-screen keyboard is up: a tap in the picture must not put it away. */
+	let keyboardOpen = $state(false);
 	let attempt = 0;
 	/** The password that worked, so Reconnect does not ask again. */
 	let knownPassword: string | undefined;
@@ -110,6 +131,24 @@ It fills its parent, which sets the size.
 			attempt++;
 			close();
 		};
+	});
+
+	$effect(() => {
+		const watching = viewOnly;
+		untrack(() => {
+			if (!rfb) return;
+			if (watching) {
+				clearTimeout(pasteTimer);
+				releaseHeldKeys();
+				pasteBoxOpen = false;
+			}
+			rfb.viewOnly = watching;
+		});
+	});
+
+	$effect(() => {
+		const open = keyboardOpen;
+		if (status === 'connected' && rfb) rfb.focusOnClick = !open;
 	});
 
 	$effect(() => () => {
@@ -148,22 +187,26 @@ It fills its parent, which sets the size.
 		});
 		client.scaleViewport = true;
 		client.resizeSession = false;
+		client.viewOnly = viewOnly;
 		client.background = '#000';
 
 		client.addEventListener('connect', () => {
 			if (rfb !== client) return;
 			status = 'connected';
 			problem = null;
+			onstatus?.(status);
 		});
 		client.addEventListener('credentialsrequired', () => {
 			if (rfb !== client) return;
 			status = 'password';
+			onstatus?.(status);
 		});
 		client.addEventListener('securityfailure', () => {
 			if (rfb !== client) return;
 			knownPassword = undefined;
 			status = 'password';
 			problem = 'That password was not accepted.';
+			onstatus?.(status);
 		});
 		client.addEventListener('disconnect', (e) => {
 			if (rfb !== client) return;
@@ -179,8 +222,11 @@ It fills its parent, which sets the size.
 			status = 'closed';
 			if (closeCode === VIEW_TAKEN_BACK)
 				problem = 'The owner of this device took the browser back.';
+			else if (closeCode === VIEW_ELSEWHERE)
+				problem = 'The browser view was opened somewhere else.';
 			else if (clean) problem = 'The browser view was closed.';
 			else problem = 'The connection to the browser was lost.';
+			onstatus?.(status, closeCode);
 		});
 		client.addEventListener('clipboard', (e) => {
 			if (rfb !== client) return;
@@ -230,7 +276,7 @@ It fills its parent, which sets the size.
 
 	function onKeyDown(e: KeyboardEvent) {
 		const client = rfb;
-		if (!client || status !== 'connected') return;
+		if (!client || viewOnly || status !== 'connected') return;
 		if (e.key === 'Control') userCtrlDown = true;
 
 		// On a Mac, Cmd is what Ctrl is on the Linux the remote browser runs on.
@@ -287,7 +333,7 @@ It fills its parent, which sets the size.
 	}
 
 	function onPaste(e: ClipboardEvent) {
-		if (!rfb || status !== 'connected') return;
+		if (!rfb || viewOnly || status !== 'connected') return;
 		e.preventDefault();
 		pasteKeyPending = false;
 		sendPaste(e.clipboardData?.getData('text/plain') ?? '');
@@ -315,6 +361,12 @@ It fills its parent, which sets the size.
 			if (userCtrlDown || heldCmd.size > 0) ctrlHeldForPaste = true;
 			else client.sendKey(XK_CONTROL_L, 'ControlLeft', false);
 		}, PASTE_SETTLE_MS);
+	}
+
+	/** What was typed on the on-screen keyboard. */
+	function sendTyped(back: number, text: string) {
+		for (let i = 0; i < back; i++) rfb?.sendKey(XK_BACKSPACE, null);
+		for (const char of text) rfb?.sendKey(keysymFor(char), null);
 	}
 
 	function releasePasteCtrl() {
@@ -396,7 +448,7 @@ It fills its parent, which sets the size.
 </script>
 
 <div class="flex h-full w-full flex-col overflow-hidden">
-	{#if status === 'connected'}
+	{#if status === 'connected' && !viewOnly}
 		<div
 			class="flex shrink-0 items-center gap-2 border-b border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5"
 		>
@@ -409,10 +461,10 @@ It fills its parent, which sets the size.
 				<FontAwesomeIcon icon={faPaste} class="h-3.5 w-3.5" />
 				Paste
 			</button>
+			<SoftKeyboard bind:open={keyboardOpen} ontyped={sendTyped} />
 			<p class="min-w-0 truncate text-xs text-[var(--dash-text-secondary)]">
-				Click a field in the browser first<span class="hidden sm:inline">
-					({pasteKeys} works too)
-				</span>
+				Click a field in the browser first
+				<span class="hidden sm:inline">({pasteKeys} works too)</span>
 			</p>
 		</div>
 	{/if}

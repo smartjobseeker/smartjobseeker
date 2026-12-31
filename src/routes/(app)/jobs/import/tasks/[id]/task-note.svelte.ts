@@ -1,5 +1,5 @@
 /**
- * The task's note, edited in the page's header.
+ * The task's note, one of its settings.
  *
  * Call it while a component sets up: it owns an effect.
  */
@@ -8,11 +8,7 @@ import { autoSaveField } from '#lib/components/auto-save.svelte.ts';
 import type { PageData } from './$types';
 
 export function taskNote(searchTask: () => PageData['searchTask']) {
-	// Header note — auto-saved with an undo window, matching the fields in
-	// <SearchTaskFields> further down the page. `isEditingNote` only controls
-	// whether the input is shown; it no longer gates the save.
-	let isEditingNote = $state(false);
-	// Seeded once per task: the page calls reset() on a move to another one.
+	// Seeded once: the page mounts the settings anew for another task.
 	const initialNote = untrack(() => searchTask().note ?? null);
 	let editNoteInput = $state(initialNote ?? '');
 	const noteField = autoSaveField<string | null>({
@@ -28,9 +24,10 @@ export function taskNote(searchTask: () => PageData['searchTask']) {
 				const body = await res.json().catch(() => ({}));
 				throw new Error(body.message || body.error || `Save failed (${res.status})`);
 			}
+			// The field calls no `onSaved` once the settings are closed.
+			searchTask().note = v;
 		},
 		onSaved: (v) => {
-			searchTask().note = v;
 			editNoteInput = v ?? '';
 		},
 		equal: (a, b) => (a ?? '') === (b ?? ''),
@@ -40,37 +37,13 @@ export function taskNote(searchTask: () => PageData['searchTask']) {
 		noteField.set(editNoteInput.trim() || null);
 	});
 
-	// Collapse back to the display view. Flushes first so a change still inside
-	// the debounce window goes out rather than waiting on a hidden timer.
-	function closeNoteEditor() {
-		noteField.flush();
-		isEditingNote = false;
-	}
-
-	/** Starts over from another task's note. */
-	function reset(note: string | null) {
-		isEditingNote = false;
-		editNoteInput = note ?? '';
-		noteField.reset(note);
-	}
-
 	return {
-		get isEditing() {
-			return isEditingNote;
-		},
-		set isEditing(value) {
-			isEditingNote = value;
-		},
 		get input() {
 			return editNoteInput;
 		},
 		set input(value) {
 			editNoteInput = value;
 		},
-		field: noteField,
-		close: closeNoteEditor,
-		reset
+		field: noteField
 	};
 }
-
-export type TaskNote = ReturnType<typeof taskNote>;

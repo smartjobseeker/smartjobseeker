@@ -8,6 +8,8 @@
 	import { faArrowLeft, faCertificate } from '@fortawesome/free-solid-svg-icons';
 	import { autoSaveField, patchBody, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
+	import FieldHistory from '#lib/components/FieldHistory.svelte';
+	import { fieldHistory } from '#lib/stores/field-history.svelte.ts';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
 	import CertificateSkills from '../../../components/CertificateSkills.svelte';
@@ -97,6 +99,7 @@
 			}
 		},
 		onSaved: (v) => {
+			fieldHistory.saved('certificate', certificate.id);
 			editName = v.name;
 			editIssuer = v.issuer;
 			editDate = v.date;
@@ -153,10 +156,19 @@
 	<Card padding="lg">
 		<h2 class="mb-4 text-lg font-semibold text-[var(--dash-text)]">Basic Information</h2>
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-			<div>
-				<label for="edit-name" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Certificate Name <span class="text-[var(--dash-error)]">*</span>
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="edit-name" class="block text-sm font-medium text-[var(--dash-text)]">
+						Certificate Name <span class="text-[var(--dash-error)]">*</span>
+					</label>
+					<FieldHistory
+						entity="certificate"
+						id={certificate.id}
+						field="name"
+						label="Certificate Name"
+						onrestore={(v) => (editName = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="edit-name"
@@ -166,10 +178,19 @@
 				/>
 			</div>
 
-			<div>
-				<label for="edit-issuer" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Issuer
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="edit-issuer" class="block text-sm font-medium text-[var(--dash-text)]">
+						Issuer
+					</label>
+					<FieldHistory
+						entity="certificate"
+						id={certificate.id}
+						field="issuer"
+						label="Issuer"
+						onrestore={(v) => (editIssuer = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="edit-issuer"
@@ -212,13 +233,19 @@
 				</p>
 			</div>
 
-			<div>
-				<label
-					for="edit-credential-id"
-					class="mb-1 block text-sm font-medium text-[var(--dash-text)]"
-				>
-					Credential ID
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="edit-credential-id" class="block text-sm font-medium text-[var(--dash-text)]">
+						Credential ID
+					</label>
+					<FieldHistory
+						entity="certificate"
+						id={certificate.id}
+						field="credential_id"
+						label="Credential ID"
+						onrestore={(v) => (editCredentialId = v)}
+					/>
+				</div>
 				<input
 					type="text"
 					id="edit-credential-id"
@@ -227,10 +254,19 @@
 				/>
 			</div>
 
-			<div>
-				<label for="edit-url" class="mb-1 block text-sm font-medium text-[var(--dash-text)]">
-					Credential URL
-				</label>
+			<div class="group/field">
+				<div class="mb-1 flex items-center justify-between gap-2">
+					<label for="edit-url" class="block text-sm font-medium text-[var(--dash-text)]">
+						Credential URL
+					</label>
+					<FieldHistory
+						entity="certificate"
+						id={certificate.id}
+						field="url"
+						label="Credential URL"
+						onrestore={(v) => (editUrl = v)}
+					/>
+				</div>
 				<input
 					type="url"
 					id="edit-url"

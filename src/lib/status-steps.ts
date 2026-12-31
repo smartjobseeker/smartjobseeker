@@ -180,9 +180,11 @@ export function removeRound(app: StatusFacts, index: number, on: string = today(
  * One thing to do from where the application is. It writes a `move`, opens
  * another step to say more there first, or opens the date of this round.
  */
-export type StepAction = { label: string } & (
-	{ move: StatusMove } | { open: StepKey } | { edit: 'date' }
-);
+export type StepAction = {
+	label: string;
+	/** It finishes what `nextStep` names, so it goes beside that: "Send application", "Done". */
+	completes?: true;
+} & ({ move: StatusMove } | { open: StepKey } | { edit: 'date' });
 
 export interface StepActions {
 	/** What logically comes next, the likeliest first. */
@@ -217,7 +219,10 @@ export function stepActions(
 						next: [{ label: 'Invited to an interview', open: 'add' }],
 						previous: stage('Not sent yet after all', 'applying', 'Preparing')
 					}
-				: { next: [stage('Mark as applied', 'applying', 'Applied')], previous: null };
+				: {
+						next: [{ ...stage('Done', 'applying', 'Applied'), completes: true }],
+						previous: null
+					};
 
 		case 'interviewing': {
 			// Without a round, the step it is at is the form to add one.
@@ -227,12 +232,16 @@ export function stepActions(
 			// Not to a round it would skip past again, the next one being booked.
 			const previous = at === 0 || canMarkCurrent(rounds, at - 1, on) ? back(at - 1) : null;
 			if (state !== 'done') {
-				const done: StepAction = {
-					label: "It's done",
-					move: saveRound(app, at, { ...round, done: true }, true)
-				};
+				const move = saveRound(app, at, { ...round, done: true }, true);
 				return {
-					next: state === 'unscheduled' ? [{ label: 'Set a date', edit: 'date' }, done] : [done],
+					next:
+						state === 'unscheduled'
+							? [
+									{ label: 'Set a date', edit: 'date', completes: true },
+									// Not "Done", which would read as having scheduled it.
+									{ label: "It's done", move }
+								]
+							: [{ label: 'Done', move, completes: true }],
 					previous
 				};
 			}

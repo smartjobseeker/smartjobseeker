@@ -1,68 +1,169 @@
 <script lang="ts">
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCheck, faCircleNotch } from '@fortawesome/free-solid-svg-icons';
-	import {
-		sameWording,
-		variantPreview,
-		wordingText,
-		type WordingState
-	} from '#lib/field-variants.ts';
+	import { faCircleNotch } from '@fortawesome/free-solid-svg-icons';
+	import { variantPreview, type WordingState } from '#lib/field-variants.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
 
 	/**
-	 * What this job's document says for one field that can be worded more than
-	 * one way — its title, a role's position — with a way to change it for this
-	 * job only.
+	 * A text of this job's document being rewritten where it stands: the title,
+	 * the summary, a role's position. What is typed is for this job only, and
+	 * the profile's own text is one click back.
 	 *
-	 * Three things to choose from, in one list: the profile's own value, the
-	 * alternatives the profile already holds for the field, and something
-	 * written here. The last is why this is on the job's page at all. A title an
-	 * agency asks for belongs to the job it asked for, and getting it onto the
-	 * document used to take the profile (to add it) and then the version (to pick
-	 * it). Written here it is saved with the field's other wordings and used for
-	 * this job in one step, so the next job that wants it finds it in the list.
-	 *
-	 * The switches beside it decide whether an item prints; this decides what a
-	 * field that always prints says. It posts to the same page and makes the
-	 * job's version the same way a switch does.
+	 * The element on the page belongs to the renderer, which writes its text
+	 * itself, so it is not typed in: a copy of it stands in its place meanwhile
+	 * and looks the same, being the same element with the same classes. Under it
+	 * are the buttons. Leaving the text saves it, and Escape does not.
 	 *
 	 * The host page must expose `setWording`.
 	 */
 	let {
 		wording,
+		field,
+		at = null,
+		root,
 		docType,
-		baseSlug
+		baseSlug,
+		onclose
 	}: {
 		wording: WordingState;
+		/** The element that prints it. */
+		field: HTMLElement;
+		/** Where it was clicked, for the cursor; null puts it at the end. */
+		at?: { x: number; y: number } | null;
+		/** What the buttons are placed in. */
+		root: HTMLElement;
 		docType: DocType;
 		/** What to build on, if a change here is what creates the version. */
 		baseSlug: string;
+		onclose: () => void;
 	} = $props();
 
-	let open = $state(false);
-	/** The choice a request is in flight for: 'own', 'new' or a wording's id. */
-	let pending = $state<string | null>(null);
-	let error = $state('');
-	let draft = $state('');
-
 	let docLabel = $derived(docType === 'cv' ? 'CV' : 'resume');
-	let current = $derived(wordingText(wording));
-	let what = $derived(wording.label.toLowerCase());
-	// Short fields read whole; a summary is shown by its first lines.
-	const shown = (value: string) => (wording.multiline ? variantPreview(value, 160) : value);
+	let what = $derived(wording.label.toLowerCase().replace(/^professional /, ''));
+	/** The profile's other wordings for it, which any job can use. */
+	let others = $derived(wording.options.filter((o) => !o.onlyHere && o.id !== wording.pickedId));
 
-	function toggle() {
-		open = !open;
+	/** What it says now, which is what an edit starts from and Escape goes back to. */
+	let before = '';
+	let draft = $state('');
+	let changed = $state(false);
+	let showOthers = $state(false);
+	let place = $state({ top: 0, left: 0 });
+	/** What the form sends: 'own', 'new' or a wording's id. */
+	let pick = $state('new');
+	let saving = $state(false);
+	let error = $state('');
+
+	let bar = $state<HTMLElement>();
+	let form = $state<HTMLFormElement>();
+	let copy: HTMLElement;
+
+	const typed = () => (copy.innerText ?? copy.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+
+	function arrange() {
+		const box = root.getBoundingClientRect();
+		const text = copy.getBoundingClientRect();
+		const width = bar?.offsetWidth ?? 0;
+		place = {
+			top: text.bottom - box.top + 6,
+			left: Math.max(0, Math.min(text.left - box.left, box.width - width))
+		};
+	}
+	function oninput() {
+		draft = typed();
+		changed = draft !== before;
 		error = '';
-		// Seeded with what the document says now: something else for this job is
-		// nearly always an edit of that rather than a blank line.
-		if (open) draft = current;
+		asking = null;
+		arrange();
 	}
 
-	function submitting(choice: string) {
-		pending = choice;
+	/** The choice that waits for a yes, because it drops the text written for this job. */
+	let asking = $state<string | null>(null);
+	let written = $derived(
+		changed || wording.options.some((o) => o.onlyHere && o.id === wording.pickedId)
+	);
+	async function replaceWith(choice: string) {
+		if (!written) return send(choice);
+		asking = choice;
+		await tick();
+		arrange();
+	}
+
+	async function send(choice: string) {
+		if (saving) return;
+		pick = choice;
+		await tick();
+		form?.requestSubmit();
+	}
+	const save = () => (changed && draft ? send('new') : onclose());
+
+	function onkeydown(event: KeyboardEvent) {
+		// The document has keys of its own for what can be clicked in it.
+		event.stopPropagation();
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			onclose();
+		} else if (event.key === 'Enter' && (!wording.multiline || event.ctrlKey || event.metaKey)) {
+			event.preventDefault();
+			void save();
+		}
+	}
+	function onOutside(event: PointerEvent) {
+		const target = event.target as Node;
+		if (copy.contains(target) || bar?.contains(target)) return;
+		void save();
+	}
+
+	function putCursor() {
+		copy.focus({ preventScroll: true });
+		const range = (at && document.caretRangeFromPoint?.(at.x, at.y)) || null;
+		const cursor = range && copy.contains(range.startContainer) ? range : document.createRange();
+		if (cursor !== range) {
+			cursor.selectNodeContents(copy);
+			cursor.collapse(false);
+		}
+		const selection = getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(cursor);
+	}
+
+	onMount(() => {
+		before = (field.textContent ?? '').trim();
+		draft = before;
+		copy = field.cloneNode(false) as HTMLElement;
+		for (const name of ['data-wording', 'data-empty', 'aria-haspopup', 'aria-expanded']) {
+			copy.removeAttribute(name);
+		}
+		copy.textContent = before;
+		copy.dataset.editing = '';
+		copy.setAttribute('role', 'textbox');
+		copy.setAttribute('aria-label', wording.label);
+		if (wording.multiline) copy.setAttribute('aria-multiline', 'true');
+		copy.setAttribute('contenteditable', 'plaintext-only');
+		// A browser without it still types, and only the text is read back.
+		if (copy.contentEditable !== 'plaintext-only') copy.setAttribute('contenteditable', 'true');
+		copy.addEventListener('input', oninput);
+		copy.addEventListener('keydown', onkeydown);
+		field.after(copy);
+		field.style.display = 'none';
+		putCursor();
+		arrange();
+		document.addEventListener('pointerdown', onOutside, true);
+		window.addEventListener('resize', arrange);
+		return () => {
+			document.removeEventListener('pointerdown', onOutside, true);
+			window.removeEventListener('resize', arrange);
+			copy.remove();
+			field.style.display = '';
+		};
+	});
+
+	function submitting() {
+		saving = true;
 		error = '';
+		copy.setAttribute('contenteditable', 'false');
 		return async ({
 			result,
 			update
@@ -70,160 +171,125 @@
 			result: { type: string; data?: Record<string, unknown> };
 			update: (opts?: { reset?: boolean }) => Promise<void>;
 		}) => {
-			await update({ reset: false });
-			pending = null;
 			if (result.type === 'success') {
-				open = false;
-			} else {
-				const message = result.data?.error;
-				error = typeof message === 'string' ? message : 'Could not change that wording.';
+				await update({ reset: false });
+				onclose();
+				return;
 			}
+			// What was typed stays, to try again with.
+			saving = false;
+			copy.setAttribute('contenteditable', 'true');
+			error =
+				typeof result.data?.error === 'string' ? result.data.error : "That didn't save. Try again.";
+			await tick();
+			arrange();
 		};
 	}
 </script>
 
-<!-- The fields every choice posts: which field of which item, and for which document. -->
-{#snippet target(pick: string)}
-	<input type="hidden" name="entity" value={wording.entity} />
-	<input type="hidden" name="entity_id" value={wording.entityId} />
-	<input type="hidden" name="field" value={wording.field} />
-	<input type="hidden" name="pick" value={pick} />
-	<input type="hidden" name="doc_type" value={docType} />
-	<input type="hidden" name="base_slug" value={baseSlug} />
-{/snippet}
+<div
+	bind:this={bar}
+	data-job-wording={wording.key}
+	role="group"
+	aria-label="Change the {what}"
+	style:top="{place.top}px"
+	style:left="{place.left}px"
+	class="absolute z-30 max-w-full rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 text-xs text-[var(--dash-text-secondary)] shadow-lg"
+>
+	<form
+		method="POST"
+		action="?/setWording"
+		bind:this={form}
+		use:enhance={submitting}
+		class="flex flex-wrap items-center gap-x-3 gap-y-1"
+	>
+		<input type="hidden" name="entity" value={wording.entity} />
+		<input type="hidden" name="entity_id" value={wording.entityId} />
+		<input type="hidden" name="field" value={wording.field} />
+		<input type="hidden" name="pick" value={pick} />
+		<input type="hidden" name="text" value={pick === 'new' ? draft : ''} />
+		<input type="hidden" name="doc_type" value={docType} />
+		<input type="hidden" name="base_slug" value={baseSlug} />
 
-<!-- One thing the field can say, as a button that makes it say that. -->
-{#snippet choice(pick: string, text: string, detail: string, chosen: boolean)}
-	<li>
-		<form method="POST" action="?/setWording" use:enhance={() => submitting(pick)}>
-			{@render target(pick)}
+		{#if asking !== null}
+			{@const choice = asking}
+			<span class="text-[var(--dash-text)]">Delete your text for this job?</span>
 			<button
-				type="submit"
-				disabled={pending !== null || chosen}
-				aria-pressed={chosen}
-				class="flex w-full items-start gap-2 rounded border px-2 py-1 text-left transition-colors disabled:cursor-default {chosen
-					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10'
-					: 'border-[var(--dash-border)] hover:border-[var(--dash-primary)]/60'}"
+				type="button"
+				onclick={() => send(choice)}
+				disabled={saving}
+				class="inline-flex items-center gap-1 rounded bg-[var(--dash-error)] px-2 py-0.5 font-medium text-white hover:opacity-90 disabled:opacity-50 dark:text-black"
 			>
-				<span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center pt-0.5">
-					{#if pending === pick}
-						<FontAwesomeIcon icon={faCircleNotch} spin class="h-2.5 w-2.5" />
-					{:else if chosen}
-						<FontAwesomeIcon icon={faCheck} class="h-2.5 w-2.5 text-[var(--dash-primary)]" />
-					{/if}
-				</span>
-				<span class="min-w-0 flex-1">
-					<span class="block text-[11px] text-[var(--dash-text)]">{shown(text) || 'Not set'}</span>
-					{#if detail}
-						<span class="block text-[10px] text-[var(--dash-text-secondary)]">{detail}</span>
-					{/if}
-				</span>
+				{#if saving}
+					<FontAwesomeIcon icon={faCircleNotch} spin class="h-2.5 w-2.5" />
+				{/if}
+				{choice === 'own' ? `Delete and use default ${what}` : 'Delete and use the other'}
 			</button>
-		</form>
-	</li>
-{/snippet}
-
-<div data-job-wording={wording.key}>
-	<p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px]">
-		<span class="text-[var(--dash-text-secondary)]">{wording.label}</span>
-		<span class="min-w-0 text-[var(--dash-text)]">{shown(current) || 'Not set'}</span>
-		{#if wording.pickedId !== null && wording.own}
-			<span class="text-[10px] text-[var(--dash-text-secondary)]">
-				instead of “{shown(wording.own)}”
-			</span>
-		{/if}
-		<button
-			type="button"
-			onclick={toggle}
-			aria-expanded={open}
-			class="text-[10px] text-[var(--dash-primary)] hover:underline"
-		>
-			{open ? 'Close' : 'Change'}
-		</button>
-	</p>
-	{#if wording.from === 'inherited'}
-		<p class="text-[10px] text-[var(--dash-text-secondary)]">
-			From {wording.inheritedFrom ? `“${wording.inheritedFrom}”` : 'the version'}, which this
-			{docLabel} builds on.
-		</p>
-	{:else if wording.reason}
-		<p class="text-[10px] text-[var(--dash-text-secondary)]">
-			{wording.reason}{#if wording.source === 'user'}&nbsp;· yours{/if}
-		</p>
-	{/if}
-
-	{#if open}
-		<div class="mt-1.5 space-y-1.5 rounded-lg border border-[var(--dash-border)] p-2">
-			<ul class="space-y-1">
-				{@render choice('own', wording.own, `your own ${what}`, wording.pickedId === null)}
-				{#each wording.options as option (option.id)}
-					{@render choice(
-						String(option.id),
-						option.value,
-						// A wording named after its own text needs no second line saying so.
-						[
-							sameWording(option.label, option.value) ? '' : option.label,
-							option.note ? `use for: ${option.note}` : ''
-						]
-							.filter(Boolean)
-							.join(' · '),
-						wording.pickedId === option.id
-					)}
-				{/each}
-			</ul>
-
-			<form
-				method="POST"
-				action="?/setWording"
-				use:enhance={() => submitting('new')}
-				class="space-y-1"
+			<button
+				type="button"
+				onclick={() => (asking = null)}
+				disabled={saving}
+				class="hover:underline"
 			>
-				{@render target('new')}
-				<label
-					class="block text-[10px] text-[var(--dash-text-secondary)]"
-					for="wording-new-{wording.key}"
+				Keep mine
+			</button>
+		{:else}
+			<button
+				type="button"
+				onclick={() => send('new')}
+				disabled={saving || !changed || !draft}
+				class="inline-flex items-center gap-1 rounded bg-[var(--dash-primary)] px-2 py-0.5 font-medium text-white hover:opacity-90 disabled:opacity-50"
+			>
+				{#if saving}
+					<FontAwesomeIcon icon={faCircleNotch} spin class="h-2.5 w-2.5" />
+				{/if}
+				Use for this {docLabel}
+			</button>
+			<button type="button" onclick={onclose} disabled={saving} class="hover:underline">
+				Cancel
+			</button>
+			{#if wording.pickedId !== null}
+				<button
+					type="button"
+					onclick={() => replaceWith('own')}
+					disabled={saving}
+					title={variantPreview(wording.own, 160) || 'Your profile has none'}
+					class="text-[var(--dash-primary)] hover:underline"
 				>
-					Something else for this job
-				</label>
-				<div class="flex items-start gap-1.5">
-					{#if wording.multiline}
-						<textarea
-							id="wording-new-{wording.key}"
-							name="text"
-							rows={wording.rows}
-							bind:value={draft}
-							class="min-w-0 flex-1 rounded border border-[var(--dash-border)] px-2 py-1 text-[11px] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-						></textarea>
-					{:else}
-						<input
-							id="wording-new-{wording.key}"
-							type="text"
-							name="text"
-							autocomplete="off"
-							bind:value={draft}
-							class="min-w-0 flex-1 rounded border border-[var(--dash-border)] px-2 py-1 text-[11px] focus:border-transparent focus:ring-2 focus:ring-[var(--dash-primary)] focus:outline-none"
-						/>
-					{/if}
-					<button
-						type="submit"
-						disabled={pending !== null || !draft.trim() || sameWording(draft, current)}
-						class="shrink-0 rounded bg-[var(--dash-primary)] px-2 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
-					>
-						{#if pending === 'new'}
-							<FontAwesomeIcon icon={faCircleNotch} spin class="h-2.5 w-2.5" />
-						{/if}
-						Use this
-					</button>
-				</div>
-				<p class="text-[10px] text-[var(--dash-text-secondary)]">
-					It goes on this job's {docLabel} and is kept with your other wordings for this {what}, so
-					another job can use it. Your profile's own {what} stays as it is.
-				</p>
-			</form>
-
-			{#if error}
-				<p class="text-[10px] text-[var(--dash-error)]">{error}</p>
+					Use default {what}
+				</button>
 			{/if}
-		</div>
+			{#if others.length > 0}
+				<button
+					type="button"
+					aria-expanded={showOthers}
+					onclick={() => (showOthers = !showOthers)}
+					class="hover:underline"
+				>
+					Other wordings ({others.length})
+				</button>
+			{/if}
+		{/if}
+	</form>
+
+	{#if showOthers && asking === null}
+		<ul class="mt-1.5 max-w-[420px] space-y-1 border-t border-[var(--dash-border)] pt-1.5">
+			{#each others as option (option.id)}
+				<li>
+					<button
+						type="button"
+						onclick={() => replaceWith(String(option.id))}
+						disabled={saving}
+						title={option.note ? `Use for: ${option.note}` : undefined}
+						class="w-full rounded px-1.5 py-1 text-left text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]"
+					>
+						{wording.multiline ? variantPreview(option.value, 160) : option.value}
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#if error}
+		<p role="alert" class="mt-1 text-[var(--dash-error)]">{error}</p>
 	{/if}
 </div>

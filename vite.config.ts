@@ -3,6 +3,7 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { sentrySvelteKit } from '@sentry/sveltekit/vite';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { baseDirectives, type KitOptions } from './src/lib/server/net/content-security-policy.ts';
 
@@ -34,7 +35,20 @@ export function kitConfig(): KitOptions {
 	};
 }
 
+/**
+ * The icons, from our own component: the library's never changes an icon it has
+ * drawn (src/lib/components/icon). `paths` in tsconfig.json says the same to the
+ * type check, and `vitest.config.ts` passes this on to the tests.
+ */
+export const alias = [
+	{
+		find: /^@fortawesome\/svelte-fontawesome$/,
+		replacement: fileURLToPath(new URL('./src/lib/components/icon/index.ts', import.meta.url))
+	}
+];
+
 export default defineConfig({
+	resolve: { alias },
 	plugins: [
 		tailwindcss(),
 		// No build-time instrumentation: Sentry 11 would move pg, ioredis and the

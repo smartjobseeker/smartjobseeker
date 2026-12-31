@@ -1,11 +1,10 @@
 /**
  * Provenance of a project document that was copied from an application entry.
  *
- * `profile_document_projects.source` is an open jsonb — an upload, a repository
- * scan and a pasted note each write their own shape — and this is the shape an
- * application entry writes. Client-safe on purpose: the Files & code list reads
- * it to say where a document came from and link back, and the server writes it,
- * so it belongs to neither side.
+ * Nothing writes one any more: copying an entry to a project was taken out on
+ * 2026-12-29. The copies made before that keep this shape in
+ * `profile_document_projects.source`, an open jsonb, and a project's Materials
+ * read it to say where a document came from and link back.
  */
 
 export interface ApplicationRecordSource {

@@ -57,7 +57,7 @@ export const featureTeasers: FeatureTeaser[] = [
 	},
 	{
 		path: '/jobs/import/config',
-		title: 'Match Config',
+		title: 'Job Preferences',
 		pitch:
 			'Say once what you are looking for, and every job that comes in is scored against it and your profile.',
 		points: [
@@ -68,12 +68,12 @@ export const featureTeasers: FeatureTeaser[] = [
 		guide: 'matching',
 		picture: {
 			name: 'match-config',
-			alt: 'The match settings: job types and work locations, with full-time, remote, hybrid and on-site ticked.'
+			alt: 'The job preferences: job types and work locations, with full-time, remote, hybrid and on-site ticked.'
 		}
 	},
 	{
 		path: '/jobs/import/notifications',
-		title: 'Email Digest',
+		title: 'Top Matches by Email',
 		pitch: 'Your top matches in your inbox, as often as you like.',
 		points: [
 			'Pick how often it comes and the lowest score worth sending.',

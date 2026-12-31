@@ -2,10 +2,10 @@
  * What the assistant can propose on the page the caller is looking at.
  *
  * The same question the prompt answers in prose, asked by the chat panel before
- * there is a prompt at all — so that the empty state can say what this page
- * offers instead of "Ask me anything", which is where the whole discovery
- * problem starts: the write half of this assistant has no surface. Nothing
- * tells a user that a job page will propose a rewrite until they guess it.
+ * there is a prompt at all — so that its greeting can say what this page
+ * offers, which is where the whole discovery problem starts: the write half of
+ * this assistant has no surface. Nothing tells a user that a job page will
+ * propose a rewrite until they guess it.
  *
  * Resolved through `resolveChatContext`, not through a second reading of
  * ROUTE_SCOPES. A list built here from the declared capabilities would show

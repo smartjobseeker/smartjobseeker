@@ -19,6 +19,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockAppFindFirst = vi.fn();
 const mockRecordFindFirst = vi.fn();
+const mockRecordFindMany = vi.fn();
 const mockReturning = vi.fn();
 const mockValues = vi.fn().mockReturnValue({
 	returning: (...a: unknown[]) => mockReturning(...a)
@@ -68,7 +69,8 @@ vi.mock('#lib/server/db/index.ts', () => ({
 		query: {
 			applications: { findFirst: (...a: unknown[]) => mockAppFindFirst(...a) },
 			application_records: {
-				findFirst: (...a: unknown[]) => mockRecordFindFirst(...a)
+				findFirst: (...a: unknown[]) => mockRecordFindFirst(...a),
+				findMany: (...a: unknown[]) => mockRecordFindMany(...a)
 			}
 		},
 		insert: (...a: unknown[]) => mockInsert(...a),
@@ -116,7 +118,8 @@ vi.mock('#lib/server/ai-chat/record-derivation.ts', () => ({
 // $lib/application-records is deliberately NOT mocked — the point of the type
 // guard, and of the title derivation, is that they agree with the real list
 // and the real function the UI uses.
-import { actions } from '../+page.server';
+import { digestHash } from '#lib/server/ai-chat/entry-digest.ts';
+import { actions, load } from '../+page.server';
 
 type Fields = Record<string, string>;
 
@@ -396,5 +399,34 @@ describe('extract action', () => {
 		mockExtract.mockResolvedValueOnce(null);
 		await actions.extract!(createEvent({ id: '7' }));
 		expect(mockDerive).not.toHaveBeenCalled();
+	});
+});
+
+describe('load', () => {
+	const row = (id: number, content: string, gist: string, from = content) => {
+		const entry = { record_type: 'transcript', event_date: '2026-09-14' };
+		return {
+			...entry,
+			id,
+			content,
+			digest: { gist, facts: [] },
+			digest_hash: digestHash({ ...entry, content: from })
+		};
+	};
+
+	it("gives a long entry's gist, without its speaker labels", async () => {
+		mockRecordFindMany.mockResolvedValueOnce([
+			row(1, 'The whole call.', 'A call with the recruiter (SPEAKER_01) about the role.'),
+			// Written before the text was edited, so it describes other text.
+			row(2, 'The text as it is now.', 'What it used to say.', 'The text as it was.'),
+			{ ...row(3, 'A short note.', ''), digest: null, digest_hash: null }
+		]);
+		const data = await load({
+			parent: () => Promise.resolve({ application: { id: 1 } })
+		} as unknown as Parameters<typeof load>[0]);
+		expect(data).toMatchObject({
+			recordGists: { 1: 'A call with the recruiter about the role.', 2: null, 3: null },
+			recordContent: { 3: 'A short note.' }
+		});
 	});
 });

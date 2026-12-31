@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { sidebarState, overlayState } from './sidebar-state.svelte';
+	import { sidebarState, closeMobileMenu, toggleMobileMenu } from './sidebar-state.svelte';
 	import { feedbackState } from './feedback-state.svelte';
 	import { agentChatState } from './agent-chat-state.svelte';
 	import { jobsView, restoreJobsView } from './jobs-view.svelte';
@@ -113,8 +113,8 @@
 			href: '/jobs',
 			icon: faSearch,
 			children: [
-				// One list, not one item per way of looking at it: Top matches, All,
-				// Saved and Not interested are tabs on the page, and this link opens
+				// One list, not one item per way of looking at it: Top matches, All
+				// and Saved are tabs on the page, and this link opens
 				// the one used last, with its filters (jobs-view.svelte.ts).
 				{
 					label: 'Jobs',
@@ -130,9 +130,16 @@
 				// match decides what the list, Home and the digest show, not what
 				// gets imported. The route keeps its old path.
 				{
-					label: 'Match Config',
+					label: 'Job Preferences',
 					href: '/jobs/import/config',
 					icon: faSliders
+				},
+				// Another way to get the matches, so with them rather than with the
+				// settings. The route keeps its old path too.
+				{
+					label: 'Matches by Email',
+					href: '/jobs/import/notifications',
+					icon: faEnvelope
 				}
 			]
 		},
@@ -228,12 +235,6 @@
 					label: 'Profile Settings',
 					href: '/data/settings',
 					icon: faWrench
-				},
-				// A notification setting, so here; the route stays under Job Import.
-				{
-					label: 'Email Digest',
-					href: '/jobs/import/notifications',
-					icon: faEnvelope
 				},
 				// What they have told the assistant to keep to. Beside the settings
 				// rather than under Profile: it shapes what gets written for them, it
@@ -367,7 +368,7 @@
 
 	/**
 	 * The one link the current page belongs to: of the links that cover it, the
-	 * one with the longest path. So /jobs/import/config is Match Config's, not
+	 * one with the longest path. So /jobs/import/config is Job Preferences', not
 	 * Job Import's, and /jobs/import/tasks/5 is Job Import's, not Jobs'.
 	 */
 	let activeHref = $derived.by(() => {
@@ -420,22 +421,6 @@
 		if (!item.children) return false;
 		return item.children.some((child) => isActive(child.href));
 	}
-
-	function closeMobileMenu() {
-		sidebarState.mobileOpen = false;
-		overlayState.onclose = null;
-	}
-
-	function toggleMobileMenu() {
-		if (sidebarState.mobileOpen) {
-			closeMobileMenu();
-			return;
-		}
-		// Close any open header dropdown first
-		overlayState.onclose?.();
-		sidebarState.mobileOpen = true;
-		overlayState.onclose = closeMobileMenu;
-	}
 </script>
 
 <!-- Mobile menu button -->
@@ -454,8 +439,9 @@
 </button>
 
 <!-- The assistant, above the menu button for as long as the menu is open: in
-     reach on a phone, without a second button over every page. Desktop has
-     AgentChat's launcher. -->
+     reach on a phone, without a second button over every page. White in both
+     themes, to stand out from the dimmed page and the menu button. Desktop
+     has AgentChat's launcher. -->
 {#if mobileMenuOpen}
 	<button
 		type="button"
@@ -463,11 +449,10 @@
 			closeMobileMenu();
 			agentChatState.open = true;
 		}}
-		class="fixed right-4 bottom-[5.25rem] z-50 flex h-11 items-center gap-2 rounded-full bg-[var(--dash-primary)] px-4 text-sm font-medium text-white shadow-lg transition-colors hover:bg-[var(--dash-primary-hover)] lg:hidden"
-		aria-label="Ask your assistant"
+		class="fixed right-4 bottom-[5.25rem] z-50 flex h-14 items-center gap-2 rounded-full bg-white px-4 text-base font-semibold whitespace-nowrap text-indigo-700 shadow-xl transition-colors hover:bg-indigo-50 lg:hidden"
 	>
-		<FontAwesomeIcon icon={faRobot} class="h-4 w-4" />
-		Ask
+		<FontAwesomeIcon icon={faRobot} class="h-6 w-6" />
+		Ask AI
 	</button>
 {/if}
 

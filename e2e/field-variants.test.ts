@@ -27,7 +27,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { getAppUrl, loginViaUI, useBrowser } from './browser';
+import { loginViaUI, useBrowser } from './browser';
 import type { Locator, Page } from 'patchright';
 
 /** Distinctive enough that finding it in the HTML means only one thing. */
@@ -232,9 +232,9 @@ describe('alternative field wordings', () => {
 			// working — a false failure that costs an afternoon to tell apart
 			// from a real one.
 			const docUrl = () =>
-				`${getAppUrl()}/p/alex-morgan/resume` +
+				`/p/alex-morgan/resume` +
 				`?version=${encodeURIComponent(versionSlug)}&cb=${Date.now()}-${Math.random()}`;
-			const rendered = async () => (await b.page.request.get(docUrl())).text();
+			const rendered = async () => (await api(b.page, docUrl(), 'GET')).body;
 
 			await expect
 				.poll(async () => (await rendered()).includes(SENTINEL), { timeout: 15000 })
@@ -265,7 +265,8 @@ describe('alternative field wordings', () => {
 	it('prints a role’s other title when a version picks it, and the role’s own when it does not', async () => {
 		await loginViaUI(b.page);
 		let variantId: number | null = null;
-		const ROLE_LABEL = 'E2E-role-variant';
+		// Its own name per run: a run that was cut off leaves its wording behind.
+		const ROLE_LABEL = `E2E-role-variant-${Date.now()}`;
 		const ROLE_SENTINEL = 'E2E-ROLE-SENTINEL';
 		const TITLE = `${ROLE_SENTINEL} Engineer`;
 
@@ -310,9 +311,9 @@ describe('alternative field wordings', () => {
 			const versionSlug = await b.page.locator('input[name="slug"]').inputValue();
 			expect(versionSlug, 'the version needs a slug to be rendered by it').toBeTruthy();
 			const docUrl = () =>
-				`${getAppUrl()}/p/alex-morgan/resume` +
+				`/p/alex-morgan/resume` +
 				`?version=${encodeURIComponent(versionSlug)}&cb=${Date.now()}-${Math.random()}`;
-			const rendered = async () => (await b.page.request.get(docUrl())).text();
+			const rendered = async () => (await api(b.page, docUrl(), 'GET')).body;
 
 			// Not on the page before anything picks it: a wording is a library row.
 			expect((await rendered()).includes(ROLE_SENTINEL)).toBe(false);

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
+	import { faChevronDown } from '@fortawesome/free-solid-svg-icons';
 	import { faClock, faTimesCircle } from '@fortawesome/free-regular-svg-icons';
 	import { getScoreGradient } from '#lib/score-colors.ts';
 
@@ -13,9 +14,11 @@
 		 * green that reads as "not for you".
 		 */
 		early?: boolean;
+		/** It opens something (ScoreButton.svelte): an arrow says so, turned over while open. */
+		opens?: 'closed' | 'open';
 	}
 
-	let { score = null, matched = false, size = 'lg', early = false }: Props = $props();
+	let { score = null, matched = false, size = 'lg', early = false, opens }: Props = $props();
 
 	const hasScore = $derived(score !== null && score > 0);
 	const colors = $derived(
@@ -46,8 +49,14 @@
 			: undefined}
 	>
 		<span class="font-bold {sizeClasses.score} leading-none">{score}%</span>
-		<span class="{sizeClasses.label} whitespace-nowrap opacity-60">
-			{early ? 'Early' : 'Match'}
+		<span class="{sizeClasses.label} flex items-center gap-1 whitespace-nowrap">
+			<span class="opacity-60">{early ? 'Early' : 'Match'}</span>
+			{#if opens}
+				<FontAwesomeIcon
+					icon={faChevronDown}
+					class="h-2 w-2 opacity-80 transition-transform {opens === 'open' ? 'rotate-180' : ''}"
+				/>
+			{/if}
 		</span>
 	</div>
 {:else if matched}

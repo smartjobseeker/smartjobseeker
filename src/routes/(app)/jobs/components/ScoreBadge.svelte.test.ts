@@ -11,7 +11,7 @@ describe('ScoreBadge', () => {
 	test('a score is a match, coloured by the gradient', () => {
 		render(ScoreBadge, { score: 32, matched: true });
 		expect(screen.getByText('32%')).toBeTruthy();
-		const badge = screen.getByText('Match').parentElement!;
+		const badge = screen.getByText('Match').closest('[style]')!;
 		expect(badge.getAttribute('style')).not.toContain('var(--dash-bg)');
 		expect(badge.getAttribute('title')).toBeNull();
 	});
@@ -20,7 +20,7 @@ describe('ScoreBadge', () => {
 		render(ScoreBadge, { score: 32, matched: true, early: true });
 		expect(screen.getByText('32%')).toBeTruthy();
 		expect(screen.queryByText('Match')).toBeNull();
-		const badge = screen.getByText('Early').parentElement!;
+		const badge = screen.getByText('Early').closest('[style]')!;
 		expect(badge.getAttribute('style')).toContain('var(--dash-bg)');
 		expect(badge.getAttribute('title')).toContain('no work history');
 	});

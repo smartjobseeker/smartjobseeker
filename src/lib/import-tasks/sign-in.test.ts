@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	blockNoticeNeeded,
-	signInHelp,
+	signInLine,
 	signInNoticeForNewTask,
 	signInStateOn,
 	signInStep,
 	signInStepCopy,
-	signInSummary,
 	signsInFirst
 } from './sign-in';
 
@@ -42,28 +41,17 @@ describe('signInStateOn', () => {
 	});
 });
 
-describe('signInSummary', () => {
-	// Before, a task on an open site read "Runs without signing in", also to
-	// somebody who had just signed in there.
+describe('signInLine', () => {
 	it('says what was found, on any site', () => {
-		expect(signInSummary('signed_in', true)).toBe('Signed in');
-		expect(signInSummary('signed_in', false, 'Home NAS')).toBe('Signed in on Home NAS');
-		expect(signInSummary('signed_out', true)).toBe('Not signed in');
-		expect(signInSummary(null, true)).toBe('Not checked yet');
+		expect(signInLine('signed_in', true, 'Indeed')).toBe('Signed in to Indeed.');
+		expect(signInLine('signed_in', false, 'Indeed')).toBe('Signed in to Indeed.');
+		expect(signInLine('signed_out', true, 'Indeed')).toBe('Not signed in to Indeed.');
+		expect(signInLine(null, true)).toBe('No sign-in to this site seen yet.');
 	});
 
-	it('adds that it is optional where a run goes in without', () => {
-		expect(signInSummary('signed_out', false)).toBe('Not signed in · optional');
-		expect(signInSummary(null, false)).toBe('Not checked yet · optional');
-	});
-});
-
-describe('signInHelp', () => {
-	it('names the site, and says where the password stays', () => {
-		for (const first of [true, false]) {
-			expect(signInHelp(first, 'LinkedIn')).toMatch(/LinkedIn.*password never leaves/);
-		}
-		expect(signInHelp(false, null)).toMatch(/^This site shows its jobs to anyone/);
+	it('adds that it is not needed where a run goes in without', () => {
+		expect(signInLine('signed_out', false, 'Indeed')).toMatch(/^Not signed in.*Not needed/);
+		expect(signInLine(null, false, 'Indeed')).toMatch(/Not needed/);
 	});
 });
 
@@ -139,7 +127,7 @@ describe('signInStepCopy', () => {
 
 	it('says what is next once the page is open', () => {
 		const opened = signInStepCopy({ ...first, platformName: null, opened: true });
-		expect(opened.detail).toMatch(/^This site's sign-in page is open.*press Start\.$/);
+		expect(opened.detail).toMatch(/^This site's sign-in page is open.*start the import\.$/);
 	});
 });
 

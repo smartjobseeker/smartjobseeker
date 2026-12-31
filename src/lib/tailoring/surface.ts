@@ -6,10 +6,8 @@ import { type Candidate, isDroppable } from './candidates';
 import { DEFAULT_SELECTION } from './budget';
 
 /**
- * The bar a hidden item must clear to be worth surfacing — and the same one the
- * warning about omitted evidence uses, deliberately: the page said this bullet
- * outranks half of what the document shows, so the generator had better act on
- * the same sentence rather than a neighbouring one.
+ * The bar an item must clear to count as a loss when a document can't show it
+ * (beyondReach): better than half of what the document does show.
  *
  * Relative, not absolute. An embedding floor tuned for retrieval says "somewhat
  * related to this job", which most of a career is. The question worth asking is
@@ -161,48 +159,6 @@ export function surfaceScore(candidate: Candidate, floor = 0): number {
 }
 
 /**
- * Whether a hidden item could be shown at all — the eligibility half of
- * surfacing, with the score left out.
- *
- * Shared with the warning about omitted evidence, which is the point. The two
- * already agreed on the bar and disagreed on this: the warning listed anything
- * hidden, so a bullet on a role tagged off the resume entirely was reported as
- * evidence the document leaves out. Its role is filtered before its bullets
- * are, so showing it was never possible — on a tailored version the "Put it
- * back" button beside it wrote an override that changed nothing. Three of the
- * four items warned about on one real resume were that.
- *
- * Absent `parentVisible` means "nothing above it to worry about", so only an
- * explicit false disqualifies.
- */
-export function canSurface(candidate: Candidate): boolean {
-	return (
-		!candidate.visible &&
-		!candidate.pinned &&
-		isDroppable(candidate) &&
-		candidate.parentVisible !== false
-	);
-}
-
-/**
- * Whether the GENERATOR could show it — a wider question than canSurface, and
- * deliberately a different function.
- *
- * The two differ on one case: an item whose parent is hidden only because a
- * whitelist names another version. A one-click include cannot show it, because
- * an override on the item alone changes nothing while its parent is filtered
- * out first — which is why the warning strip still asks canSurface. A tailoring
- * RUN can, because it writes the parent's include in the same pass, so for it
- * the tag means what it says: "show this on X", not "keep it off everything
- * else".
- *
- * The three other reasons a parent can be hidden stay out. "CV only" and
- * profile-only are the applicant saying not on this document, and a whole role
- * is the shape of a history rather than its emphasis — that one is offered in
- * words instead, next to a button that turns it on. An alternative write-up
- * would put the same job on the page twice.
- */
-/**
  * A side project the applicant keeps off resumes ("CV only", or off every
  * document) comes back only when the review marks it a MUST for this job.
  *
@@ -236,6 +192,21 @@ export function waitsForMust(candidate: Candidate): boolean {
 	);
 }
 
+/**
+ * Whether a run could show a hidden item at all, with the score left out.
+ *
+ * An item whose parent is hidden only because a whitelist names another version
+ * counts: a run writes the parent's include in the same pass, so for it the tag
+ * means what it says, "show this on X", not "keep it off everything else".
+ *
+ * The three other reasons a parent can be hidden stay out. "CV only" and
+ * profile-only are the applicant saying not on this document, and a whole role
+ * is the shape of a history rather than its emphasis. An alternative write-up
+ * would put the same job on the page twice.
+ *
+ * Absent `parentVisible` means "nothing above it to worry about", so only an
+ * explicit false disqualifies.
+ */
 export function canBringBack(candidate: Candidate): boolean {
 	return (
 		!candidate.visible &&
@@ -246,19 +217,13 @@ export function canBringBack(candidate: Candidate): boolean {
 }
 
 /**
- * Whether an item is past even a run's reach, and its container therefore worth
- * naming to the applicant.
- *
- * The third member of the canSurface / canBringBack family, and the strictest,
- * because it is the one that argues with a decision rather than filling a gap:
- * "you keep this role off this document, and it holds work this job asks
- * about". Three things it insists on that surfacing does not —
+ * Whether an item is past even a run's reach: relevant work on a role the
+ * applicant keeps off this document. Stricter than canBringBack in three ways:
  *
  * - the hold must be the applicant's own (`template`/`profile`); a container
- *   hidden by a version tag is reachable and gets brought back, not reported;
+ *   hidden by a version tag is reachable;
  * - `bar`, the median of what the document prints, not the floor. The floor
- *   means "somewhat about this job", which most of a career is, and this claim
- *   cannot ask for less evidence than surfacing a single bullet does;
+ *   means "somewhat about this job", which most of a career is;
  * - age vetoes. Everywhere else age is a discount (D9), because a job can be
  *   about exactly the old thing. A role is the exception: which era a resume
  *   covers is one judgement, not a per-job one.

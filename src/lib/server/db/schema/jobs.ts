@@ -24,6 +24,7 @@ import type { SkipReason } from '../../../match-recommendation';
 import type { SalaryMode } from '../../../salary/settings';
 import type { PreferredPlace } from '../../../data/places';
 import type { JobRequirement, RequirementMiss } from '../../../job-requirements';
+import type { PreferencePart } from '../../../preference-fit';
 import { profiles } from './profile';
 import { ai_chats } from './assistant';
 import { files } from './files';
@@ -208,9 +209,9 @@ export const job_matches = pgTable(
 		 * Worked out by `lib/salary/pay-fit.ts` and kept current by
 		 * `refreshPayFit` (`server/salary/pay-fit-store.ts`): when a match is
 		 * written, when the asks or a job's pay change, and by the worker every
-		 * few hours. The tolerance is NOT in here: Match Config's
+		 * few hours. The tolerance is NOT in here: Job Preferences'
 		 * `below_ask_tolerance_pct` is applied when reading, so changing it
-		 * needs no rewrite. Never part of the score.
+		 * needs no rewrite. Never part of `score`; `preference_fit` reads it.
 		 */
 		pay_ratio: doublePrecision(),
 		pay_ask: varchar({ length: 16 }).$type<SalaryMode>(),
@@ -232,11 +233,36 @@ export const job_matches = pgTable(
 		 * row scored before requirements were judged; `score` is then the
 		 * uncapped score too.
 		 */
-		score_uncapped: integer()
+		score_uncapped: integer(),
+		/**
+		 * How well the job fits what the applicant wants, 10 to 100: pay, place,
+		 * work mode, job type and level (`#lib/preference-fit.ts`). Null when the
+		 * profile has no preference set. `preference_parts`
+		 * is what it is made of, for the page to show.
+		 *
+		 * Worked out in code, never by a model, and kept current by
+		 * `refreshPreferenceFit` (server/job/preference-fit-store.ts): when a match
+		 * is written, when the preferences or the asks change, and by the worker
+		 * every few hours.
+		 */
+		preference_fit: integer(),
+		preference_parts: jsonb().$type<PreferencePart[]>(),
+		/**
+		 * The number a list shows and sorts on: `score` (how well the profile fits
+		 * the job) times `preference_fit` (how well the job fits the applicant).
+		 * Generated, so no writer of either can leave it behind. 0 only when
+		 * `score` is, since 0 means "not a match" wherever it is read.
+		 */
+		total_score: integer()
+			.generatedAlwaysAs(
+				sql`CASE WHEN score <= 0 THEN 0 ELSE GREATEST(1, ROUND(score * COALESCE(preference_fit, 100) / 100.0))::integer END`
+			)
+			.notNull()
 	},
 	(table) => [
 		index('job_matches_ai_chat_scoring_idx').on(table.ai_chat_scoring),
 		index('job_matches_profile_score_idx').on(table.profile_id, table.score.desc()),
+		index('job_matches_profile_total_score_idx').on(table.profile_id, table.total_score.desc()),
 		// One row per profile and job. Unique since 2026-12-05: until then two
 		// scorers racing on a pair could each insert a row, and nothing below the
 		// application stopped it (see job/match-claim.ts for the
@@ -299,6 +325,12 @@ export const jobs = pgTable(
 		date_created: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		date_updated: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		source_url: varchar({ length: 2048 }),
+		/**
+		 * What else the site knows this posting by, as `postingKey` gives it
+		 * (jobs/same-posting.ts): a posting put up again gets a new number, and
+		 * without the numbers it had an import opens the same one every time.
+		 */
+		other_posting_keys: text().array().default([]).notNull(),
 		title: varchar({ length: 255 }),
 		job_description: text(),
 		job_poster: varchar({ length: 255 }),

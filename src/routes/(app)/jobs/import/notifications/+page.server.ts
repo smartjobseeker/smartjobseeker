@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 			where: eq(users.id, user.id),
 			columns: { timezone: true, email: true }
 		}),
-		// Match Config's, not the digest's: the page only says what it does here.
+		// Job Preferences', not the digest's: the page only says what it does here.
 		readPayFilter(profileId)
 	]);
 

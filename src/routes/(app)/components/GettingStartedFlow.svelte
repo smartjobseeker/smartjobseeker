@@ -65,7 +65,7 @@
 		},
 		{
 			number: 2,
-			title: 'Configure match preferences',
+			title: 'Set your job preferences',
 			description:
 				"Tell us what you're looking for: job types, work arrangements, locations, and experience levels.",
 			done: completeness.hasMatchConfig,

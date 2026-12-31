@@ -346,7 +346,7 @@
 					<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
 						Uncheck a field to hide it on this version's resume &amp; CV. Fields you leave empty on
 						your profile never appear regardless. Your profiles on other sites are listed here once
-						you tick them for resumes &amp; CVs on
+						you put them on your resume or CV on
 						<a href={resolve('profile/edit')} class="text-[var(--dash-primary)] hover:underline">
 							Basic Info
 						</a>.

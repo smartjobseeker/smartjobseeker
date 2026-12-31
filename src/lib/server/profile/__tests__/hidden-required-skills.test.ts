@@ -300,9 +300,8 @@ describe('getVersionCoverage — a skill printed at a role', () => {
 
 		const coverage = await getVersionCoverage(1, ['Kubernetes'], { template: 'acme' });
 
-		expect(coverage[hiddenSkillsKey('resume', '')].hidden[0]).toMatchObject({
-			name: 'Kubernetes',
-			carriedBy: 'Kubernetes operators'
+		expect(coverage[hiddenSkillsKey('resume', '')].carried).toEqual({
+			kubernetes: 'Kubernetes operators'
 		});
 	});
 

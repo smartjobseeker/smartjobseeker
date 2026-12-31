@@ -1,6 +1,9 @@
 @import '@fortawesome/fontawesome-svg-core/styles.css' layer(base);
 @import 'tailwindcss';
 
+/* `dark:` follows the theme picked in the app, not the computer's own setting. */
+@custom-variant dark (&:where(.theme-dark, .theme-dark *));
+
 @font-face {
 	font-family: 'Noto Sans';
 	font-style: normal;

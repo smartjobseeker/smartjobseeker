@@ -58,7 +58,9 @@
 		onclick={toggle}
 		aria-expanded={open}
 		aria-controls="{uid}-body"
-		class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--dash-bg)] sm:px-6"
+		class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors sm:px-6 [div:first-child>&]:rounded-t-[7px] {open
+			? 'border-b border-[var(--dash-border)] bg-[var(--dash-bg-hover)]'
+			: 'hover:bg-[var(--dash-bg)]'}"
 	>
 		<span class="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-4">
 			<span class="block text-sm font-medium text-[var(--dash-text)] sm:w-36 sm:shrink-0">
@@ -74,14 +76,24 @@
 				</span>
 			{/if}
 		</span>
-		<FontAwesomeIcon
-			icon={open ? faChevronUp : faChevronDown}
-			class="h-3 w-3 shrink-0 text-[var(--dash-text-muted)]"
-		/>
+		<!-- Open, the row is the top of what is under it, and says how to fold that away. -->
+		<span
+			class="flex shrink-0 items-center gap-1.5 text-xs {open
+				? 'text-[var(--dash-text-secondary)]'
+				: 'text-[var(--dash-text-muted)]'}"
+			aria-hidden="true"
+		>
+			{#if open}
+				Hide
+				<FontAwesomeIcon icon={faChevronUp} class="h-3 w-3" />
+			{:else}
+				<FontAwesomeIcon icon={faChevronDown} class="h-3 w-3" />
+			{/if}
+		</span>
 	</button>
 	<div id="{uid}-body" hidden={!open}>
 		{#if opened}
-			<div class="px-4 pt-1 pb-5 sm:px-6">
+			<div class="px-4 pt-4 pb-5 sm:px-6">
 				{@render children()}
 			</div>
 		{/if}

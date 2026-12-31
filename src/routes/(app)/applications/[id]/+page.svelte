@@ -64,7 +64,14 @@
 	// Counts saves and cancels, which start the panel afresh.
 	let panelRun = $state(0);
 	let panelKey = $derived(
-		JSON.stringify([shownStep, panelRun, app.status, app.status_step, rounds])
+		JSON.stringify([
+			shownStep,
+			panelRun,
+			app.status,
+			app.status_step,
+			app.application_sent_date,
+			rounds
+		])
 	);
 	let next = $derived(nextStep(app, data.today));
 	// Out of applying, or applying and waiting on a reply: either way it went out.
@@ -267,6 +274,7 @@
 							status={app.status}
 							{rounds}
 							{sent}
+							appliedOn={app.application_sent_date}
 							today={data.today}
 							timeFormat={data.timeFormat}
 							open={shownStep}
@@ -350,8 +358,16 @@
 
 	<!-- Offer: above everything else it competes with, because a response
        deadline is the most time-critical thing this page can carry. -->
-	{#if hasOfferContent(app.offer_terms)}
-		<OfferCard offer={app.offer_terms} {activityHref} extractedAt={app.context_summary_at} />
+	{#if hasOfferContent(app.offer_terms) || app.status === 'accepted' || getStepperPhase(app.status) === 'negotiating'}
+		<OfferCard
+			applicationId={app.id}
+			offer={hasOfferContent(app.offer_terms) ? app.offer_terms : null}
+			accepted={app.status === 'accepted'}
+			postedCurrency={job?.salary_currency ?? null}
+			postedPeriod={job?.salary_period ?? null}
+			{activityHref}
+			extractedAt={app.context_summary_at}
+		/>
 	{/if}
 
 	<ActivitySummaryCard

@@ -50,7 +50,7 @@ export interface DigestOptions {
 	jobs: DigestJob[];
 	minScore: number;
 	appUrl: string;
-	/** New matches left out for paying below the ask (Match Config's setting). */
+	/** New matches left out for paying below the ask (Job Preferences' setting). */
 	belowAsk?: number;
 }
 
@@ -172,12 +172,12 @@ function buildDigestHtml(opts: DigestOptions): string {
 		: '';
 
 	return mailPage(
-		card(`${heading(`Job digest for ${opts.profileName}`)}
+		card(`${heading(`New matches for ${opts.profileName}`)}
         <p>${opts.jobs.length} job${opts.jobs.length === 1 ? '' : 's'} matching score ${opts.minScore}+</p>
         ${leftOut}
         ${button(matches, 'View all matches')}`) +
 			opts.jobs.map((job) => jobCard(job, opts.appUrl)).join(''),
-		`<p>You're receiving this because email digests are enabled for your "${escapeHtml(opts.profileName)}" profile. ${link(`${opts.appUrl}/jobs/import/notifications`, 'Manage preferences')}</p>`
+		`<p>You're receiving this because top matches by email are on for your "${escapeHtml(opts.profileName)}" profile. ${link(`${opts.appUrl}/jobs/import/notifications`, 'Email settings')}</p>`
 	);
 }
 

@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
 	 * The settings of an import task that save themselves: schedule, how much
-	 * a run takes, signing in, browser. Each group is a folded row that says what
-	 * it is on; what the task searches for is the page's own row. Every field
+	 * a run takes, browser, signing in. What the task searches for is the group
+	 * above these (TaskSettings). Every field
 	 * auto-saves on its own through `autoSaveField`, so there is no form and no
 	 * submit.
 	 *
@@ -11,15 +11,16 @@
 	 * with mode="add"), and it went in 2026-09-05; a task is created there and
 	 * edited here.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
+	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
+	import { faChevronDown } from '@fortawesome/free-solid-svg-icons';
 	import { armOn } from '#lib/actions/arm-on.ts';
-	import { signInSummary, signsInFirst } from '#lib/import-tasks/sign-in.ts';
-	import { amountSummary, scheduleSummary } from '#lib/import-tasks/task-summary.ts';
+	import SignInPageField from './SignInPageField.svelte';
 	import AdvancedSection from './SearchTaskFields/AdvancedSection.svelte';
 	import BrowserSection from './SearchTaskFields/BrowserSection.svelte';
+	import FormGroup from './SearchTaskFields/FormGroup.svelte';
 	import ImportOptionsSection from './SearchTaskFields/ImportOptionsSection.svelte';
 	import ScheduleSection from './SearchTaskFields/ScheduleSection.svelte';
-	import SettingsSection from './SearchTaskFields/SettingsSection.svelte';
 	import SignInSection from './SearchTaskFields/SignInSection.svelte';
 	import { taskFields } from './SearchTaskFields/task-fields.svelte.ts';
 	import type { SearchTaskFieldsProps } from './SearchTaskFields/types';
@@ -29,7 +30,6 @@
 		serverBrowserProvider,
 		searchTask = null,
 		searchTaskId = 0,
-		uiPreferences = {},
 		desktopConnected = null,
 		preferredDevice = null,
 		devices = [],
@@ -39,10 +39,14 @@
 		canEditSignInPage = false,
 		signInState = null,
 		onSignIn = null,
-		signingIn = false,
+		onOpenBrowser = null,
 		desktopApp = false,
-		isStaff = false
-	}: SearchTaskFieldsProps = $props();
+		isStaff = false,
+		children
+	}: SearchTaskFieldsProps & {
+		/** More of "More options". */
+		children?: Snippet;
+	} = $props();
 
 	const fields = taskFields({
 		get searchTask() {
@@ -55,32 +59,25 @@
 			return serverBrowserProvider;
 		}
 	});
-	const { isFeed, isTunnelMode, armFields } = $derived(fields);
+	const { isFeed, armFields } = $derived(fields);
+	const site = $derived(searchTask?.job_platform);
 
-	// What each row says while it is folded. Read off the task, which every field
-	// writes its saved value back into.
-	const row = $derived(searchTask ?? {});
-	const deviceMissing = $derived(isTunnelMode && desktopConnected === false);
-	const browserSummary = $derived(
-		!isTunnelMode
-			? 'The built-in browser'
-			: preferredDevice
-				? preferredDevice.apiKeyName
-				: deviceMissing
-					? row.sjsbrowser_api_key
-						? 'The chosen device is not connected'
-						: 'No device connected'
-					: 'Your device'
-	);
-
-	let browserRow = $state<ReturnType<typeof SettingsSection>>();
 	let browserSection = $state<ReturnType<typeof BrowserSection>>();
-
-	/** Opens the browser section and puts the focus on the task's device. */
-	export async function showDevicePicker() {
-		await browserRow?.show();
+	/** Puts the focus on the task's device. */
+	export function focusDevice() {
 		browserSection?.focusDevice();
 	}
+
+	// Open when something in it is on, so that nothing works out of sight.
+	let moreOpen = $state(
+		untrack(
+			() =>
+				!!searchTask?.stop_after_duplicates ||
+				!!searchTask?.skip_first ||
+				!!searchTask?.debug_screenshots ||
+				(fields.isTunnelMode && searchTask?.keep_minimized === false)
+		)
+	);
 
 	// Prevent browser form restoration from causing dirty state on page load/refresh.
 	// Browsers can restore previous input values after Svelte hydration, which
@@ -92,63 +89,16 @@
 </script>
 
 <div class="divide-y divide-[var(--dash-border)]" use:armOn={armFields}>
-	<SettingsSection
-		section="schedule"
-		title="Schedule"
-		summary={scheduleSummary(row, isFeed)}
-		taskId={searchTaskId}
-		{uiPreferences}
-	>
+	<FormGroup name="schedule" title="When it runs">
 		<ScheduleSection {fields} {userTimezone} {timeFormat} />
-	</SettingsSection>
+	</FormGroup>
 
-	<SettingsSection
-		section="options"
-		title="Jobs per run"
-		summary={amountSummary(row)}
-		taskId={searchTaskId}
-		{uiPreferences}
-	>
+	<FormGroup name="options" title="How many jobs">
 		<ImportOptionsSection {fields} />
-	</SettingsSection>
+	</FormGroup>
 
 	{#if !isFeed}
-		{#if searchTask?.platform_id}
-			<SettingsSection
-				section="auth"
-				title="Signing in"
-				summary={signInSummary(
-					signInState,
-					signsInFirst(row.job_platform),
-					preferredDevice?.apiKeyName
-				)}
-				taskId={searchTaskId}
-				{uiPreferences}
-			>
-				<div class="max-w-xl space-y-3">
-					<SignInSection
-						{searchTask}
-						{signInState}
-						{canEditSignInPage}
-						{onSignIn}
-						{signingIn}
-						{desktopApp}
-						deviceMissing={isTunnelMode && !desktopConnected}
-						{verificationEmailAddress}
-					/>
-				</div>
-			</SettingsSection>
-		{/if}
-
-		<SettingsSection
-			bind:this={browserRow}
-			section="browser"
-			title="Browser"
-			summary={browserSummary}
-			warn={deviceMissing}
-			taskId={searchTaskId}
-			{uiPreferences}
-		>
+		<FormGroup name="browser" title="Browser">
 			<BrowserSection
 				bind:this={browserSection}
 				{fields}
@@ -156,14 +106,49 @@
 				{devices}
 				{desktopConnected}
 				{preferredDevice}
+				{onOpenBrowser}
 			/>
-		</SettingsSection>
+			{#if searchTask?.platform_id}
+				<SignInSection
+					{searchTask}
+					{signInState}
+					{onSignIn}
+					{desktopApp}
+					{verificationEmailAddress}
+				/>
+			{/if}
+		</FormGroup>
 	{/if}
 
-	<!-- Background mode and the staff's debug screenshots: only when one applies. -->
-	{#if isTunnelMode || isStaff}
-		<SettingsSection section="advanced" title="Advanced" taskId={searchTaskId} {uiPreferences}>
+	{#if moreOpen}
+		<FormGroup name="advanced" title="More options">
 			<AdvancedSection {fields} {isStaff} />
-		</SettingsSection>
+			<!-- Only for somebody who may change it: their own site, or staff. -->
+			{#if !isFeed && canEditSignInPage && searchTask?.platform_id && site}
+				<SignInPageField
+					platformId={searchTask.platform_id}
+					platformName={site.name}
+					value={site.login_page_url ?? null}
+					onSaved={(url) => {
+						// As the server has it: adding the page says a run signs in first.
+						if (!!url !== !!site.login_page_url) site.sign_in_first = !!url;
+						site.login_page_url = url;
+					}}
+				/>
+			{/if}
+			{@render children?.()}
+		</FormGroup>
+	{:else}
+		<div class="px-4 py-4 sm:px-6">
+			<button
+				type="button"
+				onclick={() => (moreOpen = true)}
+				aria-expanded="false"
+				class="flex items-center gap-2 text-sm text-[var(--dash-primary)] hover:underline"
+			>
+				More options
+				<FontAwesomeIcon icon={faChevronDown} class="h-3 w-3" />
+			</button>
+		</div>
 	{/if}
 </div>

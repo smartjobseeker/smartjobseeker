@@ -6,7 +6,14 @@
  * that component goes.
  */
 import { onDestroy } from 'svelte';
-import { logsNotIn, runToFeature, type LogEntry, type Run, type RunItemsData } from './run-format';
+import {
+	isUnderWay,
+	logsNotIn,
+	runToFeature,
+	type LogEntry,
+	type Run,
+	type RunItemsData
+} from './run-format';
 
 export function taskRuns(taskId: () => number) {
 	let runs = $state<Run[]>([]);
@@ -111,7 +118,7 @@ export function taskRuns(taskId: () => number) {
 
 			// Stop polling if run is complete
 			const run = runs.find((r) => r.id === runId);
-			if (run && !['running', 'blocked', 'queued'].includes(run.status)) {
+			if (run && !isUnderWay(run.status)) {
 				stopItemPolling(runId);
 			}
 		}, 2000);
@@ -157,10 +164,7 @@ export function taskRuns(taskId: () => number) {
 
 			// Start polling if run is active
 			const run = runs.find((r) => r.id === runId);
-			if (
-				run &&
-				(run.status === 'running' || run.status === 'blocked' || run.status === 'queued')
-			) {
+			if (run && isUnderWay(run.status)) {
 				startLogPolling(runId);
 				startItemPolling(runId);
 			}
@@ -232,7 +236,7 @@ export function taskRuns(taskId: () => number) {
 					}
 
 					// Stop polling if run is complete
-					if (!['running', 'blocked', 'queued'].includes(data.runStatus)) {
+					if (!isUnderWay(data.runStatus)) {
 						if (logPollIntervals[runId]) {
 							clearInterval(logPollIntervals[runId]);
 							delete logPollIntervals[runId];
@@ -252,7 +256,9 @@ export function taskRuns(taskId: () => number) {
 		// Load items and logs if not already loaded
 		if (!runItems[run.id] && !loadingItems[run.id]) loadRunItems(run.id);
 		if (!runLogs[run.id] && !loadingLogs[run.id]) loadRunLogs(run.id);
-		// Start polling if not already
+		// Only while it can still change. A finished run stops its own polling, which
+		// runs this again: started whatever the status, it never ended.
+		if (!isUnderWay(run.status)) return;
 		startItemPolling(run.id);
 		startLogPolling(run.id);
 	});

@@ -90,7 +90,7 @@
 		workLocationField.set([...workLocation]);
 	});
 
-	// Remote jobs limited to other countries: only asked when Remote is picked.
+	// Remote jobs listed for other countries: only asked when Remote is picked.
 	let remoteAbroad = $state<boolean>(loaded.config.remote_abroad);
 	const remoteAbroadField = autoSaveField<boolean>({
 		armOnInteraction: true,
@@ -221,7 +221,7 @@
 </script>
 
 <svelte:head>
-	<title>Match Config - Smart Job Seeker</title>
+	<title>Job Preferences - Smart Job Seeker</title>
 </svelte:head>
 
 <div
@@ -296,7 +296,7 @@
 					Pick at least one — an empty selection isn't saved.
 				</span>
 			</div>
-		{:else if jobTypesField.status !== 'idle'}
+		{:else if jobTypesField.status !== 'idle' || jobTypesField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={jobTypesField} />
 			</div>
@@ -347,7 +347,7 @@
 					Pick at least one — an empty selection isn't saved.
 				</span>
 			</div>
-		{:else if workLocationField.status !== 'idle'}
+		{:else if workLocationField.status !== 'idle' || workLocationField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={workLocationField} />
 			</div>
@@ -356,10 +356,10 @@
 			<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
 				<ToggleSwitch
 					bind:checked={remoteAbroad}
-					label="Include remote jobs limited to other countries"
-					description="Many remote jobs are only open to people in one country or region, like “Remote (Canada)” or “US only”. Off, the jobs found for you leave those out. Turn it on if you work as a contractor for companies abroad."
+					label="Include remote jobs listed for other countries"
+					description={`Some remote jobs are listed for a different country than yours, like “${data.abroadExamples[0]}” or “${data.abroadExamples[1]}”. Often you have to live there, but some companies also accept applicants from other countries. When this is off, these jobs score lower.`}
 				/>
-				{#if remoteAbroadField.status !== 'idle'}
+				{#if remoteAbroadField.status !== 'idle' || remoteAbroadField.canUndo}
 					<div class="mt-3">
 						<AutoSaveIndicator field={remoteAbroadField} />
 					</div>
@@ -418,7 +418,7 @@
 				label="Add a preferred location"
 			/>
 
-			{#if placesField.status !== 'idle'}
+			{#if placesField.status !== 'idle' || placesField.canUndo}
 				<div class="mt-3">
 					<AutoSaveIndicator field={placesField} />
 				</div>
@@ -462,7 +462,7 @@
 				</button>
 			{/each}
 		</div>
-		{#if experienceLevelsField.status !== 'idle'}
+		{#if experienceLevelsField.status !== 'idle' || experienceLevelsField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={experienceLevelsField} />
 			</div>
@@ -509,7 +509,7 @@
 				</p>
 			</div>
 		{/if}
-		{#if picksField.status !== 'idle'}
+		{#if picksField.status !== 'idle' || picksField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={picksField} />
 			</div>
@@ -521,7 +521,7 @@
 		<ToggleSwitch
 			bind:checked={hideBelowAsk}
 			label="Hide jobs that pay below my ask"
-			description="Compares the most a job says it pays with your ask: a salary with your salary, a freelance or contract rate with your rate. Applies to the job list, Home and the email digest, though not to jobs you marked Saved or Not interested; the list's Pay filter can still show them. Jobs that don't say what they pay are always shown."
+			description="Compares the most a job says it pays with your ask: a salary with your salary, a freelance or contract rate with your rate. Applies to the job list, Home and your matches by email, though not to jobs you saved or hid; the list's Pay filter can still show them. Jobs that don't say what they pay are always shown."
 		/>
 		<p class="mt-3 text-xs text-[var(--dash-text-muted)]">
 			{#if asksText}
@@ -574,7 +574,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#if payField.status !== 'idle'}
+		{#if payField.status !== 'idle' || payField.canUndo}
 			<div class="mt-3">
 				<AutoSaveIndicator field={payField} />
 			</div>

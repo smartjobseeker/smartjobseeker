@@ -11,7 +11,7 @@
  * Only the DB and the notification sink are faked. The policy underneath runs
  * for real, so a test here can't pass by agreeing with a stub.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface FakeState {
 	task: Record<string, unknown> | undefined;
@@ -52,7 +52,8 @@ vi.mock('#lib/server/db/index.ts', () => {
 				search_tasks: { findFirst: () => Promise.resolve(state.task) },
 				search_task_runs: { findMany: () => Promise.resolve(state.runs) },
 				verification_email_addresses: { findFirst: () => Promise.resolve(state.relay) },
-				profiles: { findFirst: () => Promise.resolve(state.profile) }
+				profiles: { findFirst: () => Promise.resolve(state.profile) },
+				users: { findFirst: () => Promise.resolve({ timezone: 'Europe/Amsterdam' }) }
 			},
 			update: () => ({
 				set: (values: Record<string, unknown>) => {
@@ -75,14 +76,16 @@ function activeTask(over: Record<string, unknown> = {}) {
 		id: 42,
 		is_active: true,
 		schedule_interval_hours: 24,
-		next_scheduled_run: new Date(Date.UTC(2026, 7, 17, 9)),
+		schedule_preferred_hour: 9,
+		next_scheduled_run: new Date(Date.UTC(2026, 7, 17, 7)),
 		auth_block_kind: null,
 		auth_block_notified_at: null,
 		auto_disabled_at: null,
 		profile_id: 7,
 		search_term: 'Senior TypeScript',
 		note: null,
-		job_platform: { name: 'LinkedIn' },
+		job_platform: { name: 'LinkedIn', fetch_mode: 'browser' },
+		profile: { user_id: 'user-1', location_timezone: null, browser_timezone: null },
 		...over
 	};
 }
@@ -230,6 +233,10 @@ describe('evaluateAuthBlock — giving up', () => {
 });
 
 describe('clearAuthBlock', () => {
+	// Only the date, so the promises the fakes return still settle.
+	beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
+	afterEach(() => void vi.useRealTimers());
+
 	it('does nothing for a task that was never blocked', async () => {
 		expect(await clearAuthBlock(42)).toBe(false);
 		expect(state.updates).toHaveLength(0);
@@ -237,8 +244,7 @@ describe('clearAuthBlock', () => {
 	});
 
 	it('drops the block state after a backoff, without a second notification', async () => {
-		// Nothing to repair: the scheduler recomputes next_scheduled_run from
-		// the interval on its next enqueue, so only the block state has to go.
+		// Its next run is tomorrow's already, so only the block state has to go.
 		state.task = activeTask({
 			auth_block_kind: 'auth_verification',
 			auth_block_notified_at: daysAgo(2)
@@ -246,6 +252,56 @@ describe('clearAuthBlock', () => {
 		expect(await clearAuthBlock(42)).toBe(false);
 		expect(state.updates[0]).toEqual({ auth_block_kind: null, auth_block_notified_at: null });
 		expect(createNotification).not.toHaveBeenCalled();
+	});
+
+	/** 09:00 in Amsterdam, and the up to 45 minutes a browser import is spread over. */
+	const expectSlotOn = (day: number) => {
+		const next = (state.updates[0].next_scheduled_run as Date).getTime();
+		const slot = Date.UTC(2026, 7, day, 7);
+		expect(next).toBeGreaterThanOrEqual(slot);
+		expect(next).toBeLessThan(slot + 45 * 60_000);
+	};
+
+	it('brings a run that was put off back to the next day', async () => {
+		state.task = activeTask({
+			auth_block_kind: 'auth_password',
+			next_scheduled_run: new Date(Date.UTC(2026, 7, 20, 7))
+		});
+		await clearAuthBlock(42);
+		expectSlotOn(17);
+	});
+
+	it('keeps to the interval, and to a slot that comes sooner', async () => {
+		const weekly = { auth_block_kind: 'auth_password', schedule_interval_hours: 168 };
+		state.task = activeTask({ ...weekly, next_scheduled_run: new Date(Date.UTC(2026, 7, 30, 7)) });
+		await clearAuthBlock(42);
+		expectSlotOn(23);
+
+		state.updates = [];
+		state.task = activeTask({ ...weekly, next_scheduled_run: new Date(Date.UTC(2026, 7, 19, 7)) });
+		await clearAuthBlock(42);
+		expect(state.updates[0]).not.toHaveProperty('next_scheduled_run');
+	});
+
+	it('leaves a task without a schedule without one', async () => {
+		state.task = activeTask({
+			auth_block_kind: 'auth_password',
+			schedule_interval_hours: null,
+			next_scheduled_run: null
+		});
+		await clearAuthBlock(42);
+		expect(state.updates[0]).not.toHaveProperty('next_scheduled_run');
+	});
+
+	it('does not run a switched-off task again at once for a slot long gone', async () => {
+		state.task = activeTask({
+			is_active: false,
+			auth_block_kind: 'auth_verification',
+			auto_disabled_at: daysAgo(3),
+			next_scheduled_run: daysAgo(3)
+		});
+		expect(await clearAuthBlock(42)).toBe(true);
+		expectSlotOn(17);
 	});
 
 	it('switches a switched-off task back on and says so', async () => {

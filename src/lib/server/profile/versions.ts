@@ -16,7 +16,7 @@ import {
 	profile_versions,
 	profiles
 } from '#lib/server/db/schema.ts';
-import { withAnonymous } from '#lib/resume-anonymity.ts';
+import { ANONYMOUS_TOGGLE } from '#lib/resume-anonymity.ts';
 import { isReservedVersionSlug, isTailoredSlug } from '#lib/version-overrides.ts';
 import { holdVersions, versionAnonymity } from './anonymity';
 import { removeNamedPdfs } from './stored-version-pdfs';
@@ -192,8 +192,9 @@ export async function renameVersion(
  * Items tagged for it alone go to `moveTo` (another library version's slug),
  * or with none given stay off every document; see versionDeleteImpact for the
  * list to decide on. Applications sent with it keep that record: deleting a
- * document does not un-send it. A version that was anonymous only because it
- * builds on this one stays anonymous, by its own setting from then on.
+ * document does not un-send it. A version that was anonymous, or hid a contact
+ * detail, only because it builds on this one goes on doing so, by its own
+ * setting from then on.
  */
 export async function deleteVersion(
 	profileId: number,
@@ -235,8 +236,8 @@ export async function deleteVersion(
 		await db.update(profiles).set(unpublish).where(eq(profiles.id, profileId));
 	}
 
-	// All of it or nothing: a version left without the base that made it anonymous
-	// would name the applicant on links they have already sent.
+	// All of it or nothing: a version left without the base that made it anonymous,
+	// or hid the phone number, would show it on links they have already sent.
 	await inDirectTransaction(async () => {
 		await holdVersions(profileId, 'update');
 		const before = await versionAnonymity(profileId);
@@ -250,15 +251,20 @@ export async function deleteVersion(
 			);
 		await db.delete(profile_versions).where(eq(profile_versions.id, id));
 		const now = await versionAnonymity(profileId);
-		for (const [versionId, { anonymous }] of now) {
-			if (anonymous || !before.get(versionId)?.anonymous) continue;
+		for (const [versionId, { anonymous, hidden }] of now) {
+			const was = before.get(versionId);
+			if (!was) continue;
+			const lost = was.hidden.filter((toggle) => !hidden.includes(toggle));
+			if (was.anonymous && !anonymous) lost.push(ANONYMOUS_TOGGLE);
+			if (lost.length === 0) continue;
 			const version = await db.query.profile_versions.findFirst({
 				where: eq(profile_versions.id, versionId),
 				columns: { toggles: true }
 			});
+			const own = Array.isArray(version?.toggles) ? version.toggles : [];
 			await db
 				.update(profile_versions)
-				.set({ toggles: withAnonymous(version?.toggles, true) })
+				.set({ toggles: [...own, ...lost] })
 				.where(eq(profile_versions.id, versionId));
 		}
 	});

@@ -21,6 +21,7 @@
 
 import { sql, type SQL } from 'drizzle-orm';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
+import { refreshPreferenceFitQuietly } from '#lib/server/job/preference-fit-store.ts';
 import { getFxRates } from './fx';
 import { payFit, payFloor, type Asks } from '#lib/salary/pay-fit.ts';
 import { storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
@@ -141,6 +142,9 @@ export async function refreshPayFit(
  * `refreshPayFit` for a caller that must not fail because of it: a match that
  * was scored, an ask that was saved. The row keeps its old ratio, and the
  * worker's next full run puts it right.
+ *
+ * Pay is part of the preference fit, so that follows here: whatever changes
+ * whether a job pays also changes its total score.
  */
 export async function refreshPayFitQuietly(scope: PayFitScope, context: string): Promise<void> {
 	try {
@@ -151,6 +155,7 @@ export async function refreshPayFitQuietly(scope: PayFitScope, context: string):
 			err instanceof Error ? err.message : String(err)
 		);
 	}
+	await refreshPreferenceFitQuietly(scope, context);
 }
 
 /**
@@ -165,7 +170,7 @@ export function parsePayFilterMode(raw: string | null | undefined): PayFilterMod
 	return PAY_FILTER_MODES.find((mode) => mode === raw) ?? null;
 }
 
-/** A profile's standing choice, from Match Config, and whether it has an ask to apply it with. */
+/** A profile's standing choice, from Job Preferences, and whether it has an ask to apply it with. */
 export type PayFilterSetting = {
 	hideBelowAsk: boolean;
 	tolerancePct: number;
@@ -244,7 +249,7 @@ export function payFilterJobSql(
 	return mode === 'fit' ? sql`NOT ${below}` : below;
 }
 
-/** The tolerances Match Config offers, in percent below the ask. */
+/** The tolerances Job Preferences offer, in percent below the ask. */
 export const BELOW_ASK_TOLERANCE_OPTIONS = [0, 5, 10, 15, 20, 30] as const;
 
 /**

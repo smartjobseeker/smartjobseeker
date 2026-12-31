@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A picture of the device's browser. In interactive mode it passes the mouse and the
 	// keyboard on to that browser.
+	import SoftKeyboard from '#lib/vnc/SoftKeyboard.svelte';
 
 	let {
 		src,
@@ -12,6 +13,7 @@
 		send: (event: Record<string, unknown>) => void;
 	} = $props();
 
+	let keyboardOpen = $state(false);
 	let imgEl = $state<HTMLImageElement | null>(null);
 
 	// Translate mouse position on the displayed image to browser viewport coordinates
@@ -60,7 +62,10 @@
 		if (!interactive) return;
 		const pos = imgToViewport(e);
 		if (!pos) return;
+		// Which also keeps the focus where it is: here for the keys that follow,
+		// unless the on-screen keyboard has it, which a tap would put away.
 		e.preventDefault();
+		if (!keyboardOpen) (e.currentTarget as HTMLElement).focus({ preventScroll: true });
 		send({
 			type: 'rawMouseEvent',
 			...pos,
@@ -124,9 +129,28 @@
 			eventType: 'keyDown',
 			key: e.key,
 			code: e.code,
-			text: e.key.length === 1 ? e.key : undefined,
+			text: textOf(e.key),
 			modifiers: getModifiers(e)
 		});
+	}
+
+	/** Enter does nothing in a page without the text it types. */
+	function textOf(key: string): string | undefined {
+		if (key === 'Enter') return '\r';
+		return key.length === 1 ? key : undefined;
+	}
+
+	/** What was typed on the on-screen keyboard. */
+	function sendTyped(back: number, text: string) {
+		const keys = [
+			...Array.from({ length: back }, () => 'Backspace'),
+			...Array.from(text, (char) => (char === '\n' ? 'Enter' : char))
+		];
+		for (const key of keys) {
+			const code = key.length > 1 ? key : '';
+			send({ type: 'rawKeyEvent', eventType: 'keyDown', key, code, text: textOf(key) });
+			send({ type: 'rawKeyEvent', eventType: 'keyUp', key, code });
+		}
 	}
 
 	function handleInteractiveKeyUp(e: KeyboardEvent) {
@@ -142,26 +166,38 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div
-	class="absolute inset-0 bg-black {interactive ? 'cursor-crosshair' : ''}"
-	role={interactive ? 'application' : undefined}
-	tabindex={interactive ? 0 : undefined}
-	onmousedown={handleInteractiveMouseDown}
-	onmouseup={handleInteractiveMouseUp}
-	onmousemove={handleInteractiveMouseMove}
-	onwheel={handleInteractiveWheel}
-	onkeydown={handleInteractiveKeyDown}
-	onkeyup={handleInteractiveKeyUp}
-	oncontextmenu={(e) => {
-		if (interactive) e.preventDefault();
-	}}
->
-	<img
-		bind:this={imgEl}
-		{src}
-		alt="Browser screenshot"
-		class="pointer-events-none h-full w-full object-contain select-none"
-		draggable="false"
-	/>
+<div class="absolute inset-0 flex flex-col">
+	{#if interactive}
+		<div
+			class="hidden shrink-0 items-center gap-2 border-b border-[var(--dash-border)] bg-[var(--dash-card)] px-2 py-1.5 any-pointer-coarse:flex"
+		>
+			<SoftKeyboard bind:open={keyboardOpen} ontyped={sendTyped} />
+			<p class="min-w-0 truncate text-xs text-[var(--dash-text-secondary)]">
+				Tap a field in the browser first
+			</p>
+		</div>
+	{/if}
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div
+		class="relative min-h-0 flex-1 bg-black {interactive ? 'cursor-crosshair' : ''}"
+		role={interactive ? 'application' : undefined}
+		tabindex={interactive ? 0 : undefined}
+		onmousedown={handleInteractiveMouseDown}
+		onmouseup={handleInteractiveMouseUp}
+		onmousemove={handleInteractiveMouseMove}
+		onwheel={handleInteractiveWheel}
+		onkeydown={handleInteractiveKeyDown}
+		onkeyup={handleInteractiveKeyUp}
+		oncontextmenu={(e) => {
+			if (interactive) e.preventDefault();
+		}}
+	>
+		<img
+			bind:this={imgEl}
+			{src}
+			alt="Browser screenshot"
+			class="pointer-events-none h-full w-full object-contain select-none"
+			draggable="false"
+		/>
+	</div>
 </div>

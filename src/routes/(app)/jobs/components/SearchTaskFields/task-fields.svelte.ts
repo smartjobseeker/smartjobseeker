@@ -52,6 +52,9 @@ export function taskFields(props: {
 			const data = await res.json().catch(() => ({}));
 			throw new Error(data.message || data.error || `Save failed (${res.status})`);
 		}
+		// Here as well as in each `onSaved`, which a field that is gone by now no
+		// longer calls: the settings may be closed while this is under way.
+		if (task) Object.assign(task, body);
 	}
 
 	// A feed platform's run has no browser, so the sign-in and browser sections

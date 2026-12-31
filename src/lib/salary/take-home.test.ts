@@ -5,9 +5,7 @@ import {
 	compareAsks,
 	employedYear,
 	freelanceYear,
-	rateAsSalary,
 	rateKeeping,
-	salaryAsRate,
 	salaryKeeping,
 	unitsPerYear
 } from './take-home';
@@ -135,43 +133,5 @@ describe('rateKeeping and salaryKeeping', () => {
 		expect(rateKeeping(normalizeFreelance({ taxPct: 100, pensionPct: 0 }), 50_000)).toBeNull();
 		expect(salaryKeeping(normalizeEmployed({ taxPct: 100, pensionPct: 0 }), 50_000)).toBeNull();
 		expect(salaryKeeping(normalizeEmployed({ benefitsPerYear: 60_000 }), 50_000)).toBeNull();
-	});
-});
-
-describe("a posting's pay in the other mode", () => {
-	it('turns a posted rate into a salary and back', () => {
-		const salary = rateAsSalary(
-			employed,
-			freelance,
-			{ amount: 83, unit: 'hour', currency: 'EUR' },
-			RATES
-		)!;
-		expect(salary).toBeCloseTo(9145.37, 1);
-		const rate = salaryAsRate(
-			employed,
-			freelance,
-			{ amount: salary, period: 'month', currency: 'EUR' },
-			RATES
-		)!;
-		expect(rate).toBeCloseTo(83, 6);
-	});
-
-	it('reads a yearly posting as all-in', () => {
-		const rate = salaryAsRate(
-			employed,
-			freelance,
-			{ amount: 112_752, period: 'year', currency: 'EUR' },
-			RATES
-		);
-		expect(rate).toBeCloseTo(78.96, 2);
-	});
-
-	it('converts a posting in another currency, and gives up without a rate', () => {
-		expect(
-			rateAsSalary(employed, freelance, { amount: 95, unit: 'hour', currency: 'USD' }, RATES)
-		).not.toBeNull();
-		expect(
-			rateAsSalary(employed, freelance, { amount: 95, unit: 'hour', currency: 'SEK' }, RATES)
-		).toBeNull();
 	});
 });

@@ -46,7 +46,7 @@ In one message, with your own suggestion for each, so that "yes" is an answer:
 
 Tell them that jobs from many companies' own career sites already reach them
 without a task, so these are for the big job boards. What holds for every job,
-such as only contract work, goes in their match settings (edit_match_config).
+such as only contract work, goes in their job preferences (edit_match_config).
 
 ## 3. Connect a browser
 
@@ -91,7 +91,7 @@ takes a few minutes, so don't keep asking.
 
 For the tasks that brought in good jobs, one more start_import_tasks with
 every_days, an hour that suits them, and run_now false. Leave the others paused.
-The matches are on [Jobs](/jobs), and [Email Digest](/jobs/import/notifications)
+The matches are on [Jobs](/jobs), and [Matches by Email](/jobs/import/notifications)
 mails them the best ones.
 
 ## Theirs to do

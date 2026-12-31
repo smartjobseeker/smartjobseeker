@@ -91,27 +91,17 @@ describe('SkillCategoriesEditor', () => {
 		expect(renderedNames()).toEqual(['Beta', 'Gamma']);
 	});
 
-	test('an unsaved category is still unsaved after a row above it is removed', async () => {
-		const oncreate = vi.fn();
-		const onrename = vi.fn();
-		render(SkillCategoriesEditor, {
-			categories: threeCategories(),
-			oncreate,
-			onrename,
-			onremove: vi.fn()
-		});
+	test('a new category is the one that is stored after a row above it is removed', async () => {
+		const onsave = vi.fn(async (_category: CategoryItem) => {});
+		render(SkillCategoriesEditor, { categories: threeCategories(), onsave, onremove: vi.fn() });
 
 		await fireEvent.click(screen.getByText('Add category'));
 		await fireEvent.input(nameInput(), { target: { value: 'Delta' } });
 		await fireEvent.input(noteInput(), { target: { value: 'note-delta' } });
 		await fireEvent.click(removeButtons()[0]); // Alpha
-		await fireEvent.click(screen.getByLabelText('Save'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
-		// Whether a row has ever been persisted is what picks the callback, so a
-		// marker naming the wrong row renames a category that has no id.
-		expect(onrename).not.toHaveBeenCalled();
-		expect(oncreate).toHaveBeenCalledTimes(1);
-		expect(oncreate.mock.calls[0][0].name).toBe('Delta');
+		expect(onsave.mock.calls.map(([category]) => category.name)).toEqual(['Delta']);
 		expect(renderedNames()).toEqual(['Beta', 'Gamma', 'Delta']);
 	});
 

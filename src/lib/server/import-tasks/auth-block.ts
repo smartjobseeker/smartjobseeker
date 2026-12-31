@@ -31,6 +31,7 @@ import {
 	verification_email_addresses
 } from '#lib/server/db/schema.ts';
 import { createNotification } from '#lib/server/notifications.ts';
+import { nextRegularRun } from './schedule.ts';
 import { toFailureKind, type FailureKind } from '#lib/import-tasks/failure-kinds.ts';
 import {
 	backoffNextRun,
@@ -140,9 +141,8 @@ export async function evaluateAuthBlock(
 	} else {
 		nextRun = backoffNextRun(task.next_scheduled_run, now, remedy.retryInHours);
 		// The user's `schedule_interval_hours` is deliberately left alone —
-		// only the next occurrence moves. A successful run therefore restores
-		// the normal cadence with nothing to undo, because the scheduler
-		// recomputes from the interval every time it enqueues.
+		// only the next occurrence moves, and `clearAuthBlock` works the regular
+		// one out from it again once a run succeeds.
 		update.next_scheduled_run = nextRun;
 	}
 
@@ -175,7 +175,8 @@ export async function evaluateAuthBlock(
 /**
  * Undo everything an auth block caused, after one of the task's runs
  * succeeded: clear the notification stamp so a future block speaks up again,
- * and switch the task back on if it was us who switched it off.
+ * bring the next run back to the schedule, and switch the task back on if it
+ * was us who switched it off.
  *
  * The re-activation is guarded on `user_paused_at IS NULL` so it can only ever
  * undo our own decision. If the user has since paused the task by hand, their
@@ -191,22 +192,37 @@ export async function clearAuthBlock(searchTaskId: number): Promise<boolean> {
 			auth_block_kind: true,
 			auth_block_notified_at: true,
 			auto_disabled_at: true,
-			profile_id: true
+			profile_id: true,
+			next_scheduled_run: true,
+			schedule_interval_hours: true,
+			schedule_preferred_hour: true
 		},
-		with: { job_platform: { columns: { name: true } } }
+		with: {
+			job_platform: { columns: { name: true, fetch_mode: true } },
+			profile: { columns: { user_id: true, location_timezone: true, browser_timezone: true } }
+		}
 	});
 	if (!task) return false;
 	if (!task.auth_block_kind && !task.auth_block_notified_at && !task.auto_disabled_at) {
 		return false;
 	}
 
+	// The backoff moved the next run days ahead, and the scheduler only looks at
+	// the interval again once that day comes. A run by hand that worked is what
+	// we asked for, so the schedule goes on from here. A sooner slot stays.
+	const schedule: { next_scheduled_run?: Date } = {};
+	if (task.schedule_interval_hours != null) {
+		const regular = await nextRegularRun(task);
+		const current = task.next_scheduled_run;
+		if (!current || current > regular || current <= new Date()) {
+			schedule.next_scheduled_run = regular;
+		}
+	}
+
 	if (!task.auto_disabled_at) {
-		// Backed off but never switched off: the schedule needs no repair (the
-		// scheduler recomputes it from the interval on the next enqueue), so
-		// only the block state has to go.
 		await db
 			.update(search_tasks)
-			.set({ auth_block_kind: null, auth_block_notified_at: null })
+			.set({ auth_block_kind: null, auth_block_notified_at: null, ...schedule })
 			.where(eq(search_tasks.id, searchTaskId));
 		return false;
 	}
@@ -218,7 +234,8 @@ export async function clearAuthBlock(searchTaskId: number): Promise<boolean> {
 			auth_block_kind: null,
 			auth_block_notified_at: null,
 			auto_disabled_at: null,
-			date_updated: new Date()
+			date_updated: new Date(),
+			...schedule
 		})
 		.where(and(eq(search_tasks.id, searchTaskId), isNull(search_tasks.user_paused_at)))
 		.returning({ id: search_tasks.id });

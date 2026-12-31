@@ -17,6 +17,7 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import Card from '../components/Card.svelte';
 	import TwoStepSignIn from './TwoStepSignIn.svelte';
+	import ConfirmModal from '../profile/components/ConfirmModal.svelte';
 	import SectionHeader from '../profile/components/SectionHeader.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
@@ -25,6 +26,12 @@
 	import { defaultTimeFormat, formatDate, isHour12, resolveTimeFormat } from '#lib/format-date.ts';
 
 	let { data }: { data: PageData } = $props();
+
+	// The consent to sensitive details: ticking or unticking it asks first.
+	const consentGiven = $derived(!!data.specialCategories?.givenAt);
+	let confirmingConsent = $state(false);
+	let consentError = $state('');
+	let consentForm = $state<HTMLFormElement>();
 
 	// Email
 	let email = $state(page.data.user.email);
@@ -507,7 +514,7 @@
 						</p>
 					{/if}
 					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Used for email digest scheduling. Applies to all your profiles.
+						Used to time your matches by email. Applies to all your profiles.
 					</p>
 				</div>
 
@@ -561,7 +568,7 @@
 					<span class="text-xs text-[var(--dash-error)]">
 						Pick a timezone — nothing is saved while this is empty.
 					</span>
-				{:else if displayField.status !== 'idle'}
+				{:else if displayField.status !== 'idle' || displayField.canUndo}
 					<AutoSaveIndicator field={displayField} />
 				{/if}
 			</div>
@@ -613,38 +620,50 @@
 							<p class="text-sm font-medium text-[var(--dash-text)]">
 								Sensitive details in your documents
 							</p>
-							<p class="text-xs text-[var(--dash-text-secondary)]">{data.specialCategories.text}</p>
-							{#if data.specialCategories.givenAt}
-								<p class="text-xs text-[var(--dash-text-muted)]">
+							<form
+								bind:this={consentForm}
+								method="POST"
+								action={consentGiven ? '?/withdrawSpecialCategories' : '?/giveSpecialCategories'}
+								use:enhance={() => {
+									consentError = '';
+									return async ({ result, update }) => {
+										if (result.type === 'success') await update({ reset: false });
+										else consentError = 'That could not be saved. Please try again.';
+									};
+								}}
+							>
+								<label
+									class="flex items-start gap-2 text-xs text-[var(--dash-text-secondary)] {data
+										.secondFactor?.viewedByAdmin
+										? 'opacity-60'
+										: 'cursor-pointer'}"
+								>
+									<!-- A click only asks: the box changes once the dialog is confirmed. -->
+									<input
+										type="checkbox"
+										checked={consentGiven}
+										disabled={data.secondFactor?.viewedByAdmin}
+										onclick={(e) => {
+											e.preventDefault();
+											confirmingConsent = true;
+										}}
+										class="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-[var(--dash-border-input)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
+									/>
+									<span>{data.specialCategories.text}</span>
+								</label>
+							</form>
+							{#if consentError}
+								<p class="text-xs text-[var(--dash-error)]">{consentError}</p>
+							{/if}
+							<p class="text-xs text-[var(--dash-text-muted)]">
+								{#if data.specialCategories.givenAt}
 									You agreed on {formatDate(data.specialCategories.givenAt, {
 										timezone: timezone || null
-									})}. If you take it back, uploading a CV or a document asks again. What you
-									already uploaded stays until you delete it, since nothing can tell which files
-									hold such details.
-								</p>
-								<form method="POST" action="?/withdrawSpecialCategories" use:enhance>
-									<button
-										type="submit"
-										class="text-xs font-medium text-[var(--dash-primary)] hover:underline"
-									>
-										Take it back
-									</button>
-								</form>
-							{:else}
-								<p class="text-xs text-[var(--dash-text-muted)]">
-									{data.specialCategories.withdrawn
-										? 'You took it back. Uploading a CV or a document asks first.'
-										: 'Not given yet. Uploading a CV or a document asks first, or you can agree here.'}
-								</p>
-								<form method="POST" action="?/giveSpecialCategories" use:enhance>
-									<button
-										type="submit"
-										class="text-xs font-medium text-[var(--dash-primary)] hover:underline"
-									>
-										I agree
-									</button>
-								</form>
-							{/if}
+									})}.
+								{:else}
+									Needed before you can upload a CV or a document.
+								{/if}
+							</p>
 						</div>
 					{/if}
 				</div>
@@ -652,3 +671,18 @@
 		</Card>
 	{/if}
 </div>
+
+<ConfirmModal
+	isOpen={confirmingConsent}
+	title={consentGiven ? 'Withdraw your consent?' : 'Give your consent?'}
+	message={consentGiven
+		? 'You will be asked again before your next CV or document upload. What you already uploaded stays until you delete it.'
+		: 'You agree that SJS keeps the sensitive details in your CV and documents and has AI services read them, as the text beside the box says.'}
+	confirmLabel={consentGiven ? 'Withdraw' : 'I agree'}
+	variant={consentGiven ? 'destructive' : 'primary'}
+	onCancel={() => (confirmingConsent = false)}
+	onConfirm={() => {
+		confirmingConsent = false;
+		consentForm?.requestSubmit();
+	}}
+/>

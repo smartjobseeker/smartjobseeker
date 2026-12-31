@@ -43,20 +43,22 @@
 				<div class="flex items-center gap-1.5">
 					{#if badge && badge.modified > 0}
 						<span
-							class="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700"
+							class="rounded-full bg-[var(--dash-warning-light)] px-1.5 py-0.5 text-xs font-medium text-[var(--dash-warning)]"
 						>
 							{badge.modified} modified
 						</span>
 					{/if}
 					{#if badge && badge.added > 0}
 						<span
-							class="rounded-full bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700"
+							class="rounded-full bg-[var(--dash-success-light)] px-1.5 py-0.5 text-xs font-medium text-[var(--dash-success)]"
 						>
 							{badge.added} new
 						</span>
 					{/if}
 					{#if badge && badge.removed > 0}
-						<span class="rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-700">
+						<span
+							class="rounded-full bg-[var(--dash-error-light)] px-1.5 py-0.5 text-xs font-medium text-[var(--dash-error)]"
+						>
 							{badge.removed} removed
 						</span>
 					{/if}

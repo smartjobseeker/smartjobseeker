@@ -16,7 +16,7 @@ export const DOCKER_METHODS: readonly { id: DockerMethod; label: string }[] = [
 	{ id: 'truenas', label: 'TrueNAS' }
 ];
 
-export const SJS_BROWSER_IMAGE = 'gitaarik036/sjs-browser:latest';
+export const SJS_BROWSER_IMAGE = 'ghcr.io/smartjobseeker/sjs-browser:latest';
 
 /** Stands where the device key goes until there is one. */
 export const DEVICE_KEY_PLACEHOLDER = 'your-api-key-here';

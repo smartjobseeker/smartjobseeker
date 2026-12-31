@@ -1,6 +1,7 @@
 <script lang="ts">
-	// For the owner of a device whose browser somebody else has: end that, after
-	// asking, and go on with what the owner wanted once the browser is free.
+	// For the owner of a device whose browser somebody else has, or anybody whose
+	// own import has it: end that, after asking, and go on with what they wanted
+	// once the browser is free.
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { takeOverOffer, type TakeOverOffer } from './take-over';
 
@@ -18,9 +19,11 @@
 	let busy = $state(false);
 
 	const question = $derived(
-		offer.takeOver === 'import'
-			? "Take over the browser? This stops the other person's import. What it has imported so far is kept."
-			: 'Take over the browser? This closes it for the person who has it open now.'
+		offer.own
+			? 'Stop your other import and open the browser? What it has imported so far is kept.'
+			: offer.takeOver === 'import'
+				? "Take over the browser? This stops the other person's import. What it has imported so far is kept."
+				: 'Take over the browser? This closes it for the person who has it open now.'
 	);
 
 	async function takeOver() {
@@ -53,6 +56,6 @@
 		<Spinner size="w-3 h-3" />
 		{offer.takeOver === 'import' ? 'Stopping the import...' : 'Taking over...'}
 	{:else}
-		Take over
+		{offer.own ? 'Stop it and open' : 'Take over'}
 	{/if}
 </button>

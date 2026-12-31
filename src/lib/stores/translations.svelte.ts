@@ -4,13 +4,23 @@
  * A single shared `activeLocale` drives every field on the page (switch one to
  * NL → all switch), and one lazy fetch loads the selected profile's overlays.
  * Edits debounce-save to /api/translations independently of each form's own
- * save button. Browser-only: never mutated during SSR.
+ * save button, each through an `autoSaveField` made on its first edit, which is
+ * what gives it an Undo. Browser-only: never mutated during SSR.
  */
 
 import { browser } from '$app/env';
-import { BASE_LOCALE, editingLocales, translationKey } from '#lib/resume-translations.ts';
-
-export type TranslationSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+import { SvelteMap } from 'svelte/reactivity';
+import {
+	autoSaveField,
+	type AutoSaveField,
+	type SaveStatus
+} from '#lib/components/auto-save.svelte.ts';
+import {
+	BASE_LOCALE,
+	editingLocales,
+	translationKey,
+	TRANSLATION_LOCALES
+} from '#lib/resume-translations.ts';
 
 interface TranslationRow {
 	entity_type: string;
@@ -31,14 +41,13 @@ class TranslationStore {
 	 * five tabs and then takes three away.
 	 */
 	languages = $state<string[]>([BASE_LOCALE]);
-	/** `${entity}:${id}:${field}:${locale}` → translated value. */
+	/** `${entity}:${id}:${field}:${locale}` → translated value, as the server holds it. */
 	values = $state<Record<string, string>>({});
-	/** Per-field save feedback, same key space as `values`. */
-	status = $state<Record<string, TranslationSaveStatus>>({});
+	/** The ones edited on this page, same key space as `values`. */
+	#fields = new SvelteMap<string, AutoSaveField<string>>();
 	loaded = $state(false);
 
 	#loadPromise: Promise<void> | null = null;
-	#timers: Record<string, ReturnType<typeof setTimeout>> = {};
 
 	#key(entity: string, id: number, field: string, locale: string): string {
 		return `${translationKey(entity, id, field)}:${locale}`;
@@ -58,6 +67,10 @@ class TranslationStore {
 							map[`${translationKey(r.entity_type, r.entity_id, r.field)}:${r.locale}`] = r.value;
 						}
 						this.values = map;
+						for (const [key, field] of this.#fields) {
+							const now = map[key] ?? '';
+							if (!field.dirty && field.saved.trim() !== now) field.reset(now);
+						}
 						if (Array.isArray(data.languages)) this.languages = editingLocales(data.languages, []);
 						if (!this.languages.includes(this.activeLocale)) this.activeLocale = BASE_LOCALE;
 					}
@@ -101,17 +114,6 @@ class TranslationStore {
 		if (!this.languages.includes(code)) await this.setLanguages([...this.languages, code]);
 	}
 
-	/** Reflect a value that the server already persisted (no re-save). */
-	setLocal(
-		entity: string,
-		id: number,
-		field: string,
-		value: string,
-		locale = this.activeLocale
-	): void {
-		this.values[this.#key(entity, id, field, locale)] = value;
-	}
-
 	/** Re-fetch all overlays (e.g. after a bulk auto-translate wrote many rows). */
 	async reload(): Promise<void> {
 		this.loaded = false;
@@ -120,54 +122,78 @@ class TranslationStore {
 	}
 
 	get(entity: string, id: number, field: string, locale = this.activeLocale): string {
-		return this.values[this.#key(entity, id, field, locale)] ?? '';
+		const k = this.#key(entity, id, field, locale);
+		return this.#fields.get(k)?.value ?? this.values[k] ?? '';
 	}
 
-	statusFor(
+	/** How saving a translation goes, once it was edited on this page. */
+	saveOf(
 		entity: string,
 		id: number,
 		field: string,
 		locale = this.activeLocale
-	): TranslationSaveStatus {
-		return this.status[this.#key(entity, id, field, locale)] ?? 'idle';
+	): SaveStatus | undefined {
+		return this.#fields.get(this.#key(entity, id, field, locale));
 	}
 
 	/** Update a translation locally and schedule a debounced save. */
 	edit(entity: string, id: number, field: string, value: string, locale = this.activeLocale): void {
 		const k = this.#key(entity, id, field, locale);
-		this.values[k] = value;
-		if (this.#timers[k]) clearTimeout(this.#timers[k]);
-		this.#timers[k] = setTimeout(() => this.#save(entity, id, field, locale), SAVE_DEBOUNCE_MS);
+		let saver = this.#fields.get(k);
+		if (!saver) {
+			saver = autoSaveField({
+				initial: this.values[k] ?? '',
+				debounceMs: SAVE_DEBOUNCE_MS,
+				save: async (next) => {
+					const res = await fetch('/api/translations', {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ entity, id, field, locale, value: next })
+					});
+					if (!res.ok) throw new Error('Save failed');
+					this.values[k] = next;
+				},
+				// The field left the page while this was on its way.
+				onSaved: () => {
+					if (this.#fields.get(k)?.away) this.#drop(k);
+				}
+			});
+			this.#fields.set(k, saver);
+		}
+		saver.away = false;
+		saver.set(value);
 	}
 
 	/** Save immediately (e.g. on blur), cancelling any pending debounce. */
 	flush(entity: string, id: number, field: string, locale = this.activeLocale): void {
-		const k = this.#key(entity, id, field, locale);
-		if (this.#timers[k]) {
-			clearTimeout(this.#timers[k]);
-			delete this.#timers[k];
-			void this.#save(entity, id, field, locale);
+		this.#fields.get(this.#key(entity, id, field, locale))?.flush();
+	}
+
+	#drop(k: string): void {
+		this.#fields.get(k)?.destroy();
+		this.#fields.delete(k);
+	}
+
+	/** The field is on the page, and with it what could not be saved before it left. */
+	claim(entity: string, id: number, field: string): void {
+		for (const locale of TRANSLATION_LOCALES) {
+			const saver = this.#fields.get(this.#key(entity, id, field, locale));
+			if (saver) saver.away = false;
 		}
 	}
 
-	async #save(entity: string, id: number, field: string, locale: string): Promise<void> {
-		const k = this.#key(entity, id, field, locale);
-		delete this.#timers[k];
-		this.status[k] = 'saving';
-		try {
-			const res = await fetch('/api/translations', {
-				method: 'PUT',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ entity, id, field, locale, value: this.values[k] ?? '' })
-			});
-			this.status[k] = res.ok ? 'saved' : 'error';
-		} catch {
-			this.status[k] = 'error';
-		}
-		if (this.status[k] === 'saved') {
-			setTimeout(() => {
-				if (this.status[k] === 'saved') this.status[k] = 'idle';
-			}, 1500);
+	/**
+	 * The field left the page, and its Undo with it. What is still unsaved goes
+	 * out first; a translation that could not be saved stays, with its Retry.
+	 */
+	release(entity: string, id: number, field: string): void {
+		for (const locale of TRANSLATION_LOCALES) {
+			const k = this.#key(entity, id, field, locale);
+			const saver = this.#fields.get(k);
+			if (!saver) continue;
+			saver.flush();
+			if (saver.status === 'saving' || saver.status === 'error') saver.away = true;
+			else this.#drop(k);
 		}
 	}
 }

@@ -9,9 +9,11 @@
 	import type { TailorBase } from './tailor-base.svelte.ts';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobData } from './document-for-job';
+	import type { TailoringRun } from './tailoring-run.svelte.ts';
 	import PresentationControls from './PresentationControls.svelte';
 
 	let {
+		run,
 		choice,
 		base,
 		versions,
@@ -19,11 +21,13 @@
 		availableLocales,
 		specWarning
 	}: Pick<DocumentForJobData, 'versions' | 'templates' | 'availableLocales' | 'specWarning'> & {
+		run: TailoringRun;
 		choice: DocumentChoice;
 		base: TailorBase;
 	} = $props();
 
-	const { docType, docLabel, working, track } = $derived(choice);
+	const { docType, docLabel } = $derived(choice);
+	const { working, status, failed, track } = $derived(run);
 	const { baseSlug, baseName, showBasePicker, reachLabel } = $derived(base);
 
 	/**
@@ -56,12 +60,18 @@
 	>
 		{#if working}
 			<FontAwesomeIcon icon={faCircleNotch} spin class="h-3.5 w-3.5" />
-			Working…
+			Tailoring…
 		{:else}
 			<FontAwesomeIcon icon={faWandMagicSparkles} class="h-3.5 w-3.5" />
 			Tailor a {docLabel} for this job
 		{/if}
 	</button>
+	<p role="status" class={['text-xs text-[var(--dash-text-secondary)]', status && 'mt-2']}>
+		{status}
+	</p>
+	{#if failed}
+		<p role="alert" class="mt-2 text-xs text-[var(--dash-error)]">{failed}</p>
+	{/if}
 	<p class="mt-2 text-[10px] text-[var(--dash-text-secondary)]">
 		<!-- A fact and a link. Why this one was suggested is not said: the
 	     picker behind "Change" shows what each version puts out of reach. -->

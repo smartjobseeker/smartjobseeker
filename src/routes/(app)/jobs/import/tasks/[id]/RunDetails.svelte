@@ -25,7 +25,7 @@
 		taskId: number;
 		profileSkillLevels: PageData['profileSkillLevels'];
 		time: TimeStyle;
-		/** In a frame of its own, rather than under the run's row in the history. */
+		/** The run on top of the task's page, rather than one under its row in the history. */
 		standalone?: boolean;
 	} = $props();
 
@@ -44,6 +44,18 @@
 			settings.browser_provider
 		].filter(Boolean);
 	});
+
+	const showLogs = $derived(runs.runTabView[run.id] === 'logs');
+	function openJobs() {
+		runs.runTabView[run.id] = 'jobs';
+		// On the page itself, that would move the page under the reader.
+		if (!standalone) runs.scrollJobsToProcessing(run.id);
+	}
+	function openLogs() {
+		runs.runTabView[run.id] = 'logs';
+		runs.logAutoScroll[run.id] = true;
+		runs.scrollLogToBottom(run.id);
+	}
 </script>
 
 <div
@@ -51,36 +63,31 @@
 		? 'overflow-hidden rounded-lg border border-[var(--dash-border)]'
 		: 'border-t border-[var(--dash-border)]'} bg-[var(--dash-bg)]"
 >
-	<!-- Tab buttons -->
-	<div class="flex border-b border-[var(--dash-border)]">
-		<button
-			onclick={() => {
-				runs.runTabView[run.id] = 'jobs';
-				runs.scrollJobsToProcessing(run.id);
-			}}
-			class={`px-4 py-2 text-sm font-medium transition-colors ${
-				!runs.runTabView[run.id] || runs.runTabView[run.id] === 'jobs'
-					? 'border-b-2 border-[var(--dash-primary)] text-[var(--dash-primary)]'
-					: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'
-			}`}
-		>
-			Jobs
-		</button>
-		<button
-			onclick={() => {
-				runs.runTabView[run.id] = 'logs';
-				runs.logAutoScroll[run.id] = true;
-				runs.scrollLogToBottom(run.id);
-			}}
-			class={`px-4 py-2 text-sm font-medium transition-colors ${
-				runs.runTabView[run.id] === 'logs'
-					? 'border-b-2 border-[var(--dash-primary)] text-[var(--dash-primary)]'
-					: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'
-			}`}
-		>
-			Logs
-		</button>
-	</div>
+	<!-- Tab buttons. The run on top shows its jobs, and keeps its log behind a link. -->
+	{#if !standalone}
+		<div class="flex border-b border-[var(--dash-border)]">
+			<button
+				onclick={openJobs}
+				class={`px-4 py-2 text-sm font-medium transition-colors ${
+					!runs.runTabView[run.id] || runs.runTabView[run.id] === 'jobs'
+						? 'border-b-2 border-[var(--dash-primary)] text-[var(--dash-primary)]'
+						: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'
+				}`}
+			>
+				Jobs
+			</button>
+			<button
+				onclick={openLogs}
+				class={`px-4 py-2 text-sm font-medium transition-colors ${
+					runs.runTabView[run.id] === 'logs'
+						? 'border-b-2 border-[var(--dash-primary)] text-[var(--dash-primary)]'
+						: 'text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]'
+				}`}
+			>
+				Logs
+			</button>
+		</div>
+	{/if}
 
 	<!-- Jobs view -->
 	{#if !runs.runTabView[run.id] || runs.runTabView[run.id] === 'jobs'}
@@ -133,11 +140,14 @@
 
 		<div
 			data-jobs-container={run.id}
-			class="max-h-80 overflow-y-auto border-t border-[var(--dash-border)]"
+			class="border-t border-[var(--dash-border)] {standalone
+				? ''
+				: 'max-h-[70vh] overflow-y-auto'}"
 		>
 			{#if !runs.runItems[run.id]?.items || runs.runItems[run.id].items.length === 0}
 				<div class="p-4 text-center text-sm text-[var(--dash-text-muted)]">
-					{#if runs.loadingItems[run.id]}
+					<!-- Only the first time: they are asked for again every 2 seconds. -->
+					{#if runs.loadingItems[run.id] && !runs.runItems[run.id]}
 						Loading jobs...
 					{:else if run.finished_at}
 						No jobs imported
@@ -186,7 +196,9 @@
 		<div
 			bind:this={runs.logContainerRefs[run.id]}
 			onscroll={(e) => runs.handleLogScroll(run.id, e)}
-			class="max-h-64 overflow-y-auto border-t border-[var(--dash-border)]"
+			class="overflow-y-auto border-t border-[var(--dash-border)] {standalone
+				? 'max-h-64'
+				: 'max-h-[70vh]'}"
 		>
 			{#if !runs.runLogs[run.id] || runs.runLogs[run.id].length === 0}
 				<div class="p-4 text-center text-sm text-[var(--dash-text-muted)]">
@@ -264,8 +276,18 @@
 				/>
 			</button>
 		</span>
-		{#each ranWith as setting (setting)}
-			<span>{setting}</span>
-		{/each}
+		{#if standalone}
+			<button
+				type="button"
+				onclick={showLogs ? openJobs : openLogs}
+				class="ml-auto text-[var(--dash-primary)] hover:underline"
+			>
+				{showLogs ? 'Show jobs' : 'Show log'}
+			</button>
+		{:else}
+			{#each ranWith as setting (setting)}
+				<span>{setting}</span>
+			{/each}
+		{/if}
 	</div>
 </div>

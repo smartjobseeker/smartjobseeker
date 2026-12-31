@@ -13,6 +13,7 @@ import {
 	extractionFallback,
 	generateChatCompletionTracked,
 	isFatalLLMError,
+	SpendBlockedError,
 	isLLMOutputValidationMessage,
 	type TokenUsage,
 	writingFallback,
@@ -472,7 +473,7 @@ async function generateAiChat(
 		const reservedAiChatId = options?.aiChatId ?? (await reserveAiChatId());
 
 		const blocked = await spendBlock(profileId, { charge: options?.charge });
-		if (blocked) return { success: false, message: blocked };
+		if (blocked) return { success: false, message: blocked, cause: new SpendBlockedError(blocked) };
 
 		const assembled = await assembleGeneration(profileId, promptKey, customVariables, options);
 		if (!assembled.ok) return { success: false, message: assembled.message };

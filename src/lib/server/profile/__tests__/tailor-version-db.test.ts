@@ -47,7 +47,11 @@ const {
 	mockListVariants,
 	mockCreateVariant,
 	mockSetVersionWording,
+	mockRewriteText,
+	mockDeleteText,
 	mockRemoveNamed,
+	mockStoredPdfs,
+	mockRemoveStored,
 	state
 } = vi.hoisted(() => {
 	const find = {
@@ -121,7 +125,11 @@ const {
 		mockListVariants: vi.fn(),
 		mockCreateVariant: vi.fn(),
 		mockSetVersionWording: vi.fn(),
+		mockRewriteText: vi.fn(),
+		mockDeleteText: vi.fn(),
 		mockRemoveNamed: vi.fn(),
+		mockStoredPdfs: vi.fn(),
+		mockRemoveStored: vi.fn(),
 		state: { inTransaction: false }
 	};
 });
@@ -144,7 +152,11 @@ vi.mock('#lib/server/profile/anonymity.ts', async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	holdVersions: vi.fn()
 }));
-vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({ removeNamedPdfs: mockRemoveNamed }));
+vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({
+	removeNamedPdfs: mockRemoveNamed,
+	storedPdfs: mockStoredPdfs,
+	removeStoredPdfs: mockRemoveStored
+}));
 vi.mock('#lib/server/profile/default.ts', () => ({
 	PROFILE_INCLUDE: {},
 	getProfileByIdentifier: (...args: unknown[]) => mockGetProfile(...args)
@@ -157,7 +169,9 @@ vi.mock('#lib/server/profile/field-variants.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/profile/field-variants.ts')>()),
 	listFieldVariants: (...args: unknown[]) => mockListVariants(...args),
 	createFieldVariant: (...args: unknown[]) => mockCreateVariant(...args),
-	setVersionWording: (...args: unknown[]) => mockSetVersionWording(...args)
+	setVersionWording: (...args: unknown[]) => mockSetVersionWording(...args),
+	rewriteVersionText: (...args: unknown[]) => mockRewriteText(...args),
+	deleteVersionText: (...args: unknown[]) => mockDeleteText(...args)
 }));
 vi.mock('#lib/server/documents/content-embeddings.ts', () => ({
 	semanticScoreUnits: (...args: unknown[]) => mockSemantic(...args),
@@ -178,16 +192,14 @@ import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import type { Candidate } from '#lib/tailoring.ts';
 import {
 	addSkillWordForApplication,
-	describeOverrides,
-	includeInTailoredVersion,
 	jobMatchRead,
 	promoteToLibrary as promote,
 	removeSkillWordForApplication,
 	retagVersionSlug,
 	scoreCandidates,
+	setContactForApplication,
 	setItemStateForApplication,
 	setWordingForApplication,
-	undoDecision,
 	versionDeleteImpact,
 	versionItemStates
 } from '../tailor-version';
@@ -641,6 +653,25 @@ describe('setItemStateForApplication', () => {
 		expect(inserts[0].values).toMatchObject({ action: 'include', source: 'user' });
 	});
 
+	it('shows the hidden role an item is in along with it', async () => {
+		const within = { entityType: OVERRIDE_ENTITIES.workExperience, entityId: 1 };
+		await toggle({ entityId: 11, on: true, within });
+
+		expect(inserts).toHaveLength(1);
+		expect(inserts[0].values).toMatchObject([
+			{ entity_type: OVERRIDE_ENTITIES.workExperience, entity_id: 1, action: 'include' },
+			{ entity_type: OVERRIDE_ENTITIES.achievement, entity_id: 11, action: 'include' }
+		]);
+
+		// Hiding an item says nothing about its role.
+		await toggle({ entityId: 11, on: false, within });
+		expect(inserts[1].values).toMatchObject({ entity_id: 11, action: 'exclude' });
+
+		await expect(toggle({ within: { ...within, entityId: 999 } })).rejects.toThrow(
+			'Item not found'
+		);
+	});
+
 	// A hand toggle replaces whatever the run decided, ordering included: the
 	// sort a relevance pass chose is not a statement the applicant made.
 	it('overwrites a previous decision about the same item, clearing its order', async () => {
@@ -713,6 +744,107 @@ describe('setItemStateForApplication', () => {
 
 		await toggle({ entityId: 10, on: false });
 		expect(mockRemoveNamed).toHaveBeenCalledExactlyOnceWith(1);
+	});
+});
+
+describe('setContactForApplication', () => {
+	const own = (toggles: string[] | null) => ({
+		id: 5,
+		toggles,
+		extension_links: [{ extended_id: 3 }]
+	});
+	const base = { id: 3, toggles: ['hide:phone'], extension_links: [] };
+
+	const set = (key: string, on: boolean) =>
+		setContactForApplication({ profileId: 1, applicationId: 12, baseSlug: 'base', key, on });
+	const saved = () => updates.filter((u) => u.table === profile_versions);
+
+	beforeEach(() => {
+		mockGetProfile.mockResolvedValue({
+			...profileFixture({ profile_versions: [version(3, 'base')] }),
+			other_profiles: [
+				{ id: 'g1', name: 'GitLab', url: 'https://gitlab.com/alex', documents: ['resume', 'cv'] },
+				{ id: 'n1', name: 'npm', url: 'https://www.npmjs.com/~alex', documents: [] }
+			]
+		});
+		find.applications.findFirst.mockResolvedValue({
+			id: 12,
+			job: { title: 'Backend Engineer', company: 'Acme' }
+		});
+		find.profile_versions.findFirst.mockResolvedValue({ id: 5, slug: 'app-12' });
+		find.profile_versions.findMany.mockResolvedValue([own(['anonymous']), base]);
+		mockStoredPdfs.mockResolvedValue([]);
+		mockRemoveStored.mockReset();
+	});
+
+	it('hides a detail on this job’s version alone', async () => {
+		expect(await set('email', false)).toMatchObject({ versionSlug: 'app-12', created: false });
+		expect(saved()).toHaveLength(1);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'hide:email'] });
+		expect(render(saved()[0].where!).params).toEqual([5]);
+	});
+
+	it('shows what its general version hides, and leaves that one as it is', async () => {
+		await set('phone', true);
+		expect(saved()).toHaveLength(1);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'show:phone'] });
+		expect(render(saved()[0].where!).params).toEqual([5]);
+	});
+
+	it('takes a ticked profile on another site, and nothing a document does not print', async () => {
+		await set('other:g1', false);
+		expect(saved()[0].set).toEqual({ toggles: ['anonymous', 'hide:other:g1'] });
+
+		for (const key of ['other:n1', 'nationality', '']) {
+			await expect(set(key, false)).rejects.toThrow('Contact detail not found');
+		}
+		expect(saved()).toHaveLength(1);
+	});
+
+	it('refuses without a profile or an application', async () => {
+		find.applications.findFirst.mockResolvedValue(undefined);
+		await expect(set('email', false)).rejects.toThrow('Application not found');
+		mockGetProfile.mockResolvedValue(null);
+		await expect(set('email', false)).rejects.toThrow('Profile not found');
+		expect(updates).toEqual([]);
+	});
+
+	it('holds the versions before it reads one', async () => {
+		vi.mocked(holdVersions).mockImplementationOnce(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(find.profile_versions.findFirst).not.toHaveBeenCalled();
+		});
+		await set('email', false);
+		expect(holdVersions).toHaveBeenCalledWith(1, 'update');
+	});
+
+	it('creates the version on demand, and says that it did', async () => {
+		find.profile_versions.findFirst.mockResolvedValue(undefined);
+		returning.set(profile_versions, [{ id: 5 }]);
+		find.profile_versions.findMany.mockResolvedValue([own(null), base]);
+
+		expect(await set('email', false)).toMatchObject({ versionSlug: 'app-12', created: true });
+		expect(inserts.some((i) => i.table === profile_versions)).toBe(true);
+		expect(saved()[0].set).toEqual({ toggles: ['hide:email'] });
+	});
+
+	// They still show the detail, and the PDF links serve whatever is stored.
+	it('takes the stored PDFs down in the step that hides a detail, or hides nothing', async () => {
+		const pdfs = [{ slug: 'app-12', template: 'citrus', locale: 'nl' }];
+		mockStoredPdfs.mockResolvedValue(pdfs);
+		mockRemoveStored.mockImplementation(async () => {
+			expect(state.inTransaction).toBe(true);
+		});
+		expect(await set('email', false)).toMatchObject({ takenDown: pdfs });
+		expect(mockRemoveStored).toHaveBeenCalledExactlyOnceWith(1, ['app-12']);
+
+		mockRemoveStored.mockRejectedValue(new Error('database gone'));
+		await expect(set('email', false)).rejects.toThrow('database gone');
+	});
+
+	it('leaves them for a detail that is shown', async () => {
+		expect(await set('phone', true)).toMatchObject({ takenDown: [] });
+		expect(mockRemoveStored).not.toHaveBeenCalled();
 	});
 });
 
@@ -812,9 +944,9 @@ describe('setWordingForApplication', () => {
 		expect(mockCreateVariant).not.toHaveBeenCalled();
 	});
 
-	// The reason this is on the job's page: the title an agency asks for, typed
-	// once, lands on the document AND in the role's list for the next job.
-	it('saves written text as a wording of that field and picks it', async () => {
+	// The title an agency asks for is that job's: it belongs to the version, so
+	// no other job is offered it or tailored with it.
+	it('saves written text for this version alone and picks it', async () => {
 		mockCreateVariant.mockResolvedValue(wording(7, 'Python Tech Lead'));
 		await setTitle({ text: '  Python Tech Lead ' });
 
@@ -823,11 +955,9 @@ describe('setWordingForApplication', () => {
 			entity: 'work_experience',
 			entityId: 9,
 			field: 'position',
-			// Named after who it was written for, and filed under the kind of job:
-			// all that is known about when it applies, and what a later run matches.
 			label: 'Gemeente',
 			value: 'Python Tech Lead',
-			note: 'roles like Senior Python Developer'
+			versionId: 5
 		});
 		expect(lastSet()).toMatchObject({
 			variantId: 7,
@@ -843,15 +973,28 @@ describe('setWordingForApplication', () => {
 		mockCreateVariant.mockResolvedValue(wording(7, 'Python Tech Lead'));
 		await setTitle({ text: 'Python Tech Lead' });
 		expect(mockCreateVariant.mock.calls[0][0]).toMatchObject({
-			label: 'Senior Python Developer',
-			note: 'roles like Senior Python Developer'
+			label: 'Senior Python Developer'
 		});
 	});
 
-	// A title typed again for another job, with a capital moved, is the same
-	// title. The list should not grow a second entry for it.
+	it('rewrites the text of this job instead of adding another', async () => {
+		mockListVariants.mockResolvedValue([{ ...wording(7, 'Python Tech Lead'), version_id: 5 }]);
+		await setTitle({ text: 'Python Team Lead' });
+		expect(mockCreateVariant).not.toHaveBeenCalled();
+		expect(mockRewriteText).toHaveBeenCalledWith(7, 'Python Team Lead');
+		expect(mockDeleteText).not.toHaveBeenCalled();
+		expect(lastSet()).toMatchObject({ variantId: 7 });
+	});
+
+	it('drops the text of this job when it goes back to the profile’s own', async () => {
+		mockListVariants.mockResolvedValue([{ ...wording(7, 'Python Tech Lead'), version_id: 5 }]);
+		await setTitle(null);
+		expect(lastSet()).toMatchObject({ variantId: null });
+		expect(mockDeleteText).toHaveBeenCalledWith(7);
+	});
+
 	it('picks the existing wording when the written text is one already', async () => {
-		await setTitle({ text: 'senior  python engineer' });
+		await setTitle({ text: 'Senior Python Engineer' });
 		expect(mockCreateVariant).not.toHaveBeenCalled();
 		expect(lastSet()).toMatchObject({
 			variantId: 1,
@@ -860,9 +1003,16 @@ describe('setWordingForApplication', () => {
 	});
 
 	it('picks nothing when the written text is the profile’s own title', async () => {
-		await setTitle({ text: 'lead engineer' });
+		await setTitle({ text: 'Lead Engineer' });
 		expect(mockCreateVariant).not.toHaveBeenCalled();
 		expect(lastSet()).toMatchObject({ variantId: null });
+	});
+
+	// Typed on the page itself, where a capital put right has to stick.
+	it('takes a change of capitals as a change', async () => {
+		mockCreateVariant.mockResolvedValue(wording(7, 'lead engineer'));
+		await setTitle({ text: 'lead engineer' });
+		expect(mockCreateVariant).toHaveBeenCalledOnce();
 	});
 
 	it('works for the profile’s own title too', async () => {
@@ -1085,123 +1235,6 @@ describe('removeSkillWordForApplication', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// includeInTailoredVersion
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('includeInTailoredVersion', () => {
-	function include(entityType: string = OVERRIDE_ENTITIES.skill, entityId = 41) {
-		return includeInTailoredVersion({ profileId: 1, applicationId: 12, entityType, entityId });
-	}
-
-	beforeEach(() => {
-		mockGetProfile.mockResolvedValue(
-			profileFixture({
-				tech_skill_categories: [category(4, 'Backend', [skill(41, 'Django', ['!resume', '!cv'])])]
-			})
-		);
-		find.profile_versions.findFirst.mockResolvedValue({ id: 5, slug: 'app-12' });
-	});
-
-	it('refuses an item that is not on this profile', async () => {
-		await expect(include(OVERRIDE_ENTITIES.skill, 999)).rejects.toThrow('Item not found');
-		expect(inserts).toHaveLength(0);
-	});
-
-	// Offered only once the tailored version is what goes out, so a missing one
-	// means the page is out of date, not that one should be made.
-	it('never creates a version', async () => {
-		find.profile_versions.findFirst.mockResolvedValue(undefined);
-
-		await expect(include()).rejects.toThrow('No tailored version');
-		expect(inserts).toHaveLength(0);
-	});
-
-	it('records the item as the applicant’s own', async () => {
-		expect(await include()).toEqual({ versionSlug: 'app-12' });
-		expect(inserts[0].values).toMatchObject({
-			version_id: 5,
-			entity_type: OVERRIDE_ENTITIES.skill,
-			entity_id: 41,
-			action: 'include',
-			source: 'user'
-		});
-	});
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// undoDecision
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('undoDecision', () => {
-	const undo = (decisionId = 9) => undoDecision({ profileId: 1, applicationId: 12, decisionId });
-	const decision = (over = {}) => ({
-		id: 9,
-		entity_type: OVERRIDE_ENTITIES.achievement,
-		action: 'exclude',
-		sort: null,
-		source: 'ai',
-		...over
-	});
-
-	beforeEach(() => {
-		find.profile_versions.findFirst.mockResolvedValue({ id: 5, slug: 'app-12' });
-	});
-
-	it('refuses without a version for this application', async () => {
-		find.profile_versions.findFirst.mockResolvedValue(undefined);
-		await expect(undo()).rejects.toThrow('No tailored version');
-	});
-
-	// Deleting the row put the item back only until the next Regenerate, which
-	// made the same call again.
-	it('turns a decision tailoring made into the applicant’s reversal of it', async () => {
-		find.profile_version_overrides.findFirst.mockResolvedValue(decision());
-
-		expect(await undo()).toEqual({ versionSlug: 'app-12' });
-
-		expect(deletes).toHaveLength(0);
-		expect(updates[0].table).toBe(profile_version_overrides);
-		expect(updates[0].set).toMatchObject({
-			action: 'include',
-			sort: null,
-			reason: 'you put this back',
-			source: 'user'
-		});
-	});
-
-	it('deletes a decision the applicant made', async () => {
-		find.profile_version_overrides.findFirst.mockResolvedValue(decision({ source: 'user' }));
-
-		await undo();
-
-		expect(updates).toHaveLength(0);
-		expect(deletes).toHaveLength(1);
-		expect(deletes[0].table).toBe(profile_version_overrides);
-	});
-
-	// A second tab, or a regeneration in between.
-	it('does nothing about a row that is already gone', async () => {
-		find.profile_version_overrides.findFirst.mockResolvedValue(undefined);
-
-		expect(await undo()).toEqual({ versionSlug: 'app-12' });
-		expect(updates).toHaveLength(0);
-		expect(deletes).toHaveLength(0);
-	});
-
-	// The id comes from the form. Without the version in every query, a
-	// decision on somebody else's version could be read and rewritten.
-	it('only reads and writes a row on this application’s version', async () => {
-		find.profile_version_overrides.findFirst.mockResolvedValue(decision());
-
-		await undo(9);
-
-		const read = find.profile_version_overrides.findFirst.mock.calls[0][0] as { where: SQL };
-		expect(render(read.where).params).toEqual(expect.arrayContaining([9, 5]));
-		expect(render(updates[0].where!).params).toEqual(expect.arrayContaining([9, 5]));
-	});
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
 // versionItemStates
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1227,7 +1260,6 @@ describe('versionItemStates', () => {
 			applicationId: 12,
 			docType: 'resume',
 			versionSlug: 'app-12',
-			baseSlug: 'base',
 			...over
 		});
 	}
@@ -1269,18 +1301,16 @@ describe('versionItemStates', () => {
 		]);
 	});
 
-	it('says what prints, who decided, and what the base does', async () => {
+	it('says what prints, who decided, and why', async () => {
 		const groups = await states();
 
 		expect(row(groups, 'tech_skill:40')).toMatchObject({
 			on: false,
-			baseOn: true,
 			source: 'user',
 			reason: 'you chose to hide this'
 		});
 		expect(row(groups, 'tech_skill:41')).toMatchObject({
 			on: false,
-			baseOn: false,
 			source: 'base',
 			reason: 'kept off your documents',
 			profileOnly: true
@@ -1292,15 +1322,14 @@ describe('versionItemStates', () => {
 	it('keeps a hidden group’s skills at their own answer, without a reason each', async () => {
 		const groups = await states();
 
-		expect(group(groups, 'tech_skill_category:6')).toMatchObject({ on: false, baseOn: false });
+		expect(group(groups, 'tech_skill_category:6')).toMatchObject({ on: false });
 		expect(row(groups, 'tech_skill:60')).toMatchObject({ on: true, reason: '' });
 	});
 
 	it('lists education, named by what and where', async () => {
 		expect(row(await states(), 'education:7')).toMatchObject({
 			label: 'Software Development at Nova College',
-			on: true,
-			baseOn: true
+			on: true
 		});
 	});
 
@@ -1356,35 +1385,19 @@ describe('versionItemStates', () => {
 		expect(row(resume, 'reference:13')).toMatchObject({
 			label: 'Eva Bakker, Co-founder of Tulip Labs',
 			on: false,
-			baseOn: false,
 			source: 'base',
 			reason: 'only on your CV'
 		});
 		expect(row(resume, 'reference:14')).toMatchObject({
 			label: 'Noël de Vries',
 			on: true,
-			baseOn: false,
 			source: 'user',
 			reason: 'you chose to show this'
 		});
 
 		const cv = await states({ docType: 'cv' });
 
-		expect(row(cv, 'reference:13')).toMatchObject({ on: true, baseOn: true, reason: '' });
-	});
-
-	it('claims nothing about a base it cannot resolve', async () => {
-		const groups = await states({ baseSlug: null });
-
-		expect(row(groups, 'tech_skill:40')?.baseOn).toBeUndefined();
-		expect(group(groups, 'tech_skill_category:4')?.baseOn).toBeUndefined();
-	});
-
-	// A library version nothing has tailored yet is its own base.
-	it('answers a version against itself when no base is named', async () => {
-		const groups = await states({ baseSlug: undefined });
-
-		for (const r of groups.flatMap((g) => g.rows)) expect(r.baseOn).toBe(r.on);
+		expect(row(cv, 'reference:13')).toMatchObject({ on: true, reason: '' });
 	});
 
 	// The job's own words for skills the profile holds under other names. Its
@@ -1440,204 +1453,24 @@ describe('versionItemStates', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('jobMatchRead', () => {
-	it('reads the gaps and the credited skills', async () => {
+	it('reads the credited skills, and how each was reached', async () => {
 		const details = [{ skill: 'SQL', via: 'ontology', depth: 1, from: 'PostgreSQL' }];
 		find.job_matches.findFirst.mockResolvedValue({
-			gaps: ['Kafka', 'Terraform'],
 			matched_skills: ['SQL', 'Python'],
 			matched_skill_details: details
 		});
 
-		expect(await jobMatchRead(1, 9)).toEqual({
-			gaps: ['Kafka', 'Terraform'],
-			matched: ['SQL', 'Python'],
-			// Passed through unread: provenanceFor narrows it where it is used.
-			details
-		});
-	});
-
-	// A warning listing everything is not a warning.
-	it('caps the gaps at six', async () => {
-		find.job_matches.findFirst.mockResolvedValue({
-			gaps: Array.from({ length: 10 }, (_, i) => `skill ${i}`),
-			matched_skills: []
-		});
-
-		expect((await jobMatchRead(1, 9)).gaps).toHaveLength(6);
+		// The details are passed through unread: provenanceFor narrows them where
+		// they are used.
+		expect(await jobMatchRead(1, 9)).toEqual({ matched: ['SQL', 'Python'], details });
 	});
 
 	it('is empty when nothing has matched this job, or the columns hold junk', async () => {
 		find.job_matches.findFirst.mockResolvedValue(undefined);
-		expect(await jobMatchRead(1, 9)).toEqual({ gaps: [], matched: [], details: null });
+		expect(await jobMatchRead(1, 9)).toEqual({ matched: [], details: null });
 
-		find.job_matches.findFirst.mockResolvedValue({ gaps: 'not an array', matched_skills: null });
-		expect(await jobMatchRead(1, 9)).toEqual({ gaps: [], matched: [], details: null });
-	});
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// describeOverrides
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('describeOverrides', () => {
-	function row(entity_type: string, entity_id: number, over = {}) {
-		return {
-			id: entity_id,
-			entity_type,
-			entity_id,
-			action: 'exclude',
-			reason: 'trimmed to fit',
-			sort: null,
-			source: 'ai',
-			...over
-		};
-	}
-
-	it('fills in the applicant’s own words, and where they live', async () => {
-		find.work_experience_achievements.findMany.mockResolvedValue([
-			{ id: 10, description: 'Cut deploy time in half', work_experience_id: 1 }
-		]);
-		find.work_experiences.findMany.mockResolvedValue([
-			{ id: 1, position: 'Engineer', name: 'Acme' }
-		]);
-
-		const [described] = await describeOverrides([row(OVERRIDE_ENTITIES.achievement, 10)]);
-
-		expect(described.label).toBe('Cut deploy time in half');
-		expect(described.context).toBe('Engineer at Acme');
-	});
-
-	// A bare "Frontend" asks the applicant to go and look up what is leaving the
-	// page before they can decide about it.
-	it('lists what a skill group holds', async () => {
-		find.tech_skill_categories.findMany.mockResolvedValue([
-			{ id: 4, name: 'Frontend', tech_skills: [{ name: 'Vue' }, { name: 'Shopify' }] }
-		]);
-
-		const [described] = await describeOverrides([row(OVERRIDE_ENTITIES.skillCategory, 4)]);
-
-		expect(described.label).toBe('Frontend');
-		expect(described.context).toBe('Vue, Shopify');
-	});
-
-	// The decision IS the text, so the wording is quoted; and several roles can
-	// each have a wording of one name, so a role's title says which role.
-	it('names the field a wording is for, and the role when it is a role’s', async () => {
-		find.profile_field_variants.findMany.mockResolvedValue([
-			{
-				id: 5,
-				profile_id: 1,
-				entity_type: 'profile',
-				entity_id: 1,
-				field: 'summary',
-				label: 'Backend-leaning',
-				value: 'Backend engineer of long standing.'
-			},
-			{
-				id: 6,
-				profile_id: 1,
-				entity_type: 'work_experience',
-				entity_id: 9,
-				field: 'position',
-				label: 'Gemeente',
-				value: 'Senior Python Engineer'
-			}
-		]);
-		find.work_experiences.findMany.mockResolvedValue([
-			{ id: 9, position: 'Lead Engineer', name: 'Initech' }
-		]);
-
-		const described = await describeOverrides([
-			row(OVERRIDE_ENTITIES.fieldVariant, 5, { action: 'include' }),
-			row(OVERRIDE_ENTITIES.fieldVariant, 6, { action: 'include' })
-		]);
-
-		expect(described.map((d) => d.label)).toEqual([
-			'Professional Summary — Backend-leaning',
-			'Position at Initech — Gemeente'
-		]);
-		expect(described.map((d) => d.context)).toEqual([
-			'Backend engineer of long standing.',
-			'Senior Python Engineer'
-		]);
-	});
-
-	// The row's item is gone; the cascade already made the decision meaningless,
-	// and a blank line in a review panel is worse than none.
-	it('drops a row whose item has been deleted', async () => {
-		expect(await describeOverrides([row(OVERRIDE_ENTITIES.sideProject, 99)])).toEqual([]);
-	});
-
-	it('names the role itself, which is the largest change a run can make', async () => {
-		find.work_experiences.findMany.mockResolvedValue([
-			{ id: 1, position: 'Engineer', name: 'Acme' }
-		]);
-
-		const [described] = await describeOverrides([
-			row(OVERRIDE_ENTITIES.workExperience, 1, { action: 'include' })
-		]);
-
-		expect(described).toMatchObject({
-			entityType: OVERRIDE_ENTITIES.workExperience,
-			label: 'Engineer at Acme',
-			action: 'include'
-		});
-	});
-
-	// One word, and a profile can list Docker under three roles — so the word
-	// alone does not say which line it left.
-	it('names the role a dropped technology left', async () => {
-		find.work_experience_technologies.findMany.mockResolvedValue([
-			{ id: 7, name: 'Varnish', work_experience_id: 1 }
-		]);
-		find.work_experiences.findMany.mockResolvedValue([
-			{ id: 1, position: 'Engineer', name: 'Acme' }
-		]);
-
-		const [described] = await describeOverrides([row(OVERRIDE_ENTITIES.technology, 7)]);
-
-		expect(described.label).toBe('Varnish');
-		expect(described.context).toBe('Engineer at Acme');
-	});
-
-	it('names an education entry by what and where', async () => {
-		find.education.findMany.mockResolvedValue([
-			{ id: 7, area: null, study_type: 'Dutch MBO', institution: 'Nova College' }
-		]);
-
-		const [described] = await describeOverrides([row(OVERRIDE_ENTITIES.education, 7)]);
-
-		expect(described.label).toBe('Dutch MBO at Nova College');
-	});
-
-	// Who they are names a referee; the quote is what the page prints.
-	it('names a referee by who they are and their role', async () => {
-		find.references.findMany.mockResolvedValue([
-			{ id: 13, author: 'Eva Bakker', author_position: 'Co-founder of Tulip Labs' }
-		]);
-
-		const [described] = await describeOverrides([
-			row(OVERRIDE_ENTITIES.reference, 13, { action: 'include', source: 'user' })
-		]);
-
-		expect(described).toMatchObject({
-			entityType: OVERRIDE_ENTITIES.reference,
-			label: 'Eva Bakker, Co-founder of Tulip Labs',
-			context: null
-		});
-	});
-
-	it('asks only about the types it was given rows for', async () => {
-		find.tech_skills.findMany.mockResolvedValue([{ id: 8, name: 'Python' }]);
-
-		await describeOverrides([row(OVERRIDE_ENTITIES.skill, 8)]);
-
-		expect(find.tech_skills.findMany).toHaveBeenCalledTimes(1);
-		expect(find.side_projects.findMany).not.toHaveBeenCalled();
-		expect(find.work_experience_achievements.findMany).not.toHaveBeenCalled();
-		expect(find.tech_skill_categories.findMany).not.toHaveBeenCalled();
-		expect(find.work_experience_technologies.findMany).not.toHaveBeenCalled();
-		expect(find.references.findMany).not.toHaveBeenCalled();
+		find.job_matches.findFirst.mockResolvedValue({ matched_skills: null });
+		expect(await jobMatchRead(1, 9)).toEqual({ matched: [], details: null });
 	});
 });
 

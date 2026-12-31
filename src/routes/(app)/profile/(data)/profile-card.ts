@@ -1,4 +1,5 @@
 import { diffPayload } from '#lib/components/auto-save.svelte.ts';
+import { profileUrl } from '#lib/other-profiles.ts';
 
 /** A card's columns as its form holds them: unset is ''. */
 export function textsOf<K extends string>(
@@ -35,3 +36,6 @@ export async function patchProfile(
 		throw new Error(error.message || error.error || `Save failed (${response.status})`);
 	}
 }
+
+/** Whether an address field may be saved as it is: a web address, or emptied. */
+export const savableAddress = (text: string): boolean => !text.trim() || profileUrl(text) !== null;

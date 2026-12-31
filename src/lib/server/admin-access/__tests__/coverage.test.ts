@@ -46,7 +46,7 @@ const MOUNTED_OVER = ['(app)/billing/', 'api/billing/', 'api/webhooks/', '(site)
  * (`lib/server/import-tasks/`), so a route that calls one opens what it opens.
  */
 const ASKS_FOR_A_FLAG =
-	/\bis_staff\b|\bis_admin\b|\bisStaffViewer\b|\bisStaffUser\b|\brequireStaff\b|\badminUser\b|\b(?:create|update)ImportTask\(|\bstartImportRun\(/;
+	/\bis_staff\b|\bis_admin\b|\bisStaffViewer\b|\bisStaffUser\b|\brequireStaff\b|\badminUser\b|\b(?:create|update)ImportTask\(|\bcreateQuickTask\(|\bstartImportRun\(/;
 
 /** What the hook's table covers, and what a handler says for itself. */
 const TABLE = 'recorded: STAFF_REACH' as const;
@@ -87,7 +87,7 @@ const FLAG_USES: Record<string, string> = {
 	'(app)/jobs/+page.server.ts': 'clears the match data of their own profile',
 	'(app)/jobs/import/tasks/+page.server.ts':
 		'their own import tasks, with unpublished job sites to pick from',
-	'(app)/jobs/import/tasks/[id]/+page.server.ts':
+	'(app)/jobs/import/tasks/[id]/load-task.server.ts':
 		'their own import task, with its debug screenshots',
 	'api/import-tasks/[id]/+server.ts':
 		'their own import task (ownership is checked first), with its debug setting',

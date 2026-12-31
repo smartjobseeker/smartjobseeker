@@ -76,7 +76,14 @@ export class FakeRedis {
 		return entry.value;
 	}
 
-	async set(key: string, value: string, unit?: string, ttl?: number): Promise<'OK'> {
+	async set(
+		key: string,
+		value: string,
+		unit?: string,
+		ttl?: number,
+		only?: 'NX'
+	): Promise<'OK' | null> {
+		if (only === 'NX' && (await this.get(key)) !== null) return null;
 		let expiresAt: number | null = null;
 		if (unit && ttl !== undefined) {
 			const mode = unit.toUpperCase();
@@ -85,6 +92,13 @@ export class FakeRedis {
 		}
 		this.store.set(key, { value, expiresAt });
 		return 'OK';
+	}
+
+	async pexpire(key: string, ttl: number): Promise<0 | 1> {
+		const entry = this.store.get(key);
+		if (!entry) return 0;
+		entry.expiresAt = Date.now() + ttl;
+		return 1;
 	}
 
 	async del(...keys: string[]): Promise<number> {

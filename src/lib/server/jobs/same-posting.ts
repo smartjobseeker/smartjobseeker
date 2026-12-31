@@ -27,6 +27,13 @@
  * Any other site's posting is known by its address, when that ends in a number
  * or key of its own (since 2026-12-28). Until then such a site had only title
  * and company to go by, and one that names no company got a copy a day.
+ *
+ * The text is the model's own summary, and it words one page differently every
+ * time. So a posting put up twice, under two numbers, is told by the pages
+ * themselves (since 2026-12-30). Measured on Impactpool, where a UN body does
+ * that all the time: the summaries of such a pair share 20 to 75% of their word
+ * triples, the pages 95 to 100%. Two consultancies under one title, each about
+ * another law, shared 94%, so what lies just under the line stays two jobs.
  */
 import { normalizeJobUrl } from '#lib/server/job/normalize-url.ts';
 import { duplicateKey } from '#lib/server/jobs/held-duplicate.ts';
@@ -37,6 +44,10 @@ export interface PostingIdentity {
 	company: string | null;
 	office_location: string | null;
 	job_description: string | null;
+	/** What else the site knows it by, as `postingKey` gives it. */
+	other_posting_keys?: string[] | null;
+	/** The page it was read from. */
+	source_html_stripped?: string | null;
 }
 
 /** Enough of the text in common to be one posting, when the id or the day agrees too. */
@@ -45,6 +56,8 @@ const SAME_TEXT = 0.6;
 const OTHER_TEXT = 0.1;
 /** What it takes without an id in common: a repost, or a board whose URLs carry none. */
 const SAME_TEXT_OTHER_ID = 0.8;
+/** The same for two whole pages, of the longer one: menus and all, so nearly everything. */
+const SAME_PAGE = 0.97;
 
 /**
  * The boards' own domains, written out: `indeed.<anything>` would take the word
@@ -139,32 +152,57 @@ export function postingAddress(url: string | null | undefined): string | null {
 	if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
 	// `#job-3` is the place in one run's list, not a posting.
 	if (parsed.hash) return null;
-	const last = parsed.pathname.split('/').filter(Boolean).at(-1) ?? '';
-	return endsInKey(last) ? parsed.toString() : null;
+	return ownKey(parsed) ? parsed.toString() : null;
 }
 
-function endsInKey(name: string): boolean {
-	if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(name)) return true;
+/** The number or key an address ends in, or null. One at each end counts as both. */
+function ownKey({ pathname }: URL): string | null {
+	const name = pathname.split('/').filter(Boolean).at(-1) ?? '';
+	const uuid = name.match(/[0-9a-f]{8}-[0-9a-f]{4}-(?:[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?/i);
+	if (uuid) return uuid[0].toLowerCase();
 	const parts = name
 		.replace(/\.[a-z]{2,5}$/i, '')
 		.split(/[-_~]+/)
 		.filter(Boolean);
-	return [parts[0], parts.at(-1)].some(
+	const keys = [parts[0], parts.at(-1)].filter(
 		(part) => /\d{4,}/.test(part ?? '') && !(parts.length > 1 && /^(?:19|20)\d\d$/.test(part ?? ''))
 	);
+	return [...new Set(keys)].join('-').toLowerCase() || null;
+}
+
+/**
+ * What tells a posting from the others on its site, whatever else its address
+ * says: `indeed:<id>`, or the site with its own number. So `/jobs/4746866`,
+ * `/en/jobs/4746866` and `/jobs/4746866-producer` are one. Null when the address
+ * has no such number.
+ */
+export function postingKey(url: string | null | undefined): string | null {
+	const address = postingAddress(url);
+	if (!address) return postingId(url);
+	const parsed = new URL(address);
+	return `${parsed.hostname.replace(/^www\./, '')}/${ownKey(parsed)}`;
 }
 
 /** The board's own id for a posting, or else its address. */
 const keyOf = (job: Pick<PostingIdentity, 'source_url'>) =>
 	postingId(job.source_url) ?? postingAddress(job.source_url);
 
+type Addressed = Pick<PostingIdentity, 'source_url' | 'other_posting_keys'>;
+
+/** Every key the site is known to have given a posting. */
+export const postingKeys = (job: Addressed): string[] => [
+	...new Set(
+		[postingKey(job.source_url), ...(job.other_posting_keys ?? [])].filter((k) => k !== null)
+	)
+];
+
 /** Both carry one id of the board's: the one `postingId` reads, or else one address. */
-export function sharesId(
-	a: Pick<PostingIdentity, 'source_url'>,
-	b: Pick<PostingIdentity, 'source_url'>
-): boolean {
+export function sharesId(a: Addressed, b: Addressed): boolean {
 	const key = keyOf(a);
-	return key !== null && key === keyOf(b);
+	if (key !== null && key === keyOf(b)) return true;
+	if (!a.other_posting_keys?.length && !b.other_posting_keys?.length) return false;
+	const known = postingKeys(b);
+	return postingKeys(a).some((k) => known.includes(k));
 }
 
 /** `duplicateKey` without the invisible characters some boards put inside a name. */
@@ -190,6 +228,22 @@ export function textOverlap(a: string | null, b: string | null): number | null {
 	let shared = 0;
 	for (const triple of small) if (large.has(triple)) shared++;
 	return shared / small.size;
+}
+
+/** Whether two pages say the same, but for a word here and there. */
+export function samePage(
+	a: Pick<PostingIdentity, 'source_html_stripped'>,
+	b: Pick<PostingIdentity, 'source_html_stripped'>
+): boolean {
+	if (!a.source_html_stripped || !b.source_html_stripped) return false;
+	const [x, y] = [a, b].map((job) =>
+		wordTriples(job.source_html_stripped!.replace(/<[^<>]*>/g, ' '))
+	);
+	const larger = Math.max(x.size, y.size);
+	if (Math.min(x.size, y.size) < larger * SAME_PAGE) return false;
+	let shared = 0;
+	for (const triple of x) if (y.has(triple)) shared++;
+	return larger > 0 && shared / larger >= SAME_PAGE;
 }
 
 /** A text too short to compare, or to match on: a page read before it had loaded. */
@@ -233,7 +287,7 @@ function sameTitleNoCompany(a: PostingIdentity, b: PostingIdentity): boolean {
  * plainly two.
  *
  * Without: only for the same title at the same company with nearly the same
- * text, and never when both name a place and the places differ. An opening
+ * text or page, and never when both name a place and the places differ. An opening
  * per city is an opening each.
  */
 export function isSamePosting(a: PostingIdentity, b: PostingIdentity): boolean {
@@ -246,7 +300,9 @@ export function isSamePosting(a: PostingIdentity, b: PostingIdentity): boolean {
 		);
 	}
 	if (namesAnotherPlace(a, b)) return false;
-	return sameTitleAndCompany(a, b) && (overlap ?? 0) >= SAME_TEXT_OTHER_ID;
+	if (!sameTitleAndCompany(a, b) || overlap === null) return false;
+	// Two pages that failed to load say the same as well, so not on that alone.
+	return overlap >= SAME_TEXT_OTHER_ID || (overlap >= OTHER_TEXT && samePage(a, b));
 }
 
 /**

@@ -43,7 +43,7 @@ export function jobFilters(data: () => PageData, onSync: () => void) {
 	// The view is the page's tabs (Top matches, All, Saved); everything else on
 	// the page is a filter within it.
 	const currentView = $derived(jobsViewOf(filters.status, filters.sort));
-	/** Listing the jobs marked Not interested, which the view leaves out. */
+	/** Listing the jobs the user hid, which the view leaves out. */
 	const showingMarked = $derived(filters.status === 'rejected');
 	const profileId = $derived(data().selectedProfile!.id);
 

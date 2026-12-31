@@ -23,6 +23,7 @@
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { match_config } from '#lib/server/db/schema.ts';
+import { refreshPreferenceFitQuietly } from './preference-fit-store.ts';
 import type { PreferredPlace } from '#lib/data/places.ts';
 
 export const JOB_TYPE_OPTIONS = ['Full-time', 'Part-time', 'Contract', 'Freelance', 'Internship'];
@@ -114,6 +115,9 @@ export async function readMatchPreferences(profileId: number): Promise<MatchPref
  * meant to `eligibility.ts` and an empty JSON array would read as "a preference
  * satisfied by nothing".
  *
+ * Every match's preference fit is worked out again before this returns, so the
+ * list the applicant goes back to is already in its new order.
+ *
  * Scoped by profile, so a caller that forgot to authorize still cannot reach
  * another profile's row.
  */
@@ -157,6 +161,7 @@ export async function writeMatchPreferences(
 			.set(data)
 			.where(eq(match_config.profile_id, profileId))
 			.returning();
+		await refreshPreferenceFitQuietly({ profileId }, 'a preferences save');
 		return shape(updated);
 	}
 
@@ -164,5 +169,6 @@ export async function writeMatchPreferences(
 		.insert(match_config)
 		.values({ ...data, profile_id: profileId, date_created: new Date() })
 		.returning();
+	await refreshPreferenceFitQuietly({ profileId }, 'a preferences save');
 	return shape(created);
 }

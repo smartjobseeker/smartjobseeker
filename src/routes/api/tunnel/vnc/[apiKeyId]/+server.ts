@@ -20,6 +20,10 @@ import { eq } from 'drizzle-orm';
  * control. Body: { taskId }, the import task it is opened from. The device
  * first puts Chrome on the profile of that task, so the person sees their own
  * accounts and nobody else's.
+ *
+ * With `watch: true` nothing is opened: it is refused (409) unless they have
+ * the browser already, by hand or through an import of theirs. The page asks
+ * that by itself, and opening a browser keeps imports waiting.
  */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
 	const user = requireAuth(locals);
@@ -29,7 +33,10 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	// (shared, logged-in) browser. Defense in depth behind the hidden UI control.
 	refuseDemoBrowserControl(user);
 
-	const body = (await request.json().catch(() => null)) as { taskId?: unknown } | null;
+	const body = (await request.json().catch(() => null)) as {
+		taskId?: unknown;
+		watch?: unknown;
+	} | null;
 	if (!Number.isSafeInteger(body?.taskId)) throw error(400, 'taskId is required');
 	const task = await db.query.search_tasks.findFirst({
 		where: eq(search_tasks.id, body!.taskId as number),
@@ -46,7 +53,8 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 
 	try {
 		const viewer = { userId: user.id, profileId: task.profile_id };
-		const res = await tunnelControlFetchAs(viewer, `/vnc-token/${apiKeyId}`, {
+		const path = `/vnc-token/${apiKeyId}${body!.watch === true ? '?watch=1' : ''}`;
+		const res = await tunnelControlFetchAs(viewer, path, {
 			method: 'POST',
 			signal: AbortSignal.timeout(OPEN_BROWSER_TIMEOUT_MS)
 		});

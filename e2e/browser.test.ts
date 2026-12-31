@@ -605,10 +605,12 @@ describe('job detail page', () => {
 		await b.page.goto('/jobs');
 		await b.page.waitForLoadState('networkidle');
 
-		// The first job's own link, by its card: the page's Match Config link
-		// starts with /jobs/ too.
-		const jobLink = b.page.locator('main [data-job-id] a[href^="/jobs/"]').first();
-		expect(await jobLink.isVisible()).toBe(true);
+		// The first job's own link: the page and each card's score link to the
+		// Job Preferences too, which also starts with /jobs/.
+		const jobLink = b.page
+			.locator('main [data-job-id] a[href^="/jobs/"]:not([href^="/jobs/import/"])')
+			.first();
+		await jobLink.waitFor({ timeout: 15000 });
 
 		const href = await jobLink.getAttribute('href');
 		await jobLink.click();
@@ -805,23 +807,18 @@ describe('export page', () => {
 		const heading = await b.page.locator('h1').first().textContent();
 		expect(heading?.trim()).toContain('Import');
 
-		// Scope buttons
-		const profileBtn = b.page.getByRole('button', { name: /profile only/i });
-		expect(await profileBtn.isVisible()).toBe(true);
-
-		const fullBtn = b.page.getByRole('button', { name: /full account/i });
-		expect(await fullBtn.isVisible()).toBe(true);
+		expect(await b.page.getByRole('radio', { name: /^Everything/ }).isChecked()).toBe(true);
+		for (const name of [/^Only my profile/, /^Only my search settings/]) {
+			expect(await b.page.getByRole('radio', { name }).isVisible()).toBe(true);
+		}
 	});
 
 	it('offers to leave out search settings, and documents when there are any', async () => {
-		// Photos and logos always ship. Two things can be left out: the search
-		// settings, always offered, and uploaded documents, offered only when
+		// The search settings are always offered, and uploaded documents only when
 		// there are any (`{#if contents.documentCount > 0}`).
 		await b.page.goto('/export/data');
 		await b.page.waitForLoadState('networkidle');
-
-		const exportBtn = b.page.getByRole('button', { name: /export.*json/i });
-		expect(await exportBtn.isVisible()).toBe(true);
+		await b.page.locator('summary', { hasText: 'Options' }).click();
 
 		const form = b.page.locator('form[action="?/export"]');
 		const settings = form.getByRole('checkbox', { name: /search settings/i });
@@ -829,17 +826,20 @@ describe('export page', () => {
 
 		// Whether the documents one renders depends on the account having
 		// documents, which this suite does not seed. So: at most one, and no
-		// checkbox besides these two.
+		// checkbox besides these two and the one for text only.
 		const documents = await form.getByRole('checkbox', { name: /uploaded documents/i }).count();
 		expect(documents).toBeLessThanOrEqual(1);
-		expect(await form.getByRole('checkbox').count()).toBe(1 + documents);
+		const textOnly = form.getByRole('checkbox', { name: /text only/i });
+		expect(await textOnly.isChecked()).toBe(false);
+		expect(await form.getByRole('checkbox').count()).toBe(2 + documents);
 	});
 
-	it('triggers export and shows result', async () => {
-		// Submit export with "Profile Only" (default selection)
-		const exportBtn = b.page.getByRole('button', { name: /export.*json/i });
-		await exportBtn.click();
-		await b.page.getByText('Data exported successfully').waitFor();
+	it('downloads the export at once, and keeps it in the list', async () => {
+		await b.page.getByRole('radio', { name: /^Only my profile/ }).check();
+		const downloading = b.page.waitForEvent('download');
+		await b.page.getByRole('button', { name: 'Export', exact: true }).click();
+		expect((await downloading).suggestedFilename()).toMatch(/-profile\.zip$/);
+		await b.page.getByRole('heading', { name: 'Previous exports' }).waitFor();
 	});
 });
 
@@ -863,11 +863,18 @@ describe('import page', () => {
 		expect(await fileInput.count()).toBeGreaterThan(0);
 	});
 
-	it('shows supported file formats', async () => {
-		const mainText = await b.page.locator('main').textContent();
-		expect(mainText).toContain('PDF');
-		expect(mainText).toContain('DOCX');
-		expect(mainText).toContain('JSON');
+	it('takes a CV and every kind of export in the one field', async () => {
+		const accept = await b.page.locator('main input[type="file"]').getAttribute('accept');
+		expect(accept?.split(',')).toEqual(expect.arrayContaining(['.pdf', '.docx', '.json', '.zip']));
+	});
+
+	it('says what is wrong with a file that is neither', async () => {
+		await b.page.locator('main input[type="file"]').setInputFiles({
+			name: 'notes.json',
+			mimeType: 'application/json',
+			buffer: Buffer.from('not json')
+		});
+		await b.page.getByRole('alert').getByText("We can't read this file").waitFor();
 	});
 
 	it('has import/export tab navigation', async () => {

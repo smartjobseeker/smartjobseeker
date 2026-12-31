@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import type { DocumentChoice } from './document-choice.svelte.ts';
 import type { TailorBase } from './tailor-base.svelte.ts';
+import type { TailoringRun } from './tailoring-run.svelte.ts';
 
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy: () => {} }) }));
 
@@ -12,16 +13,20 @@ const ACME = { slug: 'acme', name: 'Acme' };
 const ENGLISH = { code: 'en', label: 'English', nativeLabel: 'English' };
 const DUTCH = { code: 'nl', label: 'Dutch', nativeLabel: 'Nederlands' };
 
-function mount(over: { templates?: (typeof CITRUS)[]; availableLocales?: (typeof ENGLISH)[] }) {
+const IDLE = { working: false, last: null, failed: '', status: '', track: () => {} };
+
+function mount(
+	over: { templates?: (typeof CITRUS)[]; availableLocales?: (typeof ENGLISH)[] },
+	run: Partial<Record<keyof TailoringRun, unknown>> = {}
+) {
 	const choice = {
 		docType: 'resume',
 		docLabel: 'resume',
-		working: false,
 		templateSlug: 'default',
-		localeCode: 'en',
-		track: () => {}
+		localeCode: 'en'
 	};
 	render(TailorOffer, {
+		run: { ...IDLE, ...run } as unknown as TailoringRun,
 		choice: choice as unknown as DocumentChoice,
 		base: {
 			baseSlug: 'backend',
@@ -56,5 +61,10 @@ describe('the offer to tailor', () => {
 		expect(line?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			'Based on Backend Engineer · Change'
 		);
+	});
+
+	test('says why a run failed', () => {
+		mount({}, { failed: 'This application has no job to tailor against.' });
+		expect(screen.getByRole('alert').textContent).toContain('no job to tailor against');
 	});
 });

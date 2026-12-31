@@ -4,7 +4,7 @@ import { remountOnAppliedChange } from './applied-change-editors.ts';
 /**
  * Auto-save state machine for a single form field (or group of fields treated
  * as one). Replaces the manual "show Save/Cancel when dirty" pattern with
- * "save immediately, offer Undo briefly".
+ * "save immediately, offer Undo".
  *
  * Usage:
  *   const note = autoSaveField({
@@ -23,10 +23,11 @@ import { remountOnAppliedChange } from './applied-change-editors.ts';
  *    a value that arrives before the user touches the field (browser form
  *    restoration after a reload, autofill) is absorbed as the baseline, not
  *    saved. Wire arm() to a real input/pointer/key event.
- *  - Concurrent saves are serialized by sequence id; older results are
- *    discarded when a newer save starts (latest write wins).
- *  - On success, status flashes "saved" for a few seconds and undo() is
- *    available — undo posts the previous saved value through the same save fn.
+ *  - One save at a time. An edit made during one goes out when it is done, so
+ *    it names what that save wrote as the value it replaces.
+ *  - On success, status flashes "saved" for a few seconds. undo() stays
+ *    available after that, until the next edit or until the field goes away. It
+ *    posts the previous saved value through the same save fn.
  *  - On failure, the user's value stays put (no snap-back) and retry() re-runs
  *    the save. The next set() also clears the error.
  *  - Pending debounced saves survive navigation: the dashboard layout flushes
@@ -74,11 +75,13 @@ export interface AutoSaveOptions<T> {
 	/** Custom equality for deciding whether `set` is a real change. Default
 	 *  is Object.is. Text fields usually want `(a,b) => (a??'').trim() === (b??'').trim()`. */
 	equal?: (a: T, b: T) => boolean;
+	/** Whether a value can be saved at all. One that can't stays in the box, unsaved. */
+	canSave?: (value: T) => boolean;
 	/** Wait this long after the most recent set() before saving. Default 0
 	 *  (save immediately on change). Use ~700ms for free-text inputs. */
 	debounceMs?: number;
-	/** How long to keep the "Saved · Undo" state visible after a successful
-	 *  save before fading to idle. Default 5000ms. */
+	/** How long the status says "saved" after a successful save before it goes
+	 *  back to idle. Undo outlasts it. Default 5000ms. */
 	savedFlashMs?: number;
 	/**
 	 * Hold saves until the first arm() call. While disarmed, set() absorbs its
@@ -108,8 +111,8 @@ export interface AutoSaveField<T> {
 	readonly status: AutoSaveStatus;
 	/** Last error message, cleared on the next set/retry. */
 	readonly error: string | null;
-	/** True for the savedFlashMs window after a successful save, while a
-	 *  previous value is still recoverable. */
+	/** True from a successful save on, for as long as the field lives. Not while
+	 *  an edit is unsaved: Undo would then take back that one and the last save. */
 	readonly canUndo: boolean;
 	/** Update the value and schedule a save. */
 	set: (value: T) => void;
@@ -125,6 +128,11 @@ export interface AutoSaveField<T> {
 	/** Whether saves are enabled yet (see `armOnInteraction`). Always true unless
 	 *  that option is set and arm() has not been called. */
 	readonly armed: boolean;
+	/** Its box is not on the page, so nobody sees a refused save or can retry it.
+	 *  One is then kept for when the box is back, and holds up nothing meanwhile:
+	 *  `hasPendingSaves` and `hasFailedSaves` leave it out. For a field that
+	 *  outlives its UI; false until set. */
+	away: boolean;
 	/** Re-seed both `value` and `saved` to a new initial (use from the parent's
 	 *  navigation/reset path). Cancels any pending save and clears state. */
 	reset: (newInitial: T) => void;
@@ -183,6 +191,7 @@ export function holdUnsavedEdit(unsaved: () => boolean): () => void {
 /** True when any live field or held editor has an unsaved change or a save in flight. */
 export function hasPendingSaves(): boolean {
 	for (const field of liveFields) {
+		if (field.away && field.status === 'error') continue;
 		if (field.dirty || field.status === 'saving') return true;
 	}
 	for (const unsaved of unsavedEdits) {
@@ -191,10 +200,18 @@ export function hasPendingSaves(): boolean {
 	return false;
 }
 
+/** Send what is typed and wait for it, until it is saved or refused, or `maxMs` is over. */
+export async function settleSaves(maxMs: number): Promise<void> {
+	flushPendingSaves();
+	for (let waited = 0; hasPendingSaves() && !hasFailedSaves() && waited < maxMs; waited += 50) {
+		await new Promise((done) => setTimeout(done, 50));
+	}
+}
+
 /** True when a live field's last save was refused and its value is not stored. */
 export function hasFailedSaves(): boolean {
 	for (const field of liveFields) {
-		if (field.status === 'error') return true;
+		if (field.status === 'error' && !field.away) return true;
 	}
 	return false;
 }
@@ -268,6 +285,7 @@ export function patchBody<T extends Record<string, unknown>>(
 
 export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 	const equal = opts.equal ?? Object.is;
+	const canSave = opts.canSave ?? (() => true);
 	const debounceMs = opts.debounceMs ?? 0;
 	const savedFlashMs = opts.savedFlashMs ?? 5000;
 	const armOnInteraction = opts.armOnInteraction ?? false;
@@ -281,10 +299,19 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 	// Plain flag, not $state: it is read only inside set() (an untracked context)
 	// and flipped from an event handler; nothing renders from it.
 	let armed = !armOnInteraction;
+	// Plain for the same reason: read by the functions over `liveFields`.
+	let away = false;
 
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let flashTimer: ReturnType<typeof setTimeout> | null = null;
 	let latestSeq = 0;
+	/** A save is under way. */
+	let running = false;
+	/** Another was asked for meanwhile, and runs after it. */
+	let again = false;
+	/** What was stored before a run of saves on each other's heels: where Undo goes. */
+	let runBase: { value: T } | null = null;
+	let destroyed = false;
 
 	const dirty = $derived(!equal(value, saved));
 
@@ -318,13 +345,18 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 	}
 
 	async function runSave() {
+		if (running) {
+			again = true;
+			return;
+		}
 		// Reads of `value`/`saved` inside this function may run synchronously
 		// inside a caller's $effect (via set → scheduleSave → runSave when
 		// debounceMs=0). We untrack them so the caller doesn't depend on our
 		// internal state — otherwise our own writes (value=…, saved=…) would
 		// re-fire the calling effect.
-		if (untrack(() => equal(value, saved))) return;
+		if (untrack(() => equal(value, saved) || !canSave(value))) return;
 		const seq = ++latestSeq;
+		running = true;
 		status = 'saving';
 		error = null;
 		// Clear the "Saved · Undo" pill from a prior cycle — a fresh save means a
@@ -333,26 +365,43 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 		clearFlash();
 		const sending = untrack(() => value);
 		const rollback = untrack(() => saved);
+		runBase ??= { value: rollback };
+		let failed: unknown = null;
 		try {
 			await opts.save(sending, rollback);
-			if (seq !== latestSeq) return; // a newer save superseded us
-			previousSaved = rollback;
-			saved = sending;
-			opts.onSaved?.(sending);
-			status = 'saved';
-			canUndo = true;
-			flashTimer = setTimeout(() => {
-				flashTimer = null;
-				if (status === 'saved') status = 'idle';
-			}, savedFlashMs);
-			// If the user changed the value while this save was in flight, run
-			// again so the server catches up to what's on screen.
-			if (!equal(value, saved)) scheduleSave();
 		} catch (err) {
-			if (seq !== latestSeq) return;
-			error = err instanceof Error ? err.message : 'Save failed';
-			status = 'error';
+			failed = err ?? new Error('Save failed');
 		}
+		if (seq !== latestSeq) return; // reset() moved the field on to another record
+		running = false;
+		if (failed === null) saved = sending;
+
+		// Typed meanwhile, whether or not its pause is over: save that too before
+		// onSaved, which puts what was sent in the inputs.
+		const next = (again || !destroyed) && !equal(value, sending) && canSave(value);
+		again = false;
+		if (next) {
+			clearDebounce();
+			void runSave();
+			return;
+		}
+
+		const base = runBase.value;
+		runBase = null;
+		if (destroyed) return;
+		if (failed !== null) {
+			error = failed instanceof Error ? failed.message : 'Save failed';
+			status = 'error';
+			return;
+		}
+		previousSaved = base;
+		opts.onSaved?.(sending);
+		status = 'saved';
+		canUndo = true;
+		flashTimer = setTimeout(() => {
+			flashTimer = null;
+			if (status === 'saved') status = 'idle';
+		}, savedFlashMs);
 	}
 
 	const field: AutoSaveField<T> = {
@@ -372,10 +421,16 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			return error;
 		},
 		get canUndo() {
-			return canUndo;
+			return canUndo && !dirty;
 		},
 		get armed() {
 			return armed;
+		},
+		get away() {
+			return away;
+		},
+		set away(v: boolean) {
+			away = v;
 		},
 		set(v: T) {
 			// untrack the equality reads so a caller inside an $effect doesn't
@@ -404,6 +459,10 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 				clearDebounce();
 				return;
 			}
+			if (!canSave(v)) {
+				clearDebounce();
+				return;
+			}
 			scheduleSave();
 		},
 		flush() {
@@ -416,7 +475,7 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			if (!untrack(() => equal(value, saved))) void runSave();
 		},
 		undo() {
-			if (!canUndo) return;
+			if (!field.canUndo) return;
 			// Bump the seq so any in-flight saved-flash teardown is a no-op, then
 			// post the previous value back through the same save fn.
 			const target = previousSaved;
@@ -432,6 +491,9 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 			clearDebounce();
 			clearFlash();
 			latestSeq++; // invalidate any in-flight save's commit step
+			running = false;
+			again = false;
+			runBase = null;
 			value = newInitial;
 			saved = newInitial;
 			previousSaved = newInitial;
@@ -443,7 +505,8 @@ export function autoSaveField<T>(opts: AutoSaveOptions<T>): AutoSaveField<T> {
 		destroy() {
 			clearDebounce();
 			clearFlash();
-			latestSeq++;
+			// Not the save under way, nor the edit flush() left waiting for it.
+			destroyed = true;
 			liveFields.delete(field as AutoSaveField<unknown>);
 			leaveFollow?.();
 		}

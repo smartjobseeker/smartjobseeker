@@ -227,8 +227,8 @@
 				{/if}
 			</p>
 			<p class="max-w-2xl text-sm text-[var(--dash-text-muted)]">
-				After your password, signing in asks for a six-digit code from an authenticator app on your
-				phone. Someone who has your password alone can then not get in.
+				Protects your account if someone gets hold of your password. When you sign in, you also
+				enter a six-digit code from an app on your phone, like Google Authenticator.
 			</p>
 		</div>
 	</div>

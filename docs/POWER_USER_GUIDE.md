@@ -65,7 +65,7 @@ people** (they can only use it while it's online).
 ```yaml
 services:
   sjs-browser:
-    image: gitaarik036/sjs-browser:latest
+    image: ghcr.io/smartjobseeker/sjs-browser:latest
     restart: unless-stopped
     shm_size: '512m'
     volumes:

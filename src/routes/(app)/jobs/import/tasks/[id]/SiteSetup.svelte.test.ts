@@ -38,7 +38,8 @@ describe('SiteSetup', () => {
 			expect.objectContaining({ method: 'POST' })
 		]);
 		expect(onDone).toHaveBeenCalledOnce();
-		expect(screen.getByRole('button', { name: 'Set up again' })).toBeTruthy();
+		expect(screen.getByText('Ready to import')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Set up again' })).toBeNull();
 	});
 
 	it('says why it was refused', async () => {

@@ -250,11 +250,6 @@ describe('PATCH /api/profile-skills — editing a skill in place', () => {
 		expect(mockUpdateSet).not.toHaveBeenCalled();
 	});
 
-	it("still honours the documents tab's lift shorthand", async () => {
-		await edit({ show_on: 'backend' });
-		expect(updated()?.tags).toEqual(['!resume', '!cv', 'backend']);
-	});
-
 	it('does nothing when nothing changed', async () => {
 		await edit({});
 		expect(mockUpdateSet).not.toHaveBeenCalled();
@@ -302,10 +297,10 @@ describe('PATCH /api/profile-skills — editing a skill in place', () => {
 			expect(mockUpdateSet).not.toHaveBeenCalled();
 		});
 
-		it('wins over the other two ways of saying it', async () => {
+		it('wins over the other way of saying it', async () => {
 			// Only the switches send it, and they state the whole set; a request
 			// carrying both has to pick one, and this is the unambiguous half.
-			await edit({ base_templates: ['resume'], profile_only: true, show_on: 'backend' });
+			await edit({ base_templates: ['resume'], profile_only: true });
 			expect(updated()?.tags).toEqual(['!cv', '!portfolio']);
 		});
 	});

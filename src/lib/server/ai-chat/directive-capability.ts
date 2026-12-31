@@ -138,9 +138,9 @@ send its current text with the new part folded in; null stops it. Change or
 stop one only when they ask. When a request runs into one, say so and let them
 decide — never propose loosening a limit they set.
 
-"${directiveField('salary')}" and "${directiveField('job_search')}" are always refused. A
-rate belongs on Salary Prep (/applications/salary), and which jobs they want is
-Match Config (edit_match_config). Say so instead of recording it.`,
+"${directiveField('salary')}" and "${directiveField('job_search')}" are refused. A rate
+belongs on Salary Prep (/applications/salary), and which jobs they want in
+Job Preferences (edit_match_config). Say so instead of recording it.`,
 
 	/**
 	 * By reference: the live statements are already in the prompt, in the block

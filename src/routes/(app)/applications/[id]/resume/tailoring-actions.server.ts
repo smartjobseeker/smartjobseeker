@@ -8,24 +8,94 @@ import { and, eq, or } from 'drizzle-orm';
 import {
 	applications,
 	profile_version_extensions,
-	profile_version_overrides,
 	profile_versions
 } from '#lib/server/db/schema.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
 	addSkillWordForApplication,
-	includeInTailoredVersion,
 	promoteToLibrary,
 	removeSkillWordForApplication,
 	retagVersionSlug,
+	setContactForApplication,
 	setItemStateForApplication,
 	setWordingForApplication,
 	tailorVersionForApplication,
-	undoDecision
+	versionItemStates
 } from '#lib/server/profile/tailor-version.ts';
 import { isOverrideEntity } from '#lib/version-overrides.ts';
 import { isVariantEntity } from '#lib/field-variants.ts';
 import { readSentAs, refreshPdfs } from './sent-document.server';
+import { printAgain } from '#lib/server/profile/print-again.ts';
+import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
+import { startTailoringRun } from '#lib/server/profile/tailoring-run.ts';
+import { runChanges, type DocumentContents, type RunChanges } from '#lib/tailoring/run.ts';
+
+/** A run that did not happen or did not work, told apart from the page's other forms. */
+const refused = (status: number, error: string) => fail(status, { error, tailoringFailed: true });
+
+async function contentsOf(
+	profileId: number,
+	applicationId: number,
+	docType: string,
+	version: { id: number; slug: string }
+): Promise<DocumentContents> {
+	const [items, wordings] = await Promise.all([
+		versionItemStates({ profileId, applicationId, docType, versionSlug: version.slug }),
+		wordingStatesFor(profileId, version.id)
+	]);
+	return { items, wordings };
+}
+
+/**
+ * What the document says before a run: this job's own version, else the general
+ * one it starts from. Null when there is neither, and when it can't be read:
+ * the count is a courtesy and never costs anyone the run.
+ */
+async function contentsBefore(
+	profileId: number,
+	applicationId: number,
+	docType: string,
+	baseSlug: string
+): Promise<DocumentContents | null> {
+	try {
+		const versions = await db.query.profile_versions.findMany({
+			where: and(
+				eq(profile_versions.profile_id, profileId),
+				or(eq(profile_versions.application_id, applicationId), eq(profile_versions.slug, baseSlug))
+			),
+			columns: { id: true, slug: true, application_id: true }
+		});
+		const version = versions.find((v) => v.application_id === applicationId) ?? versions[0];
+		if (!version?.slug) return null;
+		return await contentsOf(profileId, applicationId, docType, {
+			id: version.id,
+			slug: version.slug
+		});
+	} catch (error) {
+		console.warn('[tailor-version] could not read the document before the run:', error);
+		return null;
+	}
+}
+
+async function changesSince(
+	before: DocumentContents | null,
+	profileId: number,
+	applicationId: number,
+	docType: string,
+	made: { versionId: number; versionSlug: string }
+): Promise<RunChanges | null> {
+	if (!before) return null;
+	try {
+		const after = await contentsOf(profileId, applicationId, docType, {
+			id: made.versionId,
+			slug: made.versionSlug
+		});
+		return runChanges(before, after);
+	} catch (error) {
+		console.warn('[tailor-version] could not count what the run changed:', error);
+		return null;
+	}
+}
 
 export const tailoringActions = {
 	/**
@@ -39,13 +109,13 @@ export const tailoringActions = {
 	 */
 	tailorVersion: async ({ request, locals, cookies, params }) => {
 		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
+		if (!user) return refused(401, 'Not authenticated');
 
 		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
+		if (!profileId) return refused(400, 'No profile selected');
 
 		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+		if (isNaN(appId)) return refused(400, 'Invalid application ID');
 
 		const formData = await request.formData();
 		const docType = (formData.get('doc_type') as string) === 'cv' ? 'cv' : 'resume';
@@ -55,7 +125,11 @@ export const tailoringActions = {
 		// ask for means the first thing they open is the wrong document.
 		const as = await readSentAs(profileId, formData);
 
+		const run = await startTailoringRun(profileId, appId, docType);
+		if (!run) return refused(409, 'This is being tailored already.');
+
 		try {
+			const before = await contentsBefore(profileId, appId, docType, baseSlug);
 			const result = await tailorVersionForApplication({
 				profileId,
 				applicationId: appId,
@@ -86,82 +160,19 @@ export const tailoringActions = {
 				})
 				.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
 
-			return { success: true, tailored: result };
+			const tailored = {
+				ranker: result.ranker,
+				targetPages: result.targetPages,
+				pages: result.pages,
+				changes: await changesSince(before, profileId, appId, docType, result)
+			};
+			await run.finish({ run: tailored });
+			return { success: true, tailored };
 		} catch (error) {
-			return fail(400, {
-				error: error instanceof Error ? error.message : 'Could not tailor a version.'
-			});
+			const message = error instanceof Error ? error.message : 'Could not tailor a version.';
+			await run.finish({ error: message });
+			return refused(400, message);
 		}
-	},
-
-	/**
-	 * Take back one decision, durably. Tailoring's decisions become the
-	 * applicant's own reversal, so the next regeneration can't make the same call
-	 * again; the applicant's own decisions are simply deleted. See undoDecision.
-	 */
-	rejectDecision: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		const formData = await request.formData();
-		const decisionId = parseInt((formData.get('decision_id') as string) || '');
-		if (isNaN(decisionId) || isNaN(appId)) return fail(400, { error: 'Invalid decision' });
-
-		try {
-			const { versionSlug } = await undoDecision({
-				profileId,
-				applicationId: appId,
-				decisionId
-			});
-			refreshPdfs(profileId, appId, versionSlug);
-			return { success: true };
-		} catch (error) {
-			return fail(404, {
-				error: error instanceof Error ? error.message : 'Could not undo that change.'
-			});
-		}
-	},
-
-	/**
-	 * Keep one decision through future regenerations by marking it the
-	 * applicant's own — `source` is what stops a rerun undoing a judgement
-	 * somebody made by hand.
-	 */
-	keepDecision: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		const formData = await request.formData();
-		const decisionId = parseInt((formData.get('decision_id') as string) || '');
-		if (isNaN(decisionId) || isNaN(appId)) return fail(400, { error: 'Invalid decision' });
-
-		const version = await db.query.profile_versions.findFirst({
-			where: and(
-				eq(profile_versions.profile_id, profileId),
-				eq(profile_versions.application_id, appId)
-			),
-			columns: { id: true, slug: true }
-		});
-		if (!version) return fail(404, { error: 'No tailored version for this application' });
-
-		await db
-			.update(profile_version_overrides)
-			.set({ source: 'user', date_updated: new Date() })
-			.where(
-				and(
-					eq(profile_version_overrides.id, decisionId),
-					eq(profile_version_overrides.version_id, version.id)
-				)
-			);
-		return { success: true };
 	},
 
 	/**
@@ -198,52 +209,12 @@ export const tailoringActions = {
 		}
 	},
 
-	/**
-	 * Put one item back on the tailored version for this job.
-	 *
-	 * Recorded as the applicant's own decision, not the generator's, so a later
-	 * regeneration leaves it alone — asking for something back and having the
-	 * next run drop it again would make the control worthless.
-	 */
-	includeInTailored: async ({ request, locals, cookies, params }) => {
-		const user = locals.user;
-		if (!user) return fail(401, { error: 'Not authenticated' });
-
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) return fail(400, { error: 'No profile selected' });
-
-		const appId = parseInt(params.id);
-		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
-
-		const formData = await request.formData();
-		const entityType = (formData.get('entity_type') as string) || '';
-		const entityId = parseInt((formData.get('entity_id') as string) || '');
-		if (!isOverrideEntity(entityType) || isNaN(entityId)) {
-			return fail(400, { error: 'Invalid item' });
-		}
-
-		try {
-			const { versionSlug } = await includeInTailoredVersion({
-				profileId,
-				applicationId: appId,
-				entityType,
-				entityId
-			});
-			refreshPdfs(profileId, appId, versionSlug);
-			return { success: true };
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Could not put that back.';
-			return fail(message.startsWith('No tailored version') ? 404 : 400, { error: message });
-		}
-	},
-
 	/** Throw the tailored version away; its decisions cascade with it. */
 	/**
 	 * Show or hide one item on this job's document.
 	 *
-	 * Generalises includeInTailored, which could only ever add and only ever to a
-	 * version that already existed. This one also creates that version, which is
-	 * what makes the panel work on a library version: editing what a document
+	 * Creates that version when there is none, which is what makes the panel work
+	 * on a library version: editing what a document
 	 * shows for one job IS tailoring it, and the first toggle is as good a moment
 	 * to say so as any.
 	 */
@@ -266,6 +237,11 @@ export const tailoringActions = {
 		const docType = (formData.get('doc_type') as string) === 'cv' ? 'cv' : 'resume';
 		const baseSlug = ((formData.get('base_slug') as string) || '').trim();
 		const on = (formData.get('on') as string) === '1';
+		const withinType = (formData.get('within_type') as string) || '';
+		const withinId = parseInt((formData.get('within_id') as string) || '');
+		if (withinType && (!isOverrideEntity(withinType) || isNaN(withinId))) {
+			return fail(400, { error: 'Invalid item' });
+		}
 
 		try {
 			const result = await setItemStateForApplication({
@@ -274,7 +250,8 @@ export const tailoringActions = {
 				baseSlug,
 				entityType,
 				entityId,
-				on
+				on,
+				within: withinType ? { entityType: withinType, entityId: withinId } : null
 			});
 			refreshPdfs(profileId, appId, result.versionSlug);
 
@@ -370,8 +347,8 @@ export const tailoringActions = {
 	},
 
 	/**
-	 * Put the job's own word for a skill on this job's version: the credited
-	 * strip's add. It used to add a profile skill, which duplicated one the
+	 * Put the job's own word for a skill on this job's version: the suggestions
+	 * under Skills. It used to add a profile skill, which duplicated one the
 	 * applicant already had and printed on every document. Creates the version
 	 * the way a toggle does, and records it as the document going out when it
 	 * does, for the same reason.
@@ -422,6 +399,52 @@ export const tailoringActions = {
 		} catch (error) {
 			return fail(400, {
 				error: error instanceof Error ? error.message : 'Could not add that word.'
+			});
+		}
+	},
+
+	/** Show or hide one contact detail on this job's document. */
+	setContact: async ({ request, locals, cookies, params }) => {
+		const user = locals.user;
+		if (!user) return fail(401, { error: 'Not authenticated' });
+
+		const profileId = await getSelectedProfileId(cookies, user.id);
+		if (!profileId) return fail(400, { error: 'No profile selected' });
+
+		const appId = parseInt(params.id);
+		if (isNaN(appId)) return fail(400, { error: 'Invalid application ID' });
+
+		const formData = await request.formData();
+		const docType = (formData.get('doc_type') as string) === 'cv' ? 'cv' : 'resume';
+		const on = (formData.get('on') as string) === '1';
+
+		try {
+			const { versionSlug, created, takenDown } = await setContactForApplication({
+				profileId,
+				applicationId: appId,
+				baseSlug: ((formData.get('base_slug') as string) || '').trim(),
+				key: (formData.get('contact') as string) || '',
+				on
+			});
+			refreshPdfs(profileId, appId, versionSlug);
+			// The other templates and languages too. One that fails is logged, and
+			// has no file until the next time it is made.
+			void printAgain(profileId, takenDown);
+
+			if (created) {
+				await db
+					.update(applications)
+					.set({
+						cv_version_sent: versionSlug,
+						cv_type_sent: docType,
+						date_updated: new Date()
+					})
+					.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
+			}
+			return { success: true };
+		} catch (error) {
+			return fail(400, {
+				error: error instanceof Error ? error.message : 'Could not change that detail.'
 			});
 		}
 	},

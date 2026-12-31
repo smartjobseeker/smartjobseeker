@@ -7,9 +7,9 @@
  * a filter from the first would hide jobs in the second. Only the search text
  * carries across, so what isn't in one view can be looked for in the next.
  *
- * Jobs marked Not interested have no view. Marking one is asking not to see it
- * again, so Top matches and All leave them out and say how many, and
- * `status=rejected` lists them within the view it was asked from.
+ * Hidden jobs have no view. Hiding one is asking not to see it again, so Top
+ * matches and All leave them out and say how many, and `status=rejected` lists
+ * them within the view it was asked from.
  */
 
 export type JobsView = 'top' | 'all' | 'saved';

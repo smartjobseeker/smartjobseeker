@@ -32,8 +32,7 @@
 			Loading...
 		</span>
 	{:else if filters.showingMarked}
-		{totalCount.toLocaleString()}
-		{totalCount === 1 ? 'job' : 'jobs'} you marked Not interested.
+		{totalCount.toLocaleString()} hidden {totalCount === 1 ? 'job' : 'jobs'}.
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<a href={viewHref} class="text-[var(--dash-primary)] hover:underline">
 			Back to {viewLabel}
@@ -69,7 +68,7 @@
 						href={resolve('/(app)/jobs/import/config')}
 						class="text-[var(--dash-primary)] hover:underline"
 					>
-						Match Config
+						Job Preferences
 					</a>)
 				</span>
 			{/if}
@@ -79,9 +78,8 @@
 		<!-- With the pay filter spelled out: on marked jobs the default is off,
 		     and the link would list more jobs than this line counts. -->
 		<p class="mt-1 text-xs">
-			{data.markedHidden.toLocaleString()}
-			{data.markedHidden === 1 ? 'job' : 'jobs'} you marked Not interested
-			{data.markedHidden === 1 ? 'is' : 'are'} hidden.
+			You hid {data.markedHidden.toLocaleString()}
+			{data.markedHidden === 1 ? 'job' : 'jobs'}.
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
 			<a
 				href={filters.buildUrl({

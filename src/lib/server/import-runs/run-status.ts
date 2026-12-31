@@ -16,7 +16,8 @@ import {
 	LLMAuthenticationError,
 	LLMError,
 	LLMQuotaExceededError,
-	LLMRateLimitError
+	LLMRateLimitError,
+	SpendBlockedError
 } from '#lib/server/llm/index.ts';
 import { log } from './run-log.ts';
 
@@ -256,7 +257,7 @@ export function importOutcomeStatus(
  */
 function llmErrorOf(err: Error): unknown {
 	const cause = (err as { cause?: unknown }).cause;
-	return err instanceof LLMError ? err : cause;
+	return err instanceof LLMError || err instanceof SpendBlockedError ? err : cause;
 }
 
 /**
@@ -267,6 +268,14 @@ function llmErrorOf(err: Error): unknown {
  */
 export function llmFailureStatus(err: Error): StatusUpdate | null {
 	const llmError = llmErrorOf(err);
+	// Theirs to solve, so in its own words. The kind keeps it off the site's record.
+	if (llmError instanceof SpendBlockedError) {
+		return {
+			status: 'error',
+			status_message: llmError.message.slice(0, 255),
+			failure_kind: 'llm_unavailable'
+		};
+	}
 	if (llmError instanceof LLMQuotaExceededError) {
 		return {
 			status: 'error',

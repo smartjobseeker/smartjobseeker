@@ -37,10 +37,16 @@ Your accounts stay yours. A device keeps a separate browser profile for each
 person, and shows the browser to one person at a time: you see it while your own
 import runs or when you open it yourself, and so do they. While someone else has
 it open, your import waits until they're done. It's your device, so you can take
-the browser back at any time: choose **Open Browser** on an import of yours, then
-**Take over**. That closes it for the other person, or stops their import if one
+the browser back at any time: in the **Settings** of an import of yours, under
+**Browser**, choose **Open its browser**, then **Take over**. That closes it for the other person, or stops their import if one
 is running, and they're told you did. When you stop sharing the device with
 someone, an import of theirs that is running on it stops too.
+
+While you have the browser open yourself, your own imports wait as well: until
+you say you're signed in, a minute after you close it, or five minutes after you
+last used it. An import you
+start by hand in that time doesn't wait. If another import of yours is already
+running when you open the browser, you can stop it there or wait until it's done.
 
 They can't open your router or other machines in your home, or each other's
 files. That needs a recent image: until you update it, only your own imports run
