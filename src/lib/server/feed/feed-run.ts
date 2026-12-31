@@ -48,11 +48,13 @@ import {
 import {
 	markItemCompleted,
 	markItemError,
+	markItemSkipped,
 	markRemainingItemsSkipped
 } from '#lib/server/import-runs/run-items.ts';
 import { stoppedByItsOwner, stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
 import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
 import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
+import { assertStillOpen, PostingClosedError } from '#lib/server/ats/still-open.ts';
 import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
 import {
 	describeCriteria,
@@ -221,6 +223,8 @@ export async function promote(
 		return { jobId: hit.job_id, created: false, linked: linked.length > 0 };
 	}
 
+	await assertStillOpen(hit);
+
 	// The feed's posting was checked against the list of people who asked to
 	// be taken out of postings when it was stored. Checked again here, text and
 	// title, company and location, before a model reads them: the list can have
@@ -345,6 +349,13 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 				);
 			} catch (err) {
 				if (err instanceof JobCancelledError) throw err;
+				if (err instanceof PostingClosedError) {
+					await markItemSkipped(ctx.runId, position, err.message, hit.source_url);
+					log.info(`Skipped: ${hit.title} at ${hit.company_name ?? '?'} has closed`, {
+						audience: 'user'
+					});
+					continue;
+				}
 				failed++;
 				const message = err instanceof Error ? err.message : String(err);
 				await markItemError(ctx.runId, position, message.slice(0, 500), hit.source_url);

@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
 	updateRunStatus: vi.fn(),
 	itemCompleted: vi.fn(),
 	itemError: vi.fn(),
+	itemSkipped: vi.fn(),
+	stillOpen: vi.fn(),
 	restSkipped: vi.fn()
 }));
 
@@ -54,10 +56,17 @@ vi.mock('#lib/server/jobs/listed-people.ts', () => ({
 vi.mock('#lib/server/job/match-trigger.ts', () => ({ triggerMatchForImport: vi.fn() }));
 vi.mock('#lib/server/billing/credits.ts', () => ({ chargeCredits: mocks.charge }));
 vi.mock('#lib/server/ai-chat/utils.ts', () => ({ spendBlock: mocks.spendBlock }));
+vi.mock('#lib/server/ats/still-open.ts', () => ({
+	assertStillOpen: mocks.stillOpen,
+	PostingClosedError: class PostingClosedError extends Error {
+		message = 'Closed on the site since';
+	}
+}));
 vi.mock('#lib/server/jobs/upsert-job.ts', () => ({ upsertJob: mocks.upsertJob }));
 vi.mock('#lib/server/import-runs/run-items.ts', () => ({
 	markItemCompleted: mocks.itemCompleted,
 	markItemError: mocks.itemError,
+	markItemSkipped: mocks.itemSkipped,
 	markRemainingItemsSkipped: mocks.restSkipped
 }));
 vi.mock('#lib/server/import-runs/run-logger.ts', () => ({
@@ -84,6 +93,7 @@ vi.mock('../feed-query.js', () => ({
 	postingToJobData: () => ({})
 }));
 
+import { PostingClosedError } from '#lib/server/ats/still-open.ts';
 import { FEED_IMPORT_BASE_CREDITS, runFeedImport } from '../feed-run';
 
 const ctx = { searchTaskId: 7, runId: 40, platformId: '3' };
@@ -107,6 +117,23 @@ beforeEach(() => {
 	mocks.upsertJob.mockResolvedValue({ id: 900, created: true });
 	mocks.spendBlock.mockReset().mockResolvedValue(null);
 	mocks.shouldAbort.mockReset().mockResolvedValue(false);
+});
+
+describe('a posting that closed on the site since the sweep', () => {
+	it('is skipped before a model reads it, and is not a failure', async () => {
+		mocks.stillOpen.mockRejectedValueOnce(new PostingClosedError());
+		await expect(runFeedImport(ctx)).resolves.toEqual({ jobsProcessed: 2 });
+
+		expect(mocks.parse).toHaveBeenCalledTimes(2);
+		expect(mocks.itemSkipped).toHaveBeenCalledExactlyOnceWith(
+			40,
+			1,
+			'Closed on the site since',
+			'https://example.com/1'
+		);
+		expect(mocks.itemError).not.toHaveBeenCalled();
+		expect(lastStatus()).toMatchObject({ status: 'success', last_run_jobs_found: 2 });
+	});
 });
 
 describe('a posting the model cannot read', () => {

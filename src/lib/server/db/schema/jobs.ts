@@ -625,7 +625,7 @@ export const ats_boards = pgTable(
 	{
 		id: serial().primaryKey().notNull(),
 		/** `greenhouse` | `lever` | `ashby` | `recruitee` | `remoteok` |
-		 *  `we-work-remotely`; the key into the provider registry in cloud's
+		 *  `we-work-remotely` | `himalayas` | `jobicy`; the key into the provider registry in cloud's
 		 *  `src/lib/server/ats/`, and for a job board its `job_platforms.key`. */
 		provider: varchar({ length: 32 }).notNull(),
 		/** The company's slug in the provider's URL scheme

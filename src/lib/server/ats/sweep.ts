@@ -18,6 +18,9 @@
  * - A board that shows only its newest postings (a window) cannot say what
  *   closed before the window. A promoted posting that dropped out of it is
  *   marked `stale` once it is as old as an import would call stale.
+ * - Where the site can be asked about a posting (`checkPostings`), the ones the
+ *   fetch did not list are asked about, and one past its own expiry date is
+ *   closed. Himalayas and Jobicy list only what is new.
  * - Copies of one opening per office are merged into one row (merge.ts).
  * - Each location gets the position of its city where the gazetteer knows
  *   it (coords.ts), for stage 2's radius.
@@ -26,6 +29,7 @@
  *   refuses to start under 10 GB free. The first sweep filled the dev disk.
  */
 import { statfsSync } from 'node:fs';
+import type { SQL } from 'drizzle-orm';
 import {
 	and,
 	asc,
@@ -33,6 +37,7 @@ import {
 	eq,
 	gte,
 	inArray,
+	isNotNull,
 	isNull,
 	lt,
 	ne,
@@ -46,7 +51,7 @@ import { cityIndex, locate, type CityIndex } from './coords.js';
 import { postingRegions } from './geo.js';
 import { fetcherFor } from './index.js';
 import { mergeOfficeCopies, type KnownRows } from './merge.js';
-import { AtsHttpError, type AtsPosting, type AtsProvider } from './types.js';
+import { AtsHttpError, type AtsFetcher, type AtsPosting, type AtsProvider } from './types.js';
 
 export const INSTANT_429_MS = 200;
 export const CLOSED_AFTER_INSTANT_429S = 3;
@@ -254,7 +259,65 @@ async function heldPastAgeLimit(boardId: number): Promise<Set<string>> {
 	return new Set(rows.map((r) => r.external_id));
 }
 
+/**
+ * Close what the site says is closed, of the postings this fetch did not list.
+ * One it says is open counts as seen, so it is not called stale for being old,
+ * and the next night asks about others first. Best effort: the fetch itself
+ * went well, and tomorrow asks again.
+ */
+async function closeByAsking(
+	boardId: number,
+	fetcher: AtsFetcher,
+	sweepStarted: Date
+): Promise<number> {
+	if (!fetcher.checkPostings || !fetcher.nightlyChecks) return 0;
+	const open = and(eq(ats_postings.board_id, boardId), isNull(ats_postings.closed_at));
+	const closeRows = async (which: SQL | undefined) => {
+		const rows = await db
+			.update(ats_postings)
+			.set({ closed_at: sql`now()` })
+			.where(and(open, which))
+			.returning({ job_id: ats_postings.job_id });
+		await closePromotedJobs(rows.map((r) => r.job_id).filter((id): id is number => id != null));
+		return rows.length;
+	};
+	let closed = await closeRows(sql`(${ats_postings.raw} ->> 'expires_at')::timestamptz < now()`);
+	const { of, max } = fetcher.nightlyChecks;
+	const unseen = await db
+		.select({ external_id: ats_postings.external_id })
+		.from(ats_postings)
+		.where(
+			and(
+				open,
+				lt(ats_postings.last_seen_at, sweepStarted),
+				of === 'promoted' ? isNotNull(ats_postings.job_id) : undefined
+			)
+		)
+		.orderBy(asc(ats_postings.last_seen_at))
+		.limit(max);
+	if (!unseen.length) return closed;
+	try {
+		const answer = await fetcher.checkPostings(unseen.map((r) => r.external_id));
+		if (answer.closed.length) {
+			closed += await closeRows(inArray(ats_postings.external_id, answer.closed));
+		}
+		if (answer.open.length) {
+			await db
+				.update(ats_postings)
+				.set({ last_seen_at: sql`now()` })
+				.where(and(open, inArray(ats_postings.external_id, answer.open)));
+		}
+	} catch (err) {
+		console.warn(
+			`[ats] Could not ask ${fetcher.provider} what closed:`,
+			err instanceof Error ? err.message : err
+		);
+	}
+	return closed;
+}
+
 async function upsertPostings(
+	fetcher: AtsFetcher,
 	boardId: number,
 	postings: AtsPosting[],
 	sweepStarted: Date,
@@ -324,10 +387,11 @@ async function upsertPostings(
 		)
 		.returning({ id: ats_postings.id, job_id: ats_postings.job_id });
 	await closePromotedJobs(closed.map((c) => c.job_id).filter((id): id is number => id != null));
+	const askedClosed = await closeByAsking(boardId, fetcher, sweepStarted);
 	if (listsSince) await markDroppedOutStale(boardId, sweepStarted);
 	// `listed` is what the board showed, the number the admin page calls
 	// "listed at last fetch"; the rows written are fewer by the aged-out ones.
-	return { upserted: listed.length, closed: closed.length };
+	return { upserted: listed.length, closed: closed.length + askedClosed };
 }
 
 /**
@@ -352,6 +416,7 @@ export async function sweepBoard(
 			return { kind: 'gone' };
 		}
 		const { upserted, closed } = await upsertPostings(
+			fetcher,
 			board.id,
 			res.postings,
 			startedAt,
