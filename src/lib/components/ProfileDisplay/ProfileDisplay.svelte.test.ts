@@ -379,3 +379,23 @@ describe('ProfileDisplay — profiles on other sites', () => {
 		expect(screen.queryByText('https://alex.example.com')).toBeNull();
 	});
 });
+
+describe('ProfileDisplay — language', () => {
+	test('says "Present" in the language the document is switched to', async () => {
+		const education = {
+			id: 1,
+			institution: 'Acme College',
+			area: 'Physics',
+			degree: 'BSc',
+			start_date: '2022-06-01',
+			end_date: null
+		};
+		const inEnglish = { ...profile(), educations: [education] } as unknown as Profile;
+		const { rerender } = render(ProfileDisplay, {
+			props: { type: 'cv', versionId: 5, profile: inEnglish, locale: null }
+		});
+		expect(screen.getByText(/06\/2022 - Present/)).toBeTruthy();
+		await rerender({ locale: 'nl' });
+		expect(screen.getByText(/06\/2022 - Heden/)).toBeTruthy();
+	});
+});
