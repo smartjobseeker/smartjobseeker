@@ -97,6 +97,21 @@ describeDb('a site that lists only what is new', () => {
 		expect(await jobStatus()).toEqual(['hiring', 'closed']);
 	});
 
+	it('leaves a job open while another site still lists it', async () => {
+		await client.query(`
+			INSERT INTO ats_postings (board_id, external_id, title, content_text, source_url, raw, job_id)
+			SELECT id, 'original', 'Closed', 'text', 'https://example.com/original', '{}', 2
+			FROM ats_boards WHERE provider = 'jobicy'
+		`);
+		vi.spyOn(fetchers.himalayas, 'checkPostings').mockResolvedValue({
+			open: [],
+			closed: ['open', 'closed']
+		});
+		await sweep.sweepBoard(board);
+		expect(await openIds()).toEqual(['nobody-has-it', 'original']);
+		expect(await jobStatus()).toEqual(['closed', 'hiring']);
+	});
+
 	it('closes only the expired one when the site does not answer', async () => {
 		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		vi.spyOn(fetchers.himalayas, 'checkPostings').mockRejectedValue(new Error('timeout'));

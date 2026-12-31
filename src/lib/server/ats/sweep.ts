@@ -29,7 +29,7 @@
  *   refuses to start under 10 GB free. The first sweep filled the dev disk.
  */
 import { statfsSync } from 'node:fs';
-import type { SQL } from 'drizzle-orm';
+import { notExists, type SQL } from 'drizzle-orm';
 import {
 	and,
 	asc,
@@ -138,13 +138,27 @@ function postingRow(boardId: number, p: AtsPosting, cities: CityIndex, remover: 
  * them, exactly as `upsertJob` does on a rescrape that finds a job closed: the
  * row stays so the previous score is still shown, and the matcher clears the
  * flag once it has re-scored.
+ *
+ * Not while another posting of the job is open: several sites can list one job,
+ * and on some of them anyone can place a posting and take it down.
  */
 async function closePromotedJobs(jobIds: number[]) {
 	if (!jobIds.length) return;
 	const closed = await db
 		.update(jobs)
 		.set({ status: 'closed', date_updated: new Date() })
-		.where(and(inArray(jobs.id, jobIds), ne(jobs.status, 'closed')))
+		.where(
+			and(
+				inArray(jobs.id, jobIds),
+				ne(jobs.status, 'closed'),
+				notExists(
+					db
+						.select({ id: ats_postings.id })
+						.from(ats_postings)
+						.where(and(eq(ats_postings.job_id, jobs.id), isNull(ats_postings.closed_at)))
+				)
+			)
+		)
 		.returning({ id: jobs.id });
 	if (!closed.length) return;
 	await db
