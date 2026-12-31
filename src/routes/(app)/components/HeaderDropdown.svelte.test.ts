@@ -25,4 +25,18 @@ describe('HeaderDropdown', () => {
 		expect(button.getAttribute('aria-expanded')).toBe('true');
 		expect(queryByText('menu')).not.toBeNull();
 	});
+
+	test('closes on Escape, with the focus back on its button', async () => {
+		const { getByRole, queryByText } = render(HeaderDropdown, {
+			props: { trigger, children, label: 'Notifications' }
+		});
+		const button = getByRole('button', { name: 'Notifications' });
+		await fireEvent.click(button);
+		await fireEvent.keyDown(document.body, { key: 'a' });
+		expect(queryByText('menu')).not.toBeNull();
+
+		await fireEvent.keyDown(document.body, { key: 'Escape' });
+		expect(queryByText('menu')).toBeNull();
+		expect(document.activeElement).toBe(button);
+	});
 });
