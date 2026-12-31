@@ -3,24 +3,20 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 
 vi.mock('$app/forms', () => ({ enhance: () => ({ destroy: () => {} }) }));
-vi.mock('$app/state', () => ({
-	page: { data: { user: { email: 'alex@example.com' } }, url: new URL('http://localhost/settings') }
-}));
-vi.mock('#lib/auth-client.ts', () => ({ authClient: {} }));
 
-const { default: SettingsPage } = await import('./+page.svelte');
+const { default: LegalPage } = await import('./+page.svelte');
 
 const CONSENT = 'I agree that my documents may show sensitive details.';
 
 function show(givenAt: Date | null, viewedByAdmin = false) {
 	const data = {
-		secondFactor: { enabled: false, viewedByAdmin, holdsRights: false, rightsWithheld: false },
-		timezone: 'Europe/Amsterdam',
-		timeFormatRaw: null,
+		userTimezone: 'Europe/Amsterdam',
+		adminUser: viewedByAdmin ? { id: 'admin' } : null,
+		analyticsConsentedAt: null,
 		legal: { currentVersion: '1', acceptedVersion: '1', acceptedAt: new Date('2026-12-01') },
 		specialCategories: { version: '1', text: CONSENT, givenAt, withdrawn: false }
 	};
-	render(SettingsPage, { data } as unknown as ComponentProps<typeof SettingsPage>);
+	render(LegalPage, { data } as unknown as ComponentProps<typeof LegalPage>);
 	return screen.getByRole<HTMLInputElement>('checkbox', { name: CONSENT });
 }
 

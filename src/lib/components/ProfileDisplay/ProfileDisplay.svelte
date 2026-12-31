@@ -153,7 +153,7 @@
 	// the chrome around it is localized from the static dictionary.
 	const t = (key: TemplateLabelKey) => templateLabel(key, locale);
 	const heading = (key: TemplateLabelKey) => t(key).toUpperCase();
-	const presentLabel = t('present');
+	const presentLabel = $derived(t('present'));
 
 	// Use versionId prop if provided, otherwise fall back to URL query param.
 	// Derived, like everything below that reads the props, so the document renders

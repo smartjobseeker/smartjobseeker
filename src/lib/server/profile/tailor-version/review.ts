@@ -352,6 +352,8 @@ export function selectionPromptVariables(opts: {
 	description: PromptDescription;
 	required: string[];
 	preferred: string[];
+	/** How they asked to be presented (directivesText for `documents`); '' for nothing. */
+	positioning?: string;
 	shortlist: Shortlist;
 }): Record<string, string> {
 	const posting = text(opts.description.text);
@@ -366,6 +368,7 @@ export function selectionPromptVariables(opts: {
 			.join('\n'),
 		'job.skills_required': opts.required.join(', ') || 'none listed',
 		'job.skills_preferred': opts.preferred.join(', ') || 'none listed',
+		positioning: opts.positioning ?? '',
 		must_limit: String(opts.shortlist.mustLimit),
 		shortlist: opts.shortlist.text
 	};
@@ -477,6 +480,12 @@ export async function prepareSelection(inputs: {
 	sections: DocumentSections;
 	/** The posting as the review prompt shows it. Omitted, promptJobDescription fetches it. */
 	description?: PromptDescription;
+	/**
+	 * How they asked to be presented, as the review prompt shows it. The golden
+	 * set hands in none: it measures the review itself, and what someone asks
+	 * for changes which lines are right.
+	 */
+	positioning?: string;
 }): Promise<PreparedSelection> {
 	const { profileId, profile, job, docType, baseSlug, sections } = inputs;
 	const requiredSkills = asStringArray(job.skills_required);
@@ -608,6 +617,7 @@ export async function prepareSelection(inputs: {
 				description: inputs.description ?? (await promptJobDescription(job, profileId)),
 				required: requiredSkills,
 				preferred: preferredSkills,
+				positioning: inputs.positioning,
 				shortlist
 			})
 		: null;

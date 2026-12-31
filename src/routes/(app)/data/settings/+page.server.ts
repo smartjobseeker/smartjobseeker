@@ -1,86 +1,59 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
-import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq, and, ne, count, asc } from 'drizzle-orm';
-import { profiles } from '#lib/server/db/schema.ts';
+import { requireAuth } from '#lib/server/auth/guards.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
+import { getProfilesByUserId } from '#lib/server/profile/user-profiles.ts';
 import { getSelectedProfileId } from '../../profile/utils';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const layoutData = await parent();
+/** The list this page is opened from, and goes back to. */
+const PROFILE_LIST = '/settings/profiles';
 
-	if (!layoutData.selectedProfile) {
-		redirect(302, '/home');
-	}
+/** What the reader types to confirm. A profile without a name goes by the label it has in the app. */
+const nameToType = (profile: { name: string | null }) => profile.name?.trim() || 'Unnamed Profile';
 
-	// Count user's profiles to prevent deleting the last one
-	const [{ profileCount }] = await db
-		.select({ profileCount: count() })
-		.from(profiles)
-		.where(eq(profiles.user_id, layoutData.user.id));
+/**
+ * Deletes one profile, `?id=`, which need not be the open one. The parameter is
+ * not `profile`, since that one switches to it. The route is from when this was
+ * a settings page; a link without an id gets the list.
+ */
+export const load: PageServerLoad = async (event) => {
+	const user = requireAuth(event);
+	const profiles = await getProfilesByUserId(user.id);
+	const profile = profiles.find((p) => p.id === Number(event.url.searchParams.get('id')));
+	if (!profile) redirect(302, PROFILE_LIST);
 
 	return {
-		profileName: layoutData.selectedProfile.name,
-		profileId: layoutData.selectedProfile.id,
-		isLastProfile: profileCount <= 1
+		profileToDelete: { id: profile.id, name: nameToType(profile), title: profile.title },
+		isLastProfile: profiles.length <= 1
 	};
 };
 
 export const actions: Actions = {
-	delete: async ({ request, locals, cookies }) => {
-		const user = locals.user;
-		if (!user) {
-			return fail(401, { error: 'Not authenticated' });
-		}
+	delete: async (event) => {
+		const user = requireAuth(event);
+		const formData = await event.request.formData();
+		const profileId = Number(formData.get('profileId'));
 
-		const profileId = await getSelectedProfileId(cookies, user.id);
-		if (!profileId) {
-			return fail(400, { error: 'No profile selected' });
-		}
+		// Only the user's own are in the list, so this is the ownership check too.
+		const profiles = await getProfilesByUserId(user.id);
+		const profile = profiles.find((p) => p.id === profileId);
+		if (!profile) return fail(404, { error: 'Profile not found' });
 
-		const formData = await request.formData();
-		const confirmName = formData.get('confirmName') as string;
-
-		// Get the profile to verify ownership and name
-		const profile = await db.query.profiles.findFirst({
-			where: and(eq(profiles.id, profileId), eq(profiles.user_id, user.id))
-		});
-
-		if (!profile) {
-			return fail(404, { error: 'Profile not found' });
-		}
-
-		// Verify confirmation name matches
-		if (confirmName !== profile.name) {
+		if (String(formData.get('confirmName') ?? '').trim() !== nameToType(profile)) {
 			return fail(400, { error: 'Profile name does not match' });
 		}
 
-		// Check if this is the user's last profile
-		const [{ cnt }] = await db
-			.select({ cnt: count() })
-			.from(profiles)
-			.where(eq(profiles.user_id, user.id));
-		const profileCount = cnt;
+		const next = profiles.find((p) => p.id !== profileId);
+		if (!next) return fail(400, { error: 'Cannot delete your last profile' });
 
-		if (profileCount <= 1) {
-			return fail(400, { error: 'Cannot delete your last profile' });
-		}
-
-		// Find the next profile to switch to before deleting
-		const nextProfile = await db.query.profiles.findFirst({
-			where: and(eq(profiles.user_id, user.id), ne(profiles.id, profileId)),
-			columns: { id: true },
-			orderBy: asc(profiles.id)
-		});
+		const wasOpen = (await getSelectedProfileId(event.cookies, user.id)) === profileId;
 
 		// Cascades to related records, and unlinks the uploaded bytes those
 		// records were the only reference to.
 		await deleteProfile(profileId);
 
-		// Clear the selected profile cookie so the layout auto-selects another
-		cookies.delete('selected_profile_id', { path: '/' });
-
-		// Redirect to dashboard overview with the next profile selected
-		redirect(303, `/home?profile=${nextProfile!.id}`);
+		if (!wasOpen) redirect(303, PROFILE_LIST);
+		event.cookies.delete('selected_profile_id', { path: '/' });
+		redirect(303, `${PROFILE_LIST}?profile=${next.id}`);
 	}
 };

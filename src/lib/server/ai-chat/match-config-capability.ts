@@ -16,10 +16,11 @@
  * assistant declined and named the page — correct, and useless, because the
  * user was already on it. Asked to remember a domain reservation it went
  * further and invented a control: *"add 'healthcare' and 'defence' as excluded
- * keywords or industries"*, which `match_config` has never had. A capability is
- * the answer to the first. The second is a hole this does NOT fill, and the
- * contract below says so in as many words, because a model that has just been
- * given a preferences tool is exactly the one that will reach for it.
+ * keywords or industries"*, which `match_config` did not have. A capability is
+ * the answer to the first, and since 2026-12-31 `avoid_work` is the answer to
+ * the second: such a job scores lower. It still excludes nothing, and the
+ * contract below says so, because a model that has just been given a
+ * preferences tool is exactly the one that will promise it.
  *
  * ## The singleton shape
  *
@@ -33,6 +34,8 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { match_config } from '#lib/server/db/schema.ts';
 import type { CapabilityDef, CapabilityTarget } from './capabilities';
+import { avoidWorkProblem, cleanAvoidWork, MAX_AVOID_WORK } from '#lib/avoid-work.ts';
+import { canJudgeWork } from '#lib/server/job/avoid-work-store.ts';
 import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
 import {
 	EXPERIENCE_LEVEL_OPTIONS,
@@ -65,7 +68,8 @@ const FIELD = {
 	locations: 'match.locations',
 	remoteOnly: 'match.remote_only',
 	hideBelowAsk: 'match.hide_below_ask',
-	belowAskTolerance: 'match.below_ask_tolerance_pct'
+	belowAskTolerance: 'match.below_ask_tolerance_pct',
+	avoidWork: 'match.avoid_work'
 } as const;
 
 /** `["Senior", "Lead"]`, for a contract that has to be exact about strings. */
@@ -132,7 +136,8 @@ const editMatchConfig: CapabilityDef = {
 			[FIELD.locations]: preferredLocationTexts(config.places, config.locations),
 			[FIELD.remoteOnly]: config.remote_only,
 			[FIELD.hideBelowAsk]: config.hide_below_ask,
-			[FIELD.belowAskTolerance]: config.below_ask_tolerance_pct
+			[FIELD.belowAskTolerance]: config.below_ask_tolerance_pct,
+			[FIELD.avoidWork]: config.avoid_work
 		};
 	},
 
@@ -150,7 +155,8 @@ const editMatchConfig: CapabilityDef = {
 		[FIELD.locations]: 'stringArray',
 		[FIELD.remoteOnly]: 'boolean',
 		[FIELD.hideBelowAsk]: 'boolean',
-		[FIELD.belowAskTolerance]: 'int'
+		[FIELD.belowAskTolerance]: 'int',
+		[FIELD.avoidWork]: 'stringArray'
 	},
 
 	contract: `These are the applicant's standing preferences for which jobs get
@@ -173,23 +179,25 @@ about one posting.
   set on Salary Prep (/applications/salary), not here: for a figure, propose
   this and send them there.
 - "${FIELD.belowAskTolerance}" — percent below the ask still shown, 0-${MAX_BELOW_ASK_TOLERANCE_PCT}.
+- "${FIELD.avoidWork}" — kinds of work they don't want, at most ${MAX_AVOID_WORK}: an industry, a
+  type of work or a type of company, each named in a word or two without "no"
+  ("Defence", "Sales", "Recruitment agencies"). Such a job moves down their
+  list. It is not hidden, so never say it is excluded.
 
 The three closed lists must use these exact strings, capitals included. A value
 outside them is refused, and would match nothing if it were not.
 
-Each of the four lists is REPLACED WHOLE, not added to. Send the complete list
+Each of the five lists is REPLACED WHOLE, not added to. Send the complete list
 you want them to end up with, including what they already had — "also add
 freelance" means sending every existing type plus "Freelance". Omit a field
 entirely to leave it alone.
 
-There is nothing else in this config. It cannot exclude an industry, a domain,
-a company or a keyword. If they ask for one of those, say plainly that this is
-not something the app can filter on yet. Do not propose it as a location, do
-not fold it into another field, and do not tell them to go and set it
-somewhere — there is nowhere.`,
+There is nothing else in this config. It cannot hide an industry, or filter on
+one named company or a keyword. If they ask for that, say plainly that the app
+can't do it yet, and do not fold it into another field.`,
 
 	/**
-	 * Every list is replaced whole, so the four move together as one state and a
+	 * Every list is replaced whole, so they move together as one state and a
 	 * field narrowed away as "unchanged" would still be the field the write
 	 * clears. See CapabilityDef.writesOneState.
 	 */
@@ -202,6 +210,18 @@ somewhere — there is nowhere.`,
 			offList(FIELD.workLocation, fields[FIELD.workLocation], WORK_LOCATION_OPTIONS)
 		].filter(Boolean);
 		if (checks.length > 0) return { ok: false, error: checks.join(' ') };
+
+		const avoid = cleanAvoidWork(listOf(fields[FIELD.avoidWork]).map(String));
+		if (avoid.length > 0 && !canJudgeWork()) {
+			return {
+				ok: false,
+				error:
+					`${FIELD.avoidWork}: this server can't check jobs for a kind of work. It can go in ` +
+					`"Looking for" on their profile, as something to write by.`
+			};
+		}
+		const problem = avoidWorkProblem(avoid);
+		if (problem) return { ok: false, error: `${FIELD.avoidWork}: ${problem}` };
 
 		const tolerance = fields[FIELD.belowAskTolerance];
 		if (
@@ -229,7 +249,7 @@ somewhere — there is nowhere.`,
 	 * Put the replaced values back.
 	 *
 	 * `previous` holds every field the proposal carried, which is the whole of
-	 * what this capability writes — the four lists move together, so a partial
+	 * what this capability writes — the lists move together, so a partial
 	 * before-image is not a thing this can produce.
 	 */
 	revert: async (_target, previous, actor) => {
@@ -277,6 +297,7 @@ function patchFrom(fields: Record<string, unknown>): MatchPreferenceValues {
 		patch.experience_levels = listOf(fields[FIELD.experienceLevels]);
 	}
 	if (FIELD.workLocation in fields) patch.work_location = listOf(fields[FIELD.workLocation]);
+	if (FIELD.avoidWork in fields) patch.avoid_work = listOf(fields[FIELD.avoidWork]).map(String);
 	// The booleans are notNull columns: a coerced null means the model sent
 	// something unreadable, which is "no opinion", not "turn it off".
 	if (typeof fields[FIELD.remoteOnly] === 'boolean') {

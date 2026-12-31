@@ -47,6 +47,7 @@ import {
 } from '#lib/server/worker/run-recovery.ts';
 import { startScheduler } from '#lib/server/worker/scheduler.ts';
 import { startEmailDigest } from '#lib/server/worker/email-digest.ts';
+import { startAvoidedWork } from '#lib/server/worker/avoid-work.ts';
 import { startFxRefresh, startRequirementFitRefresh } from '#lib/server/worker/salary-refresh.ts';
 import { startHousekeeping } from '#lib/server/worker/housekeeping.ts';
 
@@ -92,6 +93,7 @@ async function startup(): Promise<void> {
 	await startQueuedCheck(rt);
 	await startFxRefresh(rt);
 	await startRequirementFitRefresh(rt);
+	await startAvoidedWork(rt);
 	await startHousekeeping(rt);
 	await startAtsSweep(rt);
 

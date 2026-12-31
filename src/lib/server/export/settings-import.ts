@@ -1,5 +1,6 @@
 import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
 import {
+	avoidWorkSchema,
 	preferredPlaceSchema,
 	searchTaskUpdateSchema
 } from '#lib/server/validation/api-schemas.ts';
@@ -332,6 +333,7 @@ export async function importSettings(
 				where: eq(match_config.profile_id, profileId)
 			});
 			const mc = data.match_config;
+			const avoidWork = avoidWorkSchema.nullable().safeParse(mc.avoid_work);
 			// A file from before the pay setting existed says nothing about it, which
 			// leaves the profile's own choice standing rather than turning it off.
 			const pay = {
@@ -351,6 +353,8 @@ export async function importSettings(
 					? { corpus_picks_per_day: mc.corpus_picks_per_day }
 					: {}),
 				...(typeof mc.remote_abroad === 'boolean' ? { remote_abroad: mc.remote_abroad } : {}),
+				// Likewise the kinds of work they don't want, held to what the page takes.
+				...(avoidWork.success ? { avoid_work: avoidWork.data } : {}),
 				// Places, added later again. A list that is not places is left out
 				// rather than stored for every reader to trip on.
 				...(PLACES.safeParse(mc.places).success

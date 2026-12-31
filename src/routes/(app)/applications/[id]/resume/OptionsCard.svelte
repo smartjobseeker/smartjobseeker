@@ -16,6 +16,7 @@
 		faTrash,
 		faXmark
 	} from '@fortawesome/free-solid-svg-icons';
+	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import Card from '../../../components/Card.svelte';
 	import DocTypeSwitch from './DocTypeSwitch.svelte';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
@@ -27,6 +28,7 @@
 		app,
 		versions,
 		tailored,
+		wordings,
 		coverage,
 		defaultBase,
 		profileSlug,
@@ -38,6 +40,7 @@
 		| 'app'
 		| 'versions'
 		| 'tailored'
+		| 'wordings'
 		| 'coverage'
 		| 'defaultBase'
 		| 'profileSlug'
@@ -48,6 +51,25 @@
 
 	const { recorded, recordedLabel, recordedHasPdf, makingPdf, handleClear, handleMakePdf } =
 		$derived(choice);
+
+	/**
+	 * What was typed for this job only is in the language it was typed in, and is
+	 * not translated. Said when a language is chosen that it isn't written in.
+	 */
+	const notWritten = $derived(
+		choice.localeCode === (app.cv_locale_sent || BASE_LOCALE)
+			? []
+			: wordings
+					.filter((w) =>
+						w.options.some(
+							(o) =>
+								o.id === w.pickedId &&
+								o.onlyHere &&
+								!(o.languages ?? [BASE_LOCALE]).includes(choice.localeCode)
+						)
+					)
+					.map((w) => (w.context ? `${w.label} (${w.context})` : w.label))
+	);
 
 	let working = $state(false);
 	/**
@@ -86,6 +108,13 @@
 		{templates}
 		{availableLocales}
 	/>
+	{#if notWritten.length > 0}
+		<p role="status" class="mt-3 text-xs text-[var(--dash-warning)]">
+			You wrote this for this job in another language, so it won't be translated: {notWritten.join(
+				', '
+			)}. After saving, write it again in the new one.
+		</p>
+	{/if}
 
 	<div
 		class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--dash-border)] pt-3"

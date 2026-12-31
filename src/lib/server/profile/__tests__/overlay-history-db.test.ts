@@ -374,6 +374,93 @@ describeDb('history of translations and wordings', () => {
 			expect(other.rows[0].target.label).toBe(OLD_NAME);
 		});
 
+		it('leaves it in no record of a picture, a logo or a link, or of what was deleted', async () => {
+			const onProject = { target: { id: project, label: `New quay — ${OLD_NAME}` } };
+			const gone = { target: { id: project + 50, label: `Old pier — ${OLD_NAME}` } };
+			const link = { id: 1, label: 'https://example.com' };
+			const entry = { target: link, previous: { entry: OLD_NAME } };
+			await record('capability_edits', 'set_work_experience_project_logo', onProject);
+			await record('capability_edits', 'reorder_work_experience_project_screenshots', onProject);
+			await record('capability_edits', 'add_work_experience_related_link', {});
+			await record('capability_edits', 'edit_related_link', entry);
+			await record('capability_edits', 'delete_work_experience_project', gone);
+			const asked = { status: 'rejected' };
+			await record('capability_requests', 'add_work_experience_related_link', asked);
+			await record('capability_requests', 'delete_related_link', { ...entry, ...asked });
+			await record('agent_message_proposals', 'add_work_experience_project_screenshot', {
+				...onProject,
+				message_id: message
+			});
+			// Under another role that is still called what this one was.
+			await client.query(
+				`insert into work_experiences (id, profile_id, name, position, location, description, summary)
+				 values ($1, $2, 'Oldport Ltd', 'Harbour master', '', '', '')`,
+				[ROLE + 1, PROFILE]
+			);
+			const others = await insert('work_experience_projects', {
+				work_experience_id: ROLE + 1,
+				name: 'Wreck'
+			});
+			const wreck = { id: others, label: `Wreck — ${OLD_NAME}` };
+			await record('capability_edits', 'edit_work_experience_project', { target: wreck });
+
+			await history.clearFieldHistory(role, 'name');
+
+			const edits = await log();
+			expect(edits.at(-1)?.target).toEqual(wreck);
+			expect(edits.at(-2)?.target.label).toBe(`Old pier — ${NEW_NAME}`);
+			expect(edits.at(-3)).toMatchObject({ target: link, previous: { entry: NEW_NAME } });
+			expect((await all()).split('Oldport')).toHaveLength(2);
+		});
+
+		it('leaves what names something else, and what is waiting', async () => {
+			// Another role's project, by the name it had when it was edited.
+			await client.query(
+				`insert into work_experiences (id, profile_id, name, position, location, description, summary)
+				 values ($1, $2, 'Acme Corp', 'Diver', '', '', '')`,
+				[ROLE + 1, PROFILE]
+			);
+			const others = await insert('work_experience_projects', {
+				work_experience_id: ROLE + 1,
+				name: 'Wreck'
+			});
+			const wreck = { id: others, label: 'Wreck — Diver at Before Ltd' };
+			await record('capability_edits', 'edit_work_experience_project', { target: wreck });
+			// A reorder and a request to add are about the profile. Its number is
+			// also that of a project under the role.
+			await insert('work_experience_projects', {
+				id: PROFILE,
+				work_experience_id: ROLE,
+				name: 'Old pier'
+			});
+			const about = { id: PROFILE, label: 'Role projects' };
+			const toAdd = { name: 'Lock', work_experience: 'Oldport Ltd' };
+			const asked = { target: about, fields: toAdd };
+			await record('capability_edits', 'reorder_work_experience_project', { target: about });
+			await record('capability_requests', 'add_work_experience_project', asked);
+			await record('agent_message_proposals', 'add_work_experience_project', {
+				...asked,
+				message_id: message
+			});
+			// No section of the profile's lists.
+			const details = { target: { id: PROFILE, label: 'your details' }, fields: { phone: '1' } };
+			await record('capability_edits', 'edit_basic_info', details);
+			await record('capability_requests', 'edit_basic_info', { ...details, status: 'rejected' });
+			await record('agent_message_proposals', 'edit_basic_info', {
+				...details,
+				message_id: message
+			});
+
+			await history.clearFieldHistory(role, 'name');
+
+			const targets = (await log()).slice(2).map((row) => row.target);
+			expect(targets).toEqual([wreck, about, details.target]);
+			for (const table of ['capability_requests', 'agent_message_proposals']) {
+				const { rows } = await client.query(`select target, fields from ${table} order by id`);
+				expect(rows, table).toEqual([asked, details]);
+			}
+		});
+
 		it('leaves the names alone when another field is cleared', async () => {
 			await history.clearFieldHistory(role, 'summary');
 			expect((await log()).map((row) => row.target.label)).toEqual([OLD_NAME, OLD_NAME]);

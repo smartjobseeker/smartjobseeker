@@ -1,13 +1,9 @@
 <script lang="ts">
-	/*
-	 * goto(result.location) follows wherever the form action redirected to. The
-	 * server chose that target; the client has no route id to resolve.
-	 */
 	import type { ActionData, PageData } from './$types';
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCog, faExclamationTriangle, faTrash } from '@fortawesome/free-solid-svg-icons';
+	import { faExclamationTriangle, faTrash } from '@fortawesome/free-solid-svg-icons';
 	import SectionHeader from '../../profile/components/SectionHeader.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 
@@ -17,7 +13,7 @@
 	let isLoading = $state(false);
 	let showFinalConfirm = $state(false);
 
-	const nameMatches = $derived(confirmName === data.profileName);
+	const nameMatches = $derived(confirmName.trim() === data.profileToDelete.name);
 
 	function handleDeleteClick() {
 		showFinalConfirm = true;
@@ -33,11 +29,17 @@
 </script>
 
 <svelte:head>
-	<title>Profile Settings - Smart Job Seeker</title>
+	<title>Delete Profile - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader title="Profile Settings" icon={faCog} />
+	<SectionHeader title="Delete Profile" icon={faTrash} />
+
+	<p class="text-sm">
+		<a href={resolve('settings/profiles')} class="text-[var(--dash-primary)] hover:underline">
+			Back to your profiles
+		</a>
+	</p>
 
 	<div
 		class="space-y-4 rounded-lg border p-6"
@@ -50,10 +52,15 @@
 				style="color: var(--dash-error);"
 			/>
 			<div>
-				<h3 class="text-lg font-semibold" style="color: var(--dash-error);">Danger Zone</h3>
+				<h3 class="text-lg font-semibold" style="color: var(--dash-error);">
+					{data.profileToDelete.name}
+				</h3>
+				{#if data.profileToDelete.title}
+					<p class="text-sm text-[var(--dash-text-secondary)]">{data.profileToDelete.title}</p>
+				{/if}
 				<p class="mt-1 text-[var(--dash-text-secondary)]">
 					This action <strong>cannot be undone</strong>. This will permanently delete the profile
-					<strong>"{data.profileName}"</strong> and all associated data including:
+					<strong>"{data.profileToDelete.name}"</strong> and all associated data including:
 				</p>
 				<ul class="mt-2 ml-5 list-disc space-y-1 text-[var(--dash-text-secondary)]">
 					<li>Work experiences and achievements</li>
@@ -85,16 +92,16 @@
 			action="?/delete"
 			use:enhance={() => {
 				isLoading = true;
-				return async ({ result }) => {
+				// Follows the redirect and loads everything again, the profile menu too.
+				return async ({ update }) => {
+					await update({ reset: false });
 					isLoading = false;
-					if (result.type === 'redirect') {
-						// eslint-disable-next-line svelte/no-navigation-without-resolve
-						await goto(result.location, { replace: true });
-					}
 				};
 			}}
 			class="space-y-4"
 		>
+			<input type="hidden" name="profileId" value={data.profileToDelete.id} />
+
 			{#if form?.error}
 				<div
 					class="rounded-md border p-4"
@@ -106,7 +113,7 @@
 
 			<div>
 				<label for="confirmName" class="mb-2 block text-sm font-medium text-[var(--dash-text)]">
-					To confirm, type <strong>"{data.profileName}"</strong> below:
+					To confirm, type <strong>"{data.profileToDelete.name}"</strong> below:
 				</label>
 				<input
 					type="text"
@@ -126,7 +133,7 @@
 					style="border-color: var(--dash-error); background-color: var(--dash-error-light);"
 				>
 					<p class="font-medium" style="color: var(--dash-error);">
-						Are you absolutely sure you want to delete "{data.profileName}"?
+						Are you absolutely sure you want to delete "{data.profileToDelete.name}"?
 					</p>
 					<div class="flex gap-2">
 						<button

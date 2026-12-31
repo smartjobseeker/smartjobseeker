@@ -35,7 +35,11 @@ const SETTINGS = {
 	// it: the archive's `salary_settings` is what sets it.
 	salary: { employed: {}, freelance: {}, adjustments: {} },
 	directives: [
-		{ topic: 'domains', statement: 'No defence work.', stated_at: '2026-09-22T10:00:00Z' }
+		{
+			topic: 'working_with_you',
+			statement: 'Keep your answers short.',
+			stated_at: '2026-09-22T10:00:00Z'
+		}
 	]
 };
 
@@ -51,7 +55,9 @@ describe('importArchiveSettings', () => {
 		expect(summary?.directivesImported).toBe(1);
 		expect(summary?.salaryUpdated).toBe(false);
 		expect(summary?.tasksDeleted).toBe(0);
-		expect(writes).toEqual([{ profileId: 42, patch: { domains: 'No defence work.' } }]);
+		expect(writes).toEqual([
+			{ profileId: 42, patch: { working_with_you: 'Keep your answers short.' } }
+		]);
 	});
 
 	it('ignores what is not a settings file, as in an archive from before they travelled', async () => {

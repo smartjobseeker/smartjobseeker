@@ -71,6 +71,7 @@ const mount = (wording: WordingState = title()) =>
 		root: document.getElementById('root')!,
 		docType: 'resume',
 		baseSlug: 'fullstack-python',
+		locale: 'nl',
 		onclose
 	});
 const text = () => screen.getByRole('textbox');
@@ -107,7 +108,9 @@ describe('JobWording', () => {
 			pick: 'new',
 			text: 'Python Tech Lead',
 			doc_type: 'resume',
-			base_slug: 'fullstack-python'
+			base_slug: 'fullstack-python',
+			// What is typed is in the document's language.
+			locale: 'nl'
 		});
 	});
 

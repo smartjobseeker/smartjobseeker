@@ -29,7 +29,7 @@
 	// Inject Umami analytics script if configured. The script itself is
 	// anonymous statistics on our own server: no cookie, no storage, a visitor
 	// hash that rotates. Linking a visit to the account is a different thing
-	// and only happens for people who turned it on at /data/privacy; see
+	// and only happens for people who turned it on at /settings/legal; see
 	// users.analytics_consented_at in the schema for why.
 	onMount(() => {
 		if (data.umamiUrl && data.umamiWebsiteId && countsVisit(page.route.id, page.url)) {

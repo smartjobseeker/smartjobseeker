@@ -19,6 +19,7 @@ import {
 	FIELD_VARIANT_VALUE,
 	variantFieldLabel
 } from '#lib/field-variants.ts';
+import { changeIsLive } from '#lib/server/legal/notices.ts';
 import { fieldsForEntity, TRANSLATION_LOCALES } from '#lib/resume-translations.ts';
 import { PROFILE_ROW, PROFILE_TEXTS_PAGE } from './basic-info';
 import { recordChangeQuietly, type RecordedChange } from './change-log';
@@ -193,13 +194,16 @@ export async function overlayEdits(
 	].filter((change) => Object.keys(change.fields).length > 0);
 }
 
-/** Record edits that were just saved. Never fails: the texts are stored by now. */
+/**
+ * Record edits that were just saved. Never fails: the texts are stored by now.
+ * Not before people were told that these are kept (`legal/notices.ts`).
+ */
 export async function recordOverlayEdits(
 	item: HistoryItem,
 	changes: OverlayChange[]
 ): Promise<void> {
 	const changed = changes.filter((change) => change.before !== change.after);
-	if (changed.length === 0) return;
+	if (changed.length === 0 || !(await changeIsLive('field-history'))) return;
 	try {
 		for (const edit of await overlayEdits(item, changed)) await recordChangeQuietly(edit);
 	} catch (e) {

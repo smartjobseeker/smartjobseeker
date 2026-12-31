@@ -52,6 +52,7 @@ const { tables, versions, selects, inserts, deletes, dbMock } = vi.hoisted(() =>
 				},
 				orderBy: () => builder,
 				limit: () => builder,
+				for: () => builder,
 				then(resolve: (rows: unknown[]) => unknown, reject: (err: unknown) => unknown) {
 					return Promise.resolve(tables.get(table) ?? [])
 						.then((rows) => filterByVersion(rows, where))
@@ -107,7 +108,11 @@ const { tables, versions, selects, inserts, deletes, dbMock } = vi.hoisted(() =>
 	};
 });
 
-vi.mock('#lib/server/db/index.ts', () => ({ db: dbMock, dbDirect: dbMock }));
+vi.mock('#lib/server/db/index.ts', () => ({
+	db: dbMock,
+	dbDirect: dbMock,
+	inDirectTransaction: (work: () => Promise<unknown>) => work()
+}));
 
 import { profile_field_variants, profile_version_overrides } from '#lib/server/db/schema.ts';
 import { variantTargetKey } from '#lib/field-variants.ts';
@@ -258,6 +263,19 @@ describe('setVersionWording', () => {
 				source: 'user',
 				reason: 'you chose your own position for this version'
 			})
+		]);
+	});
+
+	// The choice has to be there for the next run to see: it read no row as no
+	// choice, and picked the same wording again.
+	it('takes a run’s own pick back off for "my own value"', async () => {
+		versions.push({ id: JOB, extension_links: [] });
+		tables.set(profile_field_variants, [ofRole(1, 9), ofRole(2, 9)]);
+		tables.set(profile_version_overrides, [pick(JOB, 2, 'include', 'ai')]);
+		expect(await setRole9(JOB, null)).toBe(true);
+		expect(inserts).toHaveLength(1);
+		expect(inserts[0].values).toMatchObject([
+			{ version_id: JOB, entity_id: 2, action: 'exclude', source: 'user' }
 		]);
 	});
 

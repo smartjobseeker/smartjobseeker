@@ -42,6 +42,11 @@ async function load() {
 		wordingRoute: await import('../../../../routes/api/field-variants/+server.ts'),
 		takeOverRoute: await import('../../../../routes/api/tunnel/take-over/[apiKeyId]/+server.ts'),
 		salaryPage: await import('../../../../routes/(app)/applications/[id]/salary/+page.server.ts'),
+		exported: await import('../../export/export-profile.ts'),
+		keptWork: await import('../../export/import-data/kept-work.ts'),
+		taskPage: await import('../../../../routes/(app)/jobs/import/tasks/[id]/load-task.server.ts'),
+		resumePage: await import('../../../../routes/(app)/applications/[id]/resume/+page.server.ts'),
+		runRoute: await import('../../../../routes/(app)/applications/[id]/resume/run/+server.ts'),
 		applicationPage: await import('../../../../routes/(app)/applications/[id]/+page.server.ts')
 	};
 }
@@ -262,6 +267,61 @@ describeDb('whose texts a request reaches', () => {
 			const { rows } = await client.query('select id from profile_field_variants order by id');
 			expect(rows.map((row) => row.id)).toEqual([21, 23, 24]);
 		});
+	});
+
+	it('exports and keeps the shared wordings of one profile, not what one version says', async () => {
+		const file = await sjs.exported.buildProfileExport(ALEX);
+		expect(JSON.stringify(file)).toContain('shared');
+		for (const not of ['for one', 'for two', 'of robin']) {
+			expect(JSON.stringify(file)).not.toContain(not);
+		}
+		const { rows } = await sjs.keptWork.readKeptWork(ALEX, {} as never);
+		const wordings = rows.filter((row) => row.type === 'profile_field_variant');
+		expect(wordings.map((row) => row.id)).toEqual([21]);
+	});
+
+	it('shows no import of someone else, on its own page or beside another', async () => {
+		await client.query(
+			`insert into search_tasks (id, profile_id, search_term, status) values
+				(51, ${ALEX}, 'alex', 'idle'), (52, ${ROBIN}, 'robin', 'running')`
+		);
+		const load = (id: string) =>
+			sjs.taskPage.loadTask(id, {
+				selectedProfile: { id: ALEX },
+				user: { id: 'alex' }
+			} as never);
+		await expect(load('52')).rejects.toMatchObject({ status: 404 });
+		expect(await load('51')).toMatchObject({ searchTask: { id: 51 }, otherImport: null });
+	});
+
+	it('gives a sent version that was deleted since neither a document nor its items', async () => {
+		await client.query(
+			`update profile_versions set name = 'One', status = 'published' where id = 11`
+		);
+		const load = (cv_version_sent: string) =>
+			sjs.resumePage.load({
+				params: { id: '31' },
+				locals: { user: { id: 'alex' } },
+				cookies: { get: () => String(ALEX) },
+				url: new URL('http://localhost/'),
+				depends: () => {},
+				parent: async () => ({
+					selectedProfile: { id: ALEX },
+					user: { id: 'alex' },
+					application: { id: 31, cv_type_sent: 'resume', cv_version_sent }
+				})
+			} as never);
+		const role = expect.objectContaining({ entityType: 'work_experience', entityId: 1 });
+		expect(await load('one')).toMatchObject({
+			document: expect.anything(),
+			items: expect.arrayContaining([role])
+		});
+		expect(await load('gone')).toMatchObject({ document: null, items: [] });
+	});
+
+	it('says nothing about a tailoring run to who is not signed in', async () => {
+		const ask = { locals: {}, cookies: { get: () => String(ALEX) }, params: { id: '31' } };
+		await expect(sjs.runRoute.GET(ask as never)).rejects.toMatchObject({ status: 401 });
 	});
 
 	it('leaves the day and the pay of an application of someone else', async () => {

@@ -56,6 +56,16 @@ describe('ScoreButton', () => {
 		]);
 	});
 
+	test("work they don't want is named, and a job not asked about yet says so", () => {
+		const row = (fit: number | null, note: string | null) => {
+			document.body.replaceChildren();
+			return open({ parts: [{ key: 'kind_of_work', fit, note }] });
+		};
+		expect(row(0.2, 'Defence, Sales')).toEqual(["Kind of work Defence, Sales You don't want this"]);
+		expect(row(1, null)).toEqual(['Kind of work None you avoid']);
+		expect(row(null, null)).toEqual(['Kind of work Not checked yet']);
+	});
+
 	test('pay that is stated but not comparable does not read as missing', () => {
 		expect(open({ parts: [{ key: 'pay', fit: null, note: null }] })).toEqual([
 			"Pay $15 – $30 / hour Can't be compared with your ask"

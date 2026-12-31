@@ -133,6 +133,7 @@
 					{app}
 					{versions}
 					{tailored}
+					{wordings}
 					{coverage}
 					{defaultBase}
 					{profileSlug}

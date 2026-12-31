@@ -317,6 +317,32 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(third.created).toBe(true);
 	});
 
+	it('remembers the number its list links to it by, beside the one in its address', async () => {
+		const at = 'https://board.example.com/jobs/1255605';
+		const importListed = (listedAs: string | null) =>
+			upsertJob(read(), at, board, undefined, ALEX, listedAs);
+		const keys = async () =>
+			(await q<{ other_posting_keys: string[] }>(`SELECT other_posting_keys FROM jobs`)).map(
+				(job) => job.other_posting_keys
+			);
+
+		await importListed('board.example.com/900100');
+		expect(await keys()).toEqual([['board.example.com/900100']]);
+		// Read again: it stays, one it did not have yet comes with it, and its own is no other.
+		await importListed(null);
+		await importListed('board.example.com/900200');
+		await importListed('board.example.com/1255605');
+		expect(await keys()).toEqual([['board.example.com/900100', 'board.example.com/900200']]);
+	});
+
+	it('does not take another posting for this one because the list links to both alike', async () => {
+		const listed = 'board.example.com/900100';
+		await upsertJob(read(), url(ACME, 'monday'), board, undefined, ALEX, listed);
+		const other = read({ company: 'Globex', job_description: words('globex') });
+		const second = await upsertJob(other, url(GLOBEX, 'monday'), board, undefined, ALEX, listed);
+		expect(second.created).toBe(true);
+	});
+
 	it('folds two stored copies of such a posting, and keeps both numbers', async () => {
 		for (const [number, own] of [
 			[1255605, 'one'],

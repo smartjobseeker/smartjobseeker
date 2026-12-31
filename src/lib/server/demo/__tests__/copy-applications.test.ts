@@ -75,6 +75,7 @@ import {
 	cheat_sheets,
 	people,
 	profile_field_variants,
+	profile_translations,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -82,6 +83,12 @@ import {
 	project_stories
 } from '#lib/server/db/schema.ts';
 import { copyApplicationsAndPrep } from '../copy-applications';
+
+vi.mock('#lib/server/profile/translations.ts', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	translationsOfWordings: async (ids: number[]) =>
+		new Map(ids.includes(81) ? [[81, [{ locale: 'nl', value: 'Backendontwikkelaar' }]]] : [])
+}));
 
 const SOURCE = 7;
 const TARGET = 42;
@@ -341,6 +348,15 @@ describe('copyApplicationsAndPrep', () => {
 			version_id: versionId,
 			entity_id: textId
 		});
+		// And what it says in another language.
+		expect(written(profile_translations).flat()).toEqual([
+			expect.objectContaining({
+				profile_id: TARGET,
+				entity_id: textId,
+				locale: 'nl',
+				value: 'Backendontwikkelaar'
+			})
+		]);
 		expect(copied.droppedDecisions).toBe(2);
 	});
 

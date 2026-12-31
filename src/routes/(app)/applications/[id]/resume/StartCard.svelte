@@ -67,7 +67,7 @@
 		<!-- The other case, kept quiet: a job that isn't really in here, or
 		     one that doesn't need its own document. -->
 		<div class="mt-4 border-t border-[var(--dash-border)] pt-3">
-			<UseGeneral {choice} {versions} {defaultBase} disabled={run.working} />
+			<UseGeneral {app} {choice} {versions} {defaultBase} disabled={run.working} />
 		</div>
 	{/if}
 </Card>

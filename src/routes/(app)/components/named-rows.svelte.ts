@@ -29,6 +29,8 @@ interface Entry<V> {
 	status: SaveStatus;
 	/** The last name sent, or the one the row came with. Empty for a row never sent. */
 	lastName: string;
+	/** Ends the field's effects. */
+	end: () => void;
 }
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -57,21 +59,26 @@ export class NamedRows<R extends object, V extends { name: string }> {
 	#create(row: R): Entry<V> {
 		const { read, write, save } = this.#opts;
 		let undoable = $state(false);
-		const field = autoSaveField<V>({
-			initial: read(row),
-			equal,
-			debounceMs: 700,
-			save: async (value, previous) => {
-				entry.lastName = value.name;
-				await save(row, value, previous);
-				// Before its first save it had no name, which cannot be put back.
-				undoable = previous.name.trim() !== '';
-			},
-			onSaved: (value) => {
-				// Not over something typed while this was being saved.
-				if (!equal(field.value, value)) return;
-				if (!equal(this.#held(row, entry.lastName), value)) write(row, value);
-			}
+		// In a root of its own: a row can be opened in an effect, and the field
+		// would end with that effect's next run.
+		let field!: AutoSaveField<V>;
+		const end = $effect.root(() => {
+			field = autoSaveField<V>({
+				initial: read(row),
+				equal,
+				debounceMs: 700,
+				save: async (value, previous) => {
+					entry.lastName = value.name;
+					await save(row, value, previous);
+					// Before its first save it had no name, which cannot be put back.
+					undoable = previous.name.trim() !== '';
+				},
+				onSaved: (value) => {
+					// Not over something typed while this was being saved.
+					if (!equal(field.value, value)) return;
+					if (!equal(this.#held(row, entry.lastName), value)) write(row, value);
+				}
+			});
 		});
 		const status: SaveStatus = {
 			get status() {
@@ -86,7 +93,7 @@ export class NamedRows<R extends object, V extends { name: string }> {
 			undo: field.undo,
 			retry: field.retry
 		};
-		const entry: Entry<V> = { field, status, lastName: field.saved.name };
+		const entry: Entry<V> = { field, status, lastName: field.saved.name, end };
 		return entry;
 	}
 
@@ -125,7 +132,10 @@ export class NamedRows<R extends object, V extends { name: string }> {
 
 	/** The row is going away: drop what was not saved yet. */
 	forget(row: R): void {
-		this.#entries.get(row)?.field.destroy();
+		const entry = this.#entries.get(row);
+		if (!entry) return;
+		entry.field.destroy();
+		entry.end();
 		this.#entries.delete(row);
 	}
 

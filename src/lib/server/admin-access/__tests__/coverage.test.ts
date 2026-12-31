@@ -128,6 +128,7 @@ const FLAG_USES: Record<string, string> = {
 	'(auth)/signup/invite/+page.server.ts': 'gives a new account the flags its invitation carries',
 	// An admin with an account open is refused there: they cannot give its
 	// consent to sensitive details for it (`checkSpecialCategoriesConsent`).
+	'(app)/settings/legal/+page.server.ts': 'refuses the account consent to an admin who has it open',
 	'(app)/profile/create/+page.server.ts': 'refuses the account consent to an admin who has it open',
 	'api/profile/[id]/documents/+server.ts':
 		'refuses the account consent to an admin who has it open',

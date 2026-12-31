@@ -1,8 +1,16 @@
 /**
  * Records a write for Recent Changes.
  */
+import { changeIsLive } from '#lib/server/legal/notices.ts';
 import { recordChangeQuietly } from '../change-log';
 import type { ProfileActor } from './types';
+
+/**
+ * What a person's changes were not recorded for before the fields had a history.
+ * They wait for the message that says so (`legal/notices.ts`), as Basic Info and
+ * the translations do. The other sections were on Recent Changes already.
+ */
+const NEW_WITH_FIELD_HISTORY = /_(skill|skill_category)$/;
 
 /**
  * Write one line of history, if this actor is one whose changes are history.
@@ -23,6 +31,13 @@ export async function logChange(
 	previous: Record<string, unknown>
 ): Promise<void> {
 	if (!actor.source) return;
+	if (
+		actor.source === 'ui' &&
+		NEW_WITH_FIELD_HISTORY.test(action) &&
+		!(await changeIsLive('field-history'))
+	) {
+		return;
+	}
 	await recordChangeQuietly({
 		profileId: actor.profileId,
 		source: actor.source,

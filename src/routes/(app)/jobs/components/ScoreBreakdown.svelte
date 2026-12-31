@@ -64,11 +64,17 @@
 				return labels(job.job_types, formatJobType);
 			case 'level':
 				return labels(job.experience_levels, formatExperienceLevel);
+			case 'kind_of_work':
+				return part.note ?? (part.fit === 1 ? 'None you avoid' : '');
 		}
 	}
 
 	/** What there is to say about it, under the value. */
 	function remarkOn(part: PreferencePart, value: string): string | null {
+		if (part.key === 'kind_of_work') {
+			if (part.fit === null) return 'Not checked yet';
+			return part.fit < 1 ? "You don't want this" : null;
+		}
 		if (part.fit !== null) return part.key === 'location' ? null : part.note;
 		if (!value) return 'Not stated';
 		return part.key === 'pay' ? "Can't be compared with your ask" : 'Not recognised';
@@ -104,7 +110,7 @@
 				{:else}
 					<FontAwesomeIcon icon={faCheck} class="mt-1 h-3 w-3 flex-shrink-0 text-green-600" />
 				{/if}
-				<span class="w-20 flex-shrink-0 text-[var(--dash-text-secondary)]">
+				<span class="w-24 flex-shrink-0 text-[var(--dash-text-secondary)]">
 					{PREFERENCE_LABELS[part.key]}
 				</span>
 				<span class="min-w-0 flex-1 break-words">

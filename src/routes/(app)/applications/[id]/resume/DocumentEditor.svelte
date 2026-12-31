@@ -30,6 +30,7 @@
 	} from '#lib/components/document-editing.ts';
 	import PublicDocument from '#lib/components/PublicDocument/PublicDocument.svelte';
 	import { CONTACT_ENTITY, type ContactState } from '#lib/resume-contact-fields.ts';
+	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import { variantTargetKey, type WordingState } from '#lib/field-variants.ts';
 	import type { ItemGroup, ItemRow, SkillWordRow } from '#lib/tailoring.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
@@ -129,10 +130,25 @@
 		const id = rowId(row);
 		return id === undefined ? undefined : targets.get(keyOf(entityType, id));
 	};
+	/** Groups with nothing but those are not folded: folded, the group itself would go. */
+	const onlyKeptOff = $derived(
+		new Set(
+			items
+				.filter(
+					(g) =>
+						g.section === 'skills' &&
+						!g.words?.length &&
+						g.rows.length > 0 &&
+						g.rows.every((r) => r.profileOnly && !r.on)
+				)
+				.map((g) => g.entityId)
+		)
+	);
 	const foldedAway = (target: Target) =>
 		!!target.row?.profileOnly &&
 		!target.on &&
 		target.parent?.section === 'skills' &&
+		!onlyKeptOff.has(target.parent.entityId) &&
 		!unfolded.includes(target.parent.entityId as number);
 
 	/** One the profile leaves empty and has no wordings for is not offered. */
@@ -387,7 +403,7 @@
 {#snippet skillsEnd(row: object)}
 	{@const group = groupOf(row)}
 	{#if group}
-		{@const more = showLeftOut ? keptOff(group) : 0}
+		{@const more = showLeftOut && !onlyKeptOff.has(group.entityId) ? keptOff(group) : 0}
 		{#if more > 0}
 			{@const open = unfolded.includes(group.entityId as number)}
 			<button
@@ -512,6 +528,7 @@
 				{root}
 				{docType}
 				{baseSlug}
+				locale={doc.locale ?? BASE_LOCALE}
 				onclose={() => (editing = null)}
 			/>
 		{/key}

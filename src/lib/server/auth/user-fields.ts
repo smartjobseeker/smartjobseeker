@@ -62,7 +62,7 @@ export const userAdditionalFields = {
 		input: false
 	},
 	// On the session so the root layout can decide, without a query, whether
-	// to hand Umami the user id. Set and cleared by /data/privacy.
+	// to hand Umami the user id. Set and cleared by /settings/legal.
 	analytics_consented_at: {
 		type: 'date',
 		required: false,

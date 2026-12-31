@@ -82,7 +82,7 @@ One entry per shortlist line, in the same order. Never a bare array: the outer v
 
 Skills this job requires: {{job.skills_required}}
 Skills it lists as a plus: {{job.skills_preferred}}
-
+{{positioning}}
 The shortlist. Each line is: ref | what it says | relevance score the ranker gave it | what the ranker proposes (keep: it prints; keep, the last line naming X: it prints because nothing else on the page names X; drop: it does not, most often for room on the page rather than relevance).
 
 {{shortlist}}
