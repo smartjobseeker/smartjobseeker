@@ -3,6 +3,7 @@
  * corpus posting plus the model's extraction to the `jobData` upsertJob takes.
  */
 import { describe, expect, it } from 'vitest';
+import { normalizeJobType } from '#lib/data/job-normalize.ts';
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 import {
 	describeCriteria,
@@ -247,6 +248,20 @@ describe('postingToJobData', () => {
 		expect(data.soft_skills).toEqual(['Curiosity']);
 		expect(data.ai_chat_extraction).toBe(77);
 		expect(data.source_html_stripped).toBe(posting.content_text);
+	});
+
+	it.each([
+		['fulltime', 'contract', ['full_time', 'contract']],
+		['parttime', 'permanent', ['part_time']],
+		[null, 'contract', ['contract']],
+		['fulltime', null, ['full_time']],
+		[null, null, null]
+	])('stores the hours and the kind of contract: %s, %s', (hours, employment, stored) => {
+		const { job_type } = postingToJobData(
+			{ ...posting, hours_commitment: hours, employment_type: employment },
+			null
+		);
+		expect(normalizeJobType(job_type)).toEqual(stored);
 	});
 
 	it('stands on the posting alone when the model gave nothing', () => {

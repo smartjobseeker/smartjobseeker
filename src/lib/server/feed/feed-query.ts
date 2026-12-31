@@ -309,11 +309,14 @@ function asDate(x: Date | string | null | undefined): Date | null {
  * feed posting with a board listing of the same job.
  */
 export function postingToJobData(posting: FeedPosting, parsed: ParsedJobDescription | null) {
-	const jobType =
-		(posting.hours_commitment && HOURS_LABEL[posting.hours_commitment as HoursCommitment]) ??
-		(posting.employment_type && EMPLOYMENT_LABEL[posting.employment_type as EmploymentType]) ??
-		parsed?.job_type ??
-		null;
+	const hours =
+		posting.hours_commitment && HOURS_LABEL[posting.hours_commitment as HoursCommitment];
+	const employment =
+		posting.employment_type && EMPLOYMENT_LABEL[posting.employment_type as EmploymentType];
+	// Both are kept, so a full-time contract also reaches who only wants contracts.
+	// "Permanent" is not: it is stored as full-time, which a part-time job is not.
+	const said = [hours, employment === EMPLOYMENT_LABEL.permanent && hours ? null : employment];
+	const jobType = said.filter(Boolean).join(', ') || (parsed?.job_type ?? null);
 	const hasSalary = posting.salary_min != null || posting.salary_max != null;
 	return {
 		title: posting.title,
