@@ -52,6 +52,7 @@
 		type StatusMove,
 		type StepKey
 	} from '#lib/status-steps.ts';
+	import { localToday } from '#lib/application-records.ts';
 	import { formatDate, type TimeFormat } from '#lib/format-date.ts';
 
 	let {
@@ -144,6 +145,8 @@
 		!current && (start.status === 'negotiating' || untrack(() => stepKey) === 'result')
 	);
 	let appliedOnOpen = $state(false);
+	/** Their own today, or the UTC day "Done" filled in when that is ahead of it. */
+	const lastAppliedDay = $derived([localToday(), today].sort()[1]);
 	let editing = $derived(kindOpen || detailsOpen || stageOpen || appliedOnOpen);
 
 	// The day they applied. "Done" with sending it fills in today without asking, and
@@ -439,7 +442,7 @@
 				type="date"
 				name="applied_on"
 				value={appliedOn ?? ''}
-				max={today}
+				max={lastAppliedDay}
 				required
 				class={inputClass}
 			/>

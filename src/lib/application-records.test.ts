@@ -3,13 +3,16 @@
  * the LLM derivation pass lands, that something is a first line — and these
  * cases are why that is defensible rather than lazy.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	deriveRecordTitle,
+	latestToday,
+	localToday,
 	LONG_ENTRY_CHARS,
 	recordTypes,
 	recordTypeValues,
-	summaryIsWorthWriting
+	summaryIsWorthWriting,
+	today
 } from './application-records';
 
 describe('deriveRecordTitle', () => {
@@ -92,5 +95,27 @@ describe('summaryIsWorthWriting', () => {
 		expect(summaryIsWorthWriting([])).toBe(false);
 		expect(summaryIsWorthWriting([0, 0, 40])).toBe(false);
 		expect(summaryIsWorthWriting([0, 40, 40])).toBe(true);
+	});
+});
+
+describe('today, where the reader is ahead of UTC', () => {
+	const zone = process.env.TZ;
+	beforeEach(() => {
+		process.env.TZ = 'Europe/Amsterdam';
+		vi.useFakeTimers({ now: new Date('2026-12-30T23:30:00Z') });
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		if (zone === undefined) delete process.env.TZ;
+		else process.env.TZ = zone;
+	});
+
+	it('is the day on their clock, which the UTC day is not', () => {
+		expect(today()).toBe('2026-12-30');
+		expect(localToday()).toBe('2026-12-31');
+	});
+
+	it('is no later than the last day it is today anywhere', () => {
+		expect(latestToday()).toBe('2026-12-31');
 	});
 });

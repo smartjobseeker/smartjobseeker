@@ -103,6 +103,20 @@ export function today(): string {
 }
 
 /**
+ * The last day it is already today somewhere: UTC+14. A day somebody picks is held
+ * against this one, since just after midnight theirs is ahead of `today()`.
+ */
+export function latestToday(): string {
+	return new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** Today on the clock of whoever is looking, for a date field in the browser. */
+export function localToday(): string {
+	const now = new Date();
+	return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+/**
  * How many entries with content an application needs before its standing
  * summary is worth writing. Below this the entries ARE the summary.
  *
