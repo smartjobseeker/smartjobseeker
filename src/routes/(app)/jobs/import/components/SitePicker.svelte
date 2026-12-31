@@ -18,8 +18,20 @@
 	/** How many jobs the search finds there. */
 	export type SiteCount = { jobs: number; thisWeek: number; inTitle: number | null };
 
-	export const sameSearch = (a: string | null | undefined, b: string) =>
+	const sameSearch = (a: string | null | undefined, b: string) =>
 		(a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
+
+	/**
+	 * A listing page has no search form to drive, so it imports whatever it shows.
+	 * A feed is searched without a page of its own.
+	 */
+	const isListing = (p: SitePlatform) => !p.search_page_url && p.fetch_mode !== 'feed';
+
+	/** The task that does this search there already. On a listing page any task does. */
+	export const taskWithSearch = (p: SitePlatform, tasks: PickerTask[], search: string) =>
+		tasks.find(
+			(task) => task.platform_id === p.id && (isListing(p) || sameSearch(task.search_term, search))
+		);
 </script>
 
 <script lang="ts">
@@ -111,9 +123,6 @@
 		);
 	});
 
-	// A listing page has no search form to drive, so it imports whatever it
-	// shows. A feed is searched without a page of its own.
-	const isListing = (p: SitePlatform) => !p.search_page_url && p.fetch_mode !== 'feed';
 	const tasksOn = (p: SitePlatform) => tasks.filter((t) => t.platform_id === p.id);
 
 	const unused = $derived(matches.filter((p) => tasksOn(p).length === 0));
@@ -127,7 +136,7 @@
 
 	/** Where a row leads instead of being picked: the task that has this search already. */
 	function existingTask(p: SitePlatform): string | null {
-		const task = tasksOn(p).find((t) => isListing(p) || sameSearch(t.search_term, search));
+		const task = taskWithSearch(p, tasks, search);
 		return task ? String(task.id) : null;
 	}
 

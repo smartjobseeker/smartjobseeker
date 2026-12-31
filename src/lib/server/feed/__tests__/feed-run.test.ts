@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 	spendBlock: vi.fn(),
 	shouldAbort: vi.fn(),
 	byOwner: true,
+	triggeredBy: 'user',
+	find: vi.fn(),
 	updateRunStatus: vi.fn(),
 	itemCompleted: vi.fn(),
 	itemError: vi.fn(),
@@ -38,7 +40,7 @@ vi.mock('#lib/server/db/index.ts', async () => {
 	const dbDirect = {
 		query: {
 			search_tasks: { findFirst: async () => task },
-			search_task_runs: { findFirst: async () => ({ triggered_by: 'user' }) }
+			search_task_runs: { findFirst: async () => ({ triggered_by: mocks.triggeredBy }) }
 		},
 		insert: () => ({ values: async () => {} }),
 		update: () => ({ set: () => ({ where: async () => {} }) })
@@ -85,7 +87,10 @@ vi.mock('#lib/server/job/preference-fit-store.ts', () => ({ readReach: async () 
 vi.mock('#lib/server/job/match-preferences.ts', () => ({ readMatchPreferences: async () => ({}) }));
 vi.mock('#lib/server/import-runs/filter-outcome.ts', () => ({ recordFilterOutcome: mocks.notes }));
 vi.mock('../find-jobs.js', () => ({
-	findJobs: async () => ({ hits: mocks.hits, notes: ['Left out 2 jobs.'] })
+	findJobs: async (_criteria: unknown, options: unknown) => {
+		mocks.find(options);
+		return { hits: mocks.hits, notes: ['Left out 2 jobs.'] };
+	}
 }));
 vi.mock('../feed-query.js', () => ({
 	withReach: (criteria: unknown) => criteria,
@@ -127,6 +132,20 @@ beforeEach(() => {
 	mocks.upsertJob.mockResolvedValue({ id: 900, created: true });
 	mocks.spendBlock.mockReset().mockResolvedValue(null);
 	mocks.shouldAbort.mockReset().mockResolvedValue(false);
+});
+
+describe('looking further than the filters', () => {
+	it.each([
+		['user', true],
+		['schedule', false]
+	])('is for a run a person started: %s', async (triggeredBy, mayLoosen) => {
+		mocks.triggeredBy = triggeredBy;
+		await runFeedImport(ctx);
+		mocks.triggeredBy = 'user';
+		expect(mocks.find).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ profileId: 101, provider: 'greenhouse', mayLoosen })
+		);
+	});
 });
 
 describe('what the search did besides', () => {

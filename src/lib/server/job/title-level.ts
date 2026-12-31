@@ -28,16 +28,27 @@ const LEVEL_WORDS: Partial<Record<ExperienceLevel, string[]>> = {
 	senior: ['senior', 'sr']
 };
 
-/** With one of these a wanted level is in the title after all: "Senior / Lead Engineer". */
+/**
+ * With one of these a wanted level is in the title after all: "Senior / Lead
+ * Engineer", "Mid/Senior Developer". Wider than the words that rule a job out,
+ * since a word too many here only opens a job.
+ */
 const ALSO_LEVEL: Record<ExperienceLevel, string[]> = {
-	entry: LEVEL_WORDS.entry!,
-	mid: LEVEL_WORDS.mid!,
+	entry: [...LEVEL_WORDS.entry!, 'entry', 'graduate'],
+	mid: [...LEVEL_WORDS.mid!, 'mid', 'middle', 'intermediate'],
 	senior: LEVEL_WORDS.senior!,
 	lead: ['lead', 'principal', 'staff', 'head'],
-	executive: ['executive', 'director', 'chief', 'vp']
+	executive: ['executive', 'director', 'chief', 'vp', 'svp', 'evp', 'vice president']
 };
 
-const NOT_A_LEVEL = ['senior living', 'senior care', 'senior home'];
+const NOT_A_LEVEL = [
+	'senior living',
+	'senior care',
+	'senior home',
+	'senior housing',
+	'senior citizen',
+	'senior citizens'
+];
 
 /**
  * The words that rule a title out for someone who wants these levels, and those

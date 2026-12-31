@@ -31,6 +31,18 @@ describe('otherLevelInTitle', () => {
 		expect(otherLevelInTitle('Senior Living Cook', ['Entry-level'])).toBeNull();
 	});
 
+	it.each([
+		['Mid-level', 'Mid/Senior Backend Engineer'],
+		['Mid-level', 'Mid to Senior Engineer'],
+		['Mid-level', 'Middle/Senior Java Developer'],
+		['Entry-level', 'Entry to Mid-Level Developer'],
+		['Entry-level', 'Graduate / Mid-Level Engineer'],
+		['Executive', 'Senior Vice President of Engineering'],
+		['Entry-level', 'Senior Citizens Coordinator']
+	])('keeps for %s a title that names it beside another: %s', (wanted, title) => {
+		expect(otherLevelInTitle(title, [wanted])).toBeNull();
+	});
+
 	it('says nothing without a title or a wanted level', () => {
 		expect(otherLevelInTitle(null, SENIOR)).toBeNull();
 		expect(otherLevelInTitle('Junior Developer', [])).toBeNull();

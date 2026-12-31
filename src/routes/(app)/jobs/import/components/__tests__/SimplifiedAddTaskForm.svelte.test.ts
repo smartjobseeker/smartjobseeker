@@ -91,6 +91,17 @@ describe('SimplifiedAddTaskForm', () => {
 		expect(held()).toEqual({ keywords: 'python developer', sites: ['16', '21'] });
 	});
 
+	test('does not send a board again that got its task while another was refused', async () => {
+		const props = { profileId: 1, platforms, onCancel: () => {}, onAdded: () => {} };
+		const suggested = { keywords: 'python developer', fromPreferences: null };
+		const { rerender } = render(SimplifiedAddTaskForm, { ...props, suggested });
+		await fireEvent.click(board(/^LinkedIn/));
+		await fireEvent.click(board(/^SvelteJobs/));
+		// A listing page keeps no keywords.
+		await rerender({ tasks: [{ id: 5, platform_id: 21, search_term: null }] });
+		expect(held().sites).toEqual(['16']);
+	});
+
 	test('counts what the keywords find, again once they change', async () => {
 		renderForm();
 		expect(await screen.findByText('12 jobs')).toBeDefined();

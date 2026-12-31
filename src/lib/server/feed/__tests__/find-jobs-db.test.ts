@@ -23,7 +23,8 @@ describeDb('the jobs of a feed run', () => {
 		term: string,
 		settings: typeof ANY | Record<string, string[]>,
 		filters?: Record<string, string | string[]>,
-		mayLoosen?: boolean
+		mayLoosen?: boolean,
+		skipExisting?: boolean
 	) => Promise<{ titles: string[]; notes: string[] }>;
 
 	beforeAll(async () => {
@@ -50,6 +51,9 @@ describeDb('the jobs of a feed run', () => {
 				('Full-time', 'type', 1, 'onsite', NULL, 'fulltime', 'permanent'),
 				('Full-time contract', 'type', 1, 'remote', NULL, 'fulltime', 'contract'),
 				('Part-time', 'type', 1, 'remote', NULL, 'parttime', 'permanent'),
+				('Contract, no hours', 'type', 1, 'remote', NULL, NULL, 'contract'),
+				('Permanent, no hours', 'type', 1, 'remote', NULL, NULL, 'permanent'),
+				('Full-time, temporary', 'type', 1, 'remote', NULL, 'fulltime', 'temporary'),
 				('New lead', 'wide', 1, NULL, 'lead', NULL, NULL),
 				('Old lead', 'wide', 60, NULL, 'lead', NULL, NULL),
 				('New senior', 'wide', 1, NULL, 'senior', NULL, NULL),
@@ -61,7 +65,13 @@ describeDb('the jobs of a feed run', () => {
 		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
 		const { findJobs } = await import('../find-jobs.js');
 		const { feedCriteriaFrom } = await import('../feed-query.js');
-		find = async (search_term, settings, search_filters = {}, mayLoosen = true) => {
+		find = async (
+			search_term,
+			settings,
+			search_filters = {},
+			mayLoosen = true,
+			skipExisting = false
+		) => {
 			const criteria = feedCriteriaFrom({
 				search_term,
 				search_location: null,
@@ -71,7 +81,7 @@ describeDb('the jobs of a feed run', () => {
 			const { hits, notes } = await findJobs(criteria, {
 				profileId: 101,
 				provider: 'jobicy',
-				skipExisting: false,
+				skipExisting,
 				settings: { ...ANY, ...settings },
 				mayLoosen
 			});
@@ -110,9 +120,41 @@ describeDb('the jobs of a feed run', () => {
 	it('takes a job type by its hours or its contract, and one that says nothing', async () => {
 		const types = async (...job_types: string[]) =>
 			(await find('type', { job_types })).titles.sort();
-		expect(await types('Contract')).toEqual(['Full-time contract', 'Says nothing']);
+		expect(await types('Contract')).toEqual([
+			'Contract, no hours',
+			'Full-time contract',
+			'Full-time, temporary',
+			'Says nothing'
+		]);
 		expect(await types('Part-time')).toEqual(['Part-time', 'Says nothing']);
+		expect(await types('Full-time')).toEqual([
+			'Full-time',
+			'Full-time contract',
+			'Full-time, temporary',
+			'Permanent, no hours',
+			'Says nothing'
+		]);
 		expect((await find('type', { work_location: ['Remote'] })).titles).not.toContain('Full-time');
+	});
+
+	it('finds open postings of its own site, and not what the profile has', async () => {
+		await client.query(`
+			INSERT INTO users (id, email) VALUES ('alex', 'alex@example.com');
+			INSERT INTO profiles (id, user_id) VALUES (101, 'alex'), (102, 'alex');
+			INSERT INTO jobs (id, title) VALUES (1, 'Mine'), (2, 'Of someone else');
+			INSERT INTO job_importers (job_id, profile_id) VALUES (1, 101), (2, 102);
+			INSERT INTO ats_postings (board_id, external_id, title, content_text, source_url, raw, job_id, closed_at)
+			SELECT b.id, x.title, x.title, 'whose', 'https://example.com/' || md5(x.title), '{}', x.job, x.closed
+			FROM (VALUES
+				('jobicy', 'Open', NULL::int, NULL::timestamptz), ('jobicy', 'Closed', NULL, now()),
+				('jobicy', 'Mine', 1, NULL), ('jobicy', 'Of someone else', 2, NULL),
+				('himalayas', 'Elsewhere', NULL, NULL)
+			) AS x (site, title, job, closed) JOIN ats_boards b ON b.provider = x.site
+		`);
+		const titles = async (skipExisting: boolean) =>
+			(await find('whose', {}, {}, false, skipExisting)).titles.sort();
+		expect(await titles(true)).toEqual(['Of someone else', 'Open']);
+		expect(await titles(false)).toEqual(['Mine', 'Of someone else', 'Open']);
 	});
 
 	const LAST_WEEK_LEAD = { time_posted: 'week', experience_level: ['lead'] };

@@ -17,6 +17,9 @@ function sqlList(values: string[]) {
 	);
 }
 
+/** More words than anyone searches for, and few enough to look for in every title. */
+const TITLE_WORDS_MAX = 12;
+
 const TITLE = sql`to_tsvector('simple', p.title)`;
 const asQuery = (words: string) => sql`websearch_to_tsquery('simple', ${words})`;
 /** Every one of these is needed. */
@@ -32,7 +35,8 @@ function keywordSearch(terms: string) {
 	const asTyped = asQuery(terms);
 	const other = searchWords(terms);
 	const needed = other ? allOf(other.words) : asTyped;
-	const words = other?.words ?? terms.split(/\s+/).filter(Boolean);
+	// Each of these reads the title of every match again, so not without end.
+	const words = (other?.words ?? terms.split(/\s+/).filter(Boolean)).slice(0, TITLE_WORDS_MAX);
 	const inTitle = sql`(${sql.join(
 		words.map((word) => sql`(${TITLE} @@ ${asQuery(word)})::int`),
 		sql` + `
@@ -58,8 +62,11 @@ function preferred(p: FeedPreferences) {
 	}
 	const { hoursCommitments: hours, employmentTypes: employment } = p;
 	if (hours.length || employment.length) {
-		// Without hours a posting does not say whether it is full-time.
-		const fits = [sql`p.hours_commitment IS NULL`];
+		const fits = [sql`(p.hours_commitment IS NULL AND p.employment_type IS NULL)`];
+		// A permanent job that gives no hours is stored as full-time.
+		if (hours.includes('fulltime')) {
+			fits.push(sql`(p.hours_commitment IS NULL AND p.employment_type = 'permanent')`);
+		}
 		if (hours.length) fits.push(sql`p.hours_commitment IN (${sqlList(hours)})`);
 		if (employment.length) fits.push(sql`p.employment_type IN (${sqlList(employment)})`);
 		where.push(sql`(${sql.join(fits, sql` OR `)})`);

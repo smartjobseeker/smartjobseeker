@@ -165,10 +165,11 @@ const JOB_TYPE_HOURS: Record<string, HoursCommitment> = {
 	'Full-time': 'fulltime',
 	'Part-time': 'parttime'
 };
-const JOB_TYPE_EMPLOYMENT: Record<string, EmploymentType> = {
-	Contract: 'contract',
-	Freelance: 'contract',
-	Internship: 'internship'
+/** A temporary job is stored as a contract (`EMPLOYMENT_LABEL`), so who wants those wants it too. */
+const JOB_TYPE_EMPLOYMENT: Record<string, EmploymentType[]> = {
+	Contract: ['contract', 'temporary'],
+	Freelance: ['contract', 'temporary'],
+	Internship: ['internship']
 };
 const WORK_LOCATION_KEYS: Record<string, WorkLocation> = {
 	Remote: 'remote',
@@ -195,7 +196,7 @@ export function withPreferences(
 		preferences: {
 			workLocations: known(settings.work_location, WORK_LOCATION_KEYS),
 			hoursCommitments: known(settings.job_types, JOB_TYPE_HOURS),
-			employmentTypes: known(settings.job_types, JOB_TYPE_EMPLOYMENT),
+			employmentTypes: [...new Set(known(settings.job_types, JOB_TYPE_EMPLOYMENT).flat())],
 			experienceLevels: EXPERIENCE.filter((level) => levels.includes(level))
 		}
 	};

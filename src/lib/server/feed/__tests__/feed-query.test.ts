@@ -302,7 +302,7 @@ describe('withPreferences', () => {
 		).toEqual({
 			workLocations: ['remote', 'hybrid'],
 			hoursCommitments: ['fulltime'],
-			employmentTypes: ['contract'],
+			employmentTypes: ['contract', 'temporary'],
 			experienceLevels: ['senior', 'lead']
 		});
 	});

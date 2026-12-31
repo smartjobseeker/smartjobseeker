@@ -16,7 +16,7 @@
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { track } from '#lib/tools/analytics.ts';
 	import SitePicker, {
-		sameSearch,
+		taskWithSearch,
 		type PickerTask,
 		type SiteCount,
 		type SitePlatform
@@ -93,9 +93,7 @@
 
 	/** A board can have this search already, once the keywords change after it was picked. */
 	const toAdd = $derived(
-		[...picked].filter(
-			(id) => !tasks.some((task) => task.platform_id === id && sameSearch(task.search_term, search))
-		)
+		platforms.filter((p) => picked.has(p.id) && !taskWithSearch(p, tasks, search)).map((p) => p.id)
 	);
 	const searchesEverything = $derived(
 		!search &&
