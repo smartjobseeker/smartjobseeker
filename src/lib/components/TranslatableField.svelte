@@ -212,6 +212,18 @@
 		untrack(() => versions && fieldHistory.saved(versions.entity, versions.id));
 	});
 
+	// What could not be saved before the field left the page is its own again.
+	$effect(() => {
+		const rows = alternatives.map((v) => v.id);
+		untrack(() => {
+			translations.claim(entity, id, field);
+			for (const variantId of rows) {
+				wordings.claim(variantId);
+				translations.claim(FIELD_VARIANT_ENTITY, variantId, FIELD_VARIANT_VALUE);
+			}
+		});
+	});
+
 	onDestroy(() => {
 		translations.release(entity, id, field);
 		for (const v of alternatives) {

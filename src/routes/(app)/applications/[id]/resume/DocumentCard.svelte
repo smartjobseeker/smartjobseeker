@@ -76,6 +76,9 @@
 	const { docType, docLabel, pickerBase, recorded, choseTailored, saving, handleCvSubmit } =
 		$derived(choice);
 
+	/** Recorded as sent, and deleted from Resumes & CVs since. */
+	let versionGone = $derived(!!app.cv_version_sent && !choice.nameOf(app.cv_version_sent));
+
 	/** Another version goes out while this job's own is kept. */
 	let setAside = $derived(!!tailored && recorded && !choseTailored);
 
@@ -97,6 +100,7 @@
 
 {#snippet switcher()}
 	<UseGeneral
+		{app}
 		{choice}
 		{versions}
 		{defaultBase}
@@ -160,10 +164,14 @@
 				contacts={setAside ? [] : contacts}
 				{wordings}
 				suggestions={setAside ? [] : suggestions}
-				{docType}
+				docType={document.type === 'cv' ? 'cv' : 'resume'}
 				baseSlug={pickerBase}
 			/>
 		</div>
+	{:else if versionGone}
+		<p class="mt-4 text-xs text-[var(--dash-text-secondary)]">
+			You sent this version, but it was deleted since, so it can't be shown.
+		</p>
 	{/if}
 
 	<!-- Last, because few employers ask for it. -->

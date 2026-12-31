@@ -287,8 +287,14 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		? (application.cv_version_sent ?? '')
 		: (tailored?.slug ?? null);
 	const shownId = shownSlug ? (usable.find((v) => v.slug === shownSlug)?.id ?? null) : null;
+	/**
+	 * Recorded, and deleted since. The record stays, but the document is gone:
+	 * drawing the profile without a version under its name would show what was
+	 * never sent, and an edit there would replace the record.
+	 */
+	const versionGone = !!shownSlug && shownId === null;
 	/** A general version sent while the tailored one is kept is shown, not edited. */
-	const editable = shownSlug !== null && (!tailored || shownSlug === tailored.slug);
+	const editable = shownSlug !== null && !versionGone && (!tailored || shownSlug === tailored.slug);
 
 	const [items, wordings] = editable
 		? await Promise.all([
@@ -302,7 +308,7 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 			])
 		: [[], []];
 	const shown =
-		shownSlug === null
+		shownSlug === null || versionGone
 			? null
 			: await documentToEdit({
 					profileId: layoutData.selectedProfile.id,

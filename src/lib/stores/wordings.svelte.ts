@@ -203,16 +203,27 @@ class WordingStore {
 				// text" is to pick none), so an emptied box waits for text instead.
 				canSave: (d) => d.value.trim() !== '',
 				debounceMs: SAVE_DEBOUNCE_MS,
-				save: (d) => this.#save(variantId, d)
+				save: (d) => this.#save(variantId, d),
+				// The field left the page while this was on its way.
+				onSaved: () => {
+					if (this.#drafts.get(variantId)?.away) this.#drop(variantId);
+				}
 			});
 			this.#drafts.set(variantId, draft);
 		}
+		draft.away = false;
 		draft.set({ ...draft.value, ...patch });
 	}
 
 	/** Save now what is still waiting (on blur, on leaving the page). */
 	flush(variantId: number): void {
 		this.#drafts.get(variantId)?.flush();
+	}
+
+	/** The field is on the page, and with it what could not be saved before it left. */
+	claim(variantId: number): void {
+		const draft = this.#drafts.get(variantId);
+		if (draft) draft.away = false;
 	}
 
 	/**
@@ -223,9 +234,8 @@ class WordingStore {
 		const draft = this.#drafts.get(variantId);
 		if (!draft) return;
 		draft.flush();
-		if (draft.status === 'error') return;
-		if (draft.value.value.trim()) this.#toRow(variantId, draft.value);
-		this.#drop(variantId);
+		if (draft.status === 'saving' || draft.status === 'error') draft.away = true;
+		else this.#drop(variantId);
 	}
 
 	#toRow(variantId: number, d: WordingDraft): void {

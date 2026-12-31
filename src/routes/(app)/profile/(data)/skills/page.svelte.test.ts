@@ -229,6 +229,52 @@ describe('skills page: saving as you type', () => {
 		});
 	});
 
+	test('a refused name is not lost to a click elsewhere in the list', async () => {
+		vi.stubGlobal('confirm', () => true);
+		answer = () => new Response('{"message":"That name is taken"}', { status: 400 });
+		renderPage();
+		await openSkillEditor();
+		await type('Rust');
+		await done();
+		await waitFor(() => expect(screen.getByTitle('That name is taken')).toBeTruthy());
+
+		await fireEvent.click(screen.getByRole('button', { name: /duplicate|clone/i }));
+		expect(await screen.findByText(/A change on this page is not saved/)).toBeTruthy();
+		expect(posted).toEqual([]);
+		expect(refreshAll).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: /Rust/ })).toBeTruthy();
+
+		// Deleting what was refused is a way out.
+		await fireEvent.click(screen.getByRole('button', { name: /Rust/ }));
+		await fireEvent.click(screen.getByLabelText('Delete skill'));
+		await waitFor(() => expect(posted.map((p) => p.action)).toEqual(['deleteSkill']));
+	});
+
+	test('a category renamed after a reload with its editor open still says when that is refused', async () => {
+		const data = () => {
+			const loaded = pageData(null, null);
+			loaded.categories.push({ ...loaded.categories[0], id: 11, name: 'Tools', tech_skills: [] });
+			return loaded as never;
+		};
+		const { rerender } = render(SkillsPage, { props: { data: data(), form: null } });
+		const edit = (nth: number) =>
+			fireEvent.click(screen.getAllByLabelText('Edit category name and note')[nth]);
+		const box = () => screen.getByPlaceholderText<HTMLInputElement>('Category name');
+		await edit(0);
+		// What a click on a version tag does: new rows, and the editor stays open.
+		await rerender({ data: data() });
+		expect(box().value).toBe('Languages');
+		await done();
+		// Anything that changes the list again.
+		await fireEvent.click(screen.getByRole('button', { name: /Add category/ }));
+		await done();
+
+		answer = () => new Response('{"message":"That name is taken"}', { status: 400 });
+		await edit(0);
+		await fireEvent.input(box(), { target: { value: 'Tools' } });
+		expect(await screen.findByText('That name is taken', {}, { timeout: 2000 })).toBeTruthy();
+	});
+
 	test('a new skill closed without a name is gone', async () => {
 		renderPage();
 		await fireEvent.click(screen.getByRole('button', { name: /^Add$/ }));
