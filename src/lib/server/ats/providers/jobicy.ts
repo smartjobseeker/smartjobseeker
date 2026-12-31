@@ -138,12 +138,21 @@ export const jobicy: AtsFetcher = {
 		for (let page = 0; page < MAX_PAGES; page++) {
 			if (page > 0) await pause();
 			const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
-			const res = await fetchBoardJson<JobicyPage>('jobicy', slug, `${API}?count=100${query}`);
-			if (res.status === 'gone') return res;
-			for (const posting of parseJobicy(res.body.jobs ?? [])) {
-				byId.set(posting.externalId, posting);
+			let jobs: JobicyJob[];
+			try {
+				const res = await fetchBoardJson<JobicyPage>('jobicy', slug, `${API}?count=100${query}`);
+				// The API's own address: one 404 is a hiccup, and `gone` ends a board for good.
+				if (res.status === 'gone') throw new Error('jobicy: the list is gone (404)');
+				jobs = res.body.jobs ?? [];
+				cursor = res.body.nextCursor ?? null;
+			} catch (err) {
+				// Broke off halfway: what was read is good, and nothing is closed for
+				// being left out.
+				if (byId.size === 0) throw err;
+				console.warn(`[ats] jobicy: stopped at page ${page + 1}:`, err);
+				break;
 			}
-			cursor = res.body.nextCursor ?? null;
+			for (const posting of parseJobicy(jobs)) byId.set(posting.externalId, posting);
 			if (!cursor) break;
 		}
 		return {
@@ -173,7 +182,9 @@ export const jobicy: AtsFetcher = {
 				}
 			} catch (err) {
 				if (err instanceof AtsHttpError && err.status === 429) break;
-				throw err;
+				// The answers so far still count; the next night asks about the rest.
+				if (found.open.length + found.closed.length === 0) throw err;
+				break;
 			}
 		}
 		return found;

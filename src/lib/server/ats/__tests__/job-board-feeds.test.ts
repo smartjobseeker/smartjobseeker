@@ -134,10 +134,34 @@ describe('himalayas', () => {
 		expect(res.listsSince!.getTime()).toBeGreaterThanOrEqual(NOW.getTime());
 	});
 
-	it('keeps what it read when told to slow down halfway', async () => {
-		answers = [{ body: { jobs: [himalayasJob()], nextCursor: 'a' } }, { status: 429 }];
+	it.each([429, 500, 404])('keeps what it read when a later page answers %i', async (status) => {
+		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		answers = [{ body: { jobs: [himalayasJob()], nextCursor: 'a' } }, { status }];
 		const res = await himalayas.fetchBoard('himalayas');
 		expect(res.status === 'ok' && res.postings).toHaveLength(1);
+	});
+
+	it('does not take a 404 for a board that is gone', async () => {
+		answers = [{ status: 404 }];
+		await expect(himalayas.fetchBoard('himalayas')).rejects.toThrow('404');
+	});
+
+	it('keeps the answers it had when the line drops', async () => {
+		answers = [{ status: 410 }];
+		const answer = globalThis.fetch;
+		vi.stubGlobal('fetch', (url: string) =>
+			answers.length ? answer(url) : Promise.reject(new TypeError('fetch failed'))
+		);
+		await expect(himalayas.checkPostings!(['a', 'b'])).resolves.toEqual({
+			open: [],
+			closed: ['a']
+		});
+		await expect(himalayas.checkPostings!(['b'])).rejects.toThrow('fetch failed');
+	});
+
+	it('leaves out a date it cannot read', () => {
+		const [p] = parseHimalayas([himalayasJob({ pubDate: 9e15, expiryDate: 9e15 })], NOW);
+		expect(p).toMatchObject({ publishedAt: null, raw: { expires_at: null } });
 	});
 
 	it('takes only a 410 for closed', async () => {
@@ -171,6 +195,24 @@ describe('jobicy', () => {
 		];
 		const res = await jobicy.fetchBoard('jobicy');
 		expect(res.status === 'ok' && res.postings.map((p) => p.externalId)).toEqual(['123', '124']);
+	});
+
+	it.each([429, 500, 404])('keeps what it read when a later page answers %i', async (status) => {
+		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		answers = [{ body: { jobs: [jobicyJob()], nextCursor: 'next' } }, { status }];
+		const res = await jobicy.fetchBoard('jobicy');
+		expect(res.status === 'ok' && res.postings).toHaveLength(1);
+	});
+
+	it('does not take a 404 for a board that is gone', async () => {
+		answers = [{ status: 404 }];
+		await expect(jobicy.fetchBoard('jobicy')).rejects.toThrow('404');
+	});
+
+	it('keeps the answers it had when a later batch fails', async () => {
+		answers = [{ body: { jobs: [{ id: 2, status: 'closed' }] } }, { status: 500 }];
+		const ids = Array.from({ length: 101 }, (_, i) => String(i + 1));
+		await expect(jobicy.checkPostings!(ids)).resolves.toEqual({ open: [], closed: ['2'] });
 	});
 
 	it('asks for 100 at a time, and leaves an unknown one alone', async () => {

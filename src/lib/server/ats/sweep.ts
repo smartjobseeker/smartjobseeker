@@ -78,6 +78,13 @@ export type BoardOutcome =
 	| { kind: 'closed' }
 	| { kind: 'error'; message: string };
 
+/** As much as a posting can hold and still be searched: Postgres refuses a `tsvector` over 1 MB. */
+const CONTENT_MAX = 200_000;
+const INT_MAX = 2_147_483_647;
+
+/** An amount the column can hold. One posting it can't would fail the whole board's insert. */
+const amount = (n: number | null) => (n !== null && Math.abs(n) <= INT_MAX ? n : null);
+
 function postingRow(boardId: number, p: AtsPosting, cities: CityIndex, remover: Remover) {
 	// A sweep writes a posting again every night, so a person who asked to be
 	// taken out of postings is taken out here, each time, or they would be
@@ -111,12 +118,12 @@ function postingRow(boardId: number, p: AtsPosting, cities: CityIndex, remover: 
 		experience_level: p.experienceLevel,
 		hours_min: p.hoursMin,
 		hours_max: p.hoursMax,
-		salary_min: p.salaryMin,
-		salary_max: p.salaryMax,
-		salary_currency: p.salaryCurrency,
+		salary_min: amount(p.salaryMin),
+		salary_max: amount(p.salaryMax),
+		salary_currency: p.salaryCurrency?.slice(0, 8) ?? null,
 		salary_period: p.salaryPeriod,
 		department: clean(p.department),
-		content_text: clean(p.contentText),
+		content_text: clean(p.contentText).slice(0, CONTENT_MAX),
 		apply_url: p.applyUrl?.slice(0, 2048) ?? null,
 		source_url: p.sourceUrl.slice(0, 2048),
 		published_at: p.publishedAt,

@@ -80,7 +80,10 @@ const PERIODS: Record<string, string> = {
 };
 
 const pause = () => new Promise((r) => setTimeout(r, REQUEST_GAP_MS));
-const fromUnix = (s: number | null | undefined) => (s ? new Date(s * 1000) : null);
+const fromUnix = (s: number | null | undefined) => {
+	const date = new Date((s || NaN) * 1000);
+	return Number.isNaN(date.getTime()) ? null : date;
+};
 
 /** `https://himalayas.app/companies/acme/jobs/engineer` as `acme/jobs/engineer`. */
 function idOf(guid: string): string {
@@ -155,14 +158,16 @@ export const himalayas: AtsFetcher = {
 					slug,
 					`${this.boardUrl(slug)}?limit=20${query}`
 				);
-				if (res.status === 'gone') return res;
+				// The API's own address: one 404 is a hiccup, and `gone` ends a board for good.
+				if (res.status === 'gone') throw new Error('himalayas: the list is gone (404)');
 				jobs = res.body.jobs ?? [];
 				cursor = res.body.nextCursor ?? null;
 			} catch (err) {
-				// Told to slow down halfway: what was read is good, and nothing is
-				// closed for being left out.
-				if (byId.size > 0 && err instanceof AtsHttpError && err.status === 429) break;
-				throw err;
+				// Broke off halfway: what was read is good, and nothing is closed for
+				// being left out.
+				if (byId.size === 0) throw err;
+				console.warn(`[ats] himalayas: stopped at page ${page + 1}:`, err);
+				break;
 			}
 			for (const posting of parseHimalayas(jobs)) byId.set(posting.externalId, posting);
 			const last = jobs.at(-1)?.pubDate;
@@ -188,7 +193,11 @@ export const himalayas: AtsFetcher = {
 				);
 				if (res.status === 'ok') found.open.push(id);
 			} catch (err) {
-				if (!(err instanceof AtsHttpError)) throw err;
+				if (!(err instanceof AtsHttpError)) {
+					// The answers so far still count; the next night asks about the rest.
+					if (found.open.length + found.closed.length === 0) throw err;
+					break;
+				}
 				if (err.status === 410) found.closed.push(id);
 				else if (err.status === 429) break;
 			}

@@ -104,6 +104,36 @@ describeDb('a site that lists only what is new', () => {
 		expect(await openIds()).toEqual(['closed', 'nobody-has-it', 'open']);
 	});
 
+	it('stores the list when one posting has values the table refuses', async () => {
+		const { parseHimalayas } = await import('../providers/himalayas.js');
+		const job = (name: string, over = {}) => ({
+			title: name,
+			guid: `https://himalayas.app/companies/acme/jobs/${name}`,
+			employmentType: 'Full Time',
+			description: 'text',
+			...over
+		});
+		const words = Array.from({ length: 200_000 }, (_, i) => `word${i}`).join(' ');
+		vi.spyOn(fetchers.himalayas, 'checkPostings').mockResolvedValue({ open: [], closed: [] });
+		vi.spyOn(fetchers.himalayas, 'fetchBoard').mockResolvedValue({
+			status: 'ok',
+			postings: parseHimalayas([
+				job('good'),
+				job('odd', {
+					currency: 'Euros per year',
+					salaryPeriod: 'annual',
+					minSalary: 50_000,
+					maxSalary: 9e12,
+					description: words
+				})
+			]),
+			companyName: 'Himalayas',
+			listsSince: new Date()
+		});
+		expect(await sweep.sweepBoard(board)).toMatchObject({ kind: 'ok', upserted: 2 });
+		expect(await openIds()).toEqual(expect.arrayContaining(['acme/jobs/good', 'acme/jobs/odd']));
+	});
+
 	it('refuses to import a posting the site has closed, and imports one it cannot tell about', async () => {
 		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		const posting = (
