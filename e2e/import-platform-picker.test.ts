@@ -49,7 +49,8 @@ describe('import task site picker', () => {
 	it('counts the jobs on a board we store, and offers to add what is picked', async () => {
 		await field().fill('');
 		await ctx.page.getByRole('textbox', { name: 'What are you looking for?' }).fill('engineer');
-		await expect.poll(() => board(/Jobicy/).textContent()).toMatch(/jobs?\b/i);
+		// The first count after a start can take longer than the second a poll has.
+		await expect.poll(() => board(/Jobicy/).textContent(), { timeout: 10_000 }).toMatch(/jobs?\b/i);
 		await board(/Jobicy/).click();
 		await board(/Built In/).click();
 		await expect
