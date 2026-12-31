@@ -211,13 +211,16 @@ describe('profile creation flow', () => {
 		expect(heading?.trim()).toBe('Languages');
 	});
 
-	it('deletes the test profile via settings danger zone', async () => {
+	it('deletes the open profile from Account Settings, and the menu moves to another', async () => {
 		// First ensure the test profile is selected
 		await b.page.goto(`/home?profile=${profileId}`);
 		await b.page.waitForLoadState('networkidle');
 
-		await b.page.goto('/export/settings');
+		await b.page.goto('/settings/profiles');
 		await b.page.waitForLoadState('networkidle');
+		const menu = b.page.locator('header').getByRole('button', { name: profileName });
+		expect(await menu.isVisible()).toBe(true);
+		await b.page.getByRole('link', { name: `Delete ${profileName}` }).click();
 
 		// Type the profile name in the confirmation input
 		const confirmInput = b.page.locator('input[placeholder="Enter profile name to confirm"]');
@@ -233,9 +236,12 @@ describe('profile creation flow', () => {
 		});
 		await finalDelete.click();
 
-		// Should redirect to home after deletion
-		await b.page.waitForURL('**/home**', { timeout: 10000 });
-		expect(b.page.url()).toContain('/home');
+		// Back to the list, without it, and the menu shows the profile that is open now
+		await b.page.waitForURL('**/settings/profiles**', { timeout: 10000 });
+		await b.page
+			.getByRole('link', { name: `Delete ${profileName}` })
+			.waitFor({ state: 'detached' });
+		await menu.waitFor({ state: 'detached' });
 	});
 });
 
