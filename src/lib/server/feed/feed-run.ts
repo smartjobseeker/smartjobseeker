@@ -31,6 +31,7 @@ import {
 	withoutListedPeopleIn,
 	withoutListedPeopleInFields
 } from '#lib/server/jobs/listed-people.ts';
+import { readReach } from '#lib/server/job/preference-fit-store.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { chargeCredits } from '#lib/server/billing/credits.ts';
 import { spendBlock } from '#lib/server/ai-chat/utils.ts';
@@ -60,6 +61,7 @@ import {
 	describeCriteria,
 	feedCriteriaFrom,
 	postingToJobData,
+	withReach,
 	type FeedCriteria
 } from './feed-query.js';
 
@@ -82,8 +84,9 @@ function sqlList(values: string[]) {
 /**
  * The corpus query. Typed columns filter exactly; the keywords go through
  * `websearch_to_tsquery('simple', …)`, the same config the tsvector was built
- * with. A set country filter also admits remote postings from anywhere when
- * the task said "remote". `skip_existing` leaves out postings this profile
+ * with. A set country filter also admits remote postings that name no place
+ * when the task said "remote", and those for other countries when the profile
+ * wants them. `skip_existing` leaves out postings this profile
  * already has as a job.
  */
 export async function queryPostings(
@@ -114,8 +117,13 @@ export async function queryPostings(
 		// A region ("Remote - EMEA") counts for a remote or unstated posting,
 		// not for an office somewhere in it (2026-11-15).
 		const inCountries = sql`(p.country_codes && ${wanted} OR (p.region_countries && ${wanted} AND (p.work_location = 'remote' OR p.work_location IS NULL)))`;
+		const heldToNoPlace = c.remoteAbroad
+			? sql``
+			: sql` AND p.country_codes = '{}' AND p.region_countries = '{}'`;
 		where.push(
-			c.remoteAnywhere ? sql`(${inCountries} OR p.work_location = 'remote')` : inCountries
+			c.remoteAnywhere
+				? sql`(${inCountries} OR (p.work_location = 'remote'${heldToNoPlace}))`
+				: inCountries
 		);
 	}
 	if (skipExisting) {
@@ -301,7 +309,7 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 		const profileId = task.profile_id;
 		userId = task.profile!.user_id!;
 		const platformId = task.job_platform!.id;
-		const criteria = feedCriteriaFrom(task);
+		const criteria = withReach(feedCriteriaFrom(task), await readReach(profileId));
 		log.info(`Feed search on ${task.job_platform!.name}: ${describeCriteria(criteria)}`, {
 			audience: 'user'
 		});

@@ -97,6 +97,13 @@ function reachOf(wants: WantsRow): Reach {
 	};
 }
 
+/** Where one profile can work, for a feed search. */
+export async function readReach(profileId: number): Promise<Reach> {
+	const wants = (await readWants([profileId])).get(profileId);
+	if (!wants) throw new Error(`Profile ${profileId} not found`);
+	return reachOf(wants);
+}
+
 /**
  * Work the fit out again for the matches in `scope` and write the ones that
  * changed. A job skipped before scoring has no score to weigh, so it is left

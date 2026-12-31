@@ -41,7 +41,7 @@ export function searchSummary(
 			isFeed
 		);
 		parts.push(...whereNames(where, isFeed));
-		if (isFeed && where.remote) parts.push('Remote from any country');
+		if (isFeed && where.remote) parts.push('Remote worldwide');
 	}
 
 	const filters = normalizeFilters(task.search_filters as Record<string, unknown> | null);

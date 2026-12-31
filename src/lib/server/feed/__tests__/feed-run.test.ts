@@ -78,7 +78,9 @@ vi.mock('#lib/server/import-runs/run-status.ts', async (original) => ({
 	shouldAbortRun: mocks.shouldAbort,
 	updateRunStatus: mocks.updateRunStatus
 }));
+vi.mock('#lib/server/job/preference-fit-store.ts', () => ({ readReach: async () => ({}) }));
 vi.mock('../feed-query.js', () => ({
+	withReach: (criteria: unknown) => criteria,
 	feedCriteriaFrom: () => ({
 		terms: null,
 		workLocations: [],

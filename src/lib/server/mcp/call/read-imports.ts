@@ -160,7 +160,7 @@ function shown(task: ImportTaskState) {
 
 function taskText(task: ReturnType<typeof shown>): string {
 	const filters = filterText(task.filters);
-	const where = [...task.places, ...(task.remote_anywhere ? ['remote from anywhere'] : [])];
+	const where = [...task.places, ...(task.remote_anywhere ? ['remote worldwide'] : [])];
 	const search = [
 		task.keywords ? `"${oneLine(task.keywords)}"` : 'no keywords',
 		where.length > 0 ? `in ${where.join('; ')}` : '',

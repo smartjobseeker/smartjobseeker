@@ -4,7 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
-import { describeCriteria, feedCriteriaFrom, parseWhere, postingToJobData } from '../feed-query.js';
+import {
+	describeCriteria,
+	feedCriteriaFrom,
+	parseWhere,
+	postingToJobData,
+	withReach
+} from '../feed-query.js';
 
 describe('feedCriteriaFrom', () => {
 	it('reads keywords, the typed filters and the where text; "any" and a full set mean no filter', () => {
@@ -142,6 +148,35 @@ describe('feedCriteriaFrom', () => {
 			max_jobs: 10
 		});
 		expect(describeCriteria(c)).toBe('"svelte", remote, any country, up to 10');
+	});
+});
+
+describe('withReach', () => {
+	const task = (search_location: string | null) =>
+		feedCriteriaFrom({ search_term: null, search_location, search_filters: null, max_jobs: null });
+	const home = { countries: ['NL'], remoteAbroad: false };
+
+	it('looks where the profile can work when the task names no place', () => {
+		const c = withReach(task(null), home);
+		expect(c).toMatchObject({ countries: ['NL'], remoteAnywhere: true, remoteAbroad: false });
+		expect(describeCriteria(c)).toBe('every posting, in NL or remote worldwide, up to 25');
+	});
+
+	it('leaves the places of a task alone', () => {
+		expect(withReach(task('Germany'), home)).toMatchObject({
+			countries: ['DE'],
+			remoteAnywhere: false
+		});
+	});
+
+	it('takes remote jobs for other countries when the preferences ask for them', () => {
+		const c = withReach(task('Germany, remote'), { ...home, remoteAbroad: true });
+		expect(describeCriteria(c)).toBe('every posting, in DE or remote anywhere, up to 25');
+	});
+
+	it('searches everywhere for a profile that says nowhere', () => {
+		const nowhere = { countries: [], remoteAbroad: false };
+		expect(withReach(task(null), nowhere).countries).toEqual([]);
 	});
 });
 

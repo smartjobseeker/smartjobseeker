@@ -145,7 +145,7 @@ function searchProblem(
 	if (places.some((place) => REMOTE_WORD.test(place))) {
 		return (
 			`"Remote" is not a place. For remote work send ${filterField('work_location')} with ` +
-			`"remote"${isFeed(site) ? `, and ${REMOTE} for postings from any country` : ''}.`
+			`"remote"${isFeed(site) ? `, and ${REMOTE} for jobs open worldwide` : ''}.`
 		);
 	}
 	if (places.length > PLACES_MAX) return `${PLACES} takes at most ${PLACES_MAX} places.`;
@@ -186,7 +186,7 @@ function searchProblem(
  * The names sent, as places. One the task already has keeps its stored place.
  * A browser task may keep a name that is no known place as text, which goes into
  * the site's own box. A feed looks jobs up by country, and with a name it cannot
- * read it would search every country, so there it is refused.
+ * read it would search their usual countries instead, so there it is refused.
  */
 async function findWhere(names: string[], feed: boolean, now: Where): Promise<Where> {
 	const known = new Map(now.places.map((place) => [place.label.toLowerCase(), place]));
@@ -262,7 +262,9 @@ const SEARCH_CONTRACT = `- "${KEYWORDS}": what to type in the site's search. A j
   skill finds more than a sentence.
 - "${PLACES}": cities, provinces, countries or regions, a city as "City,
   Country". A browser site takes one, a feed several.
-- "${REMOTE}": feeds only. True adds remote postings from any country.
+- "${REMOTE}": feeds only. True adds remote jobs open worldwide. Those
+  listed for other countries come in only with "Include remote jobs listed for
+  other countries" on in Job Preferences.
 ${FILTER_LINES}
 - "${MAX_JOBS}": the most jobs one run reads, 1 to ${JOBS_MAX}.
 - "${NOTE}": a short name for the task, which they see in their list after the
