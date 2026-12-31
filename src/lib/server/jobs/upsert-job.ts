@@ -268,6 +268,10 @@ async function recordImport(jobId: number, profileId: number): Promise<void> {
  * @param sourceUrl URL where the job was found (can be null if not determinable)
  * @param platformId ID of the job platform (from job_platforms table)
  * @param existingJobId Optional job ID for direct update (bypasses content matching)
+ * @param listedAs What the list it was found on links to it by, as `postingKey`
+ *   gives it. Some lists use another number than the posting's own address, and
+ *   the next import knows the job by what the list says. It is only remembered:
+ *   which stored job this is, the posting itself decides.
  * @returns Object with job ID and whether it was created or updated
  */
 export async function upsertJob(
@@ -300,7 +304,8 @@ export async function upsertJob(
 	sourceUrl: string | null,
 	platformId: number | string | null,
 	existingJobId?: number | null,
-	importedByProfileId?: number | null
+	importedByProfileId?: number | null,
+	listedAs?: string | null
 ): Promise<UpsertResult> {
 	// Normalize URL for storage (not used for matching)
 	const normalizedUrl = sourceUrl ? normalizeJobUrl(sourceUrl) : null;
@@ -600,9 +605,13 @@ export async function upsertJob(
 		const ownKey = postingKey(movedTo ?? existing.source_url);
 		const otherKeys =
 			cameAcross && !fromFeed && existing.job_platform_id === numericPlatformId
-				? [...new Set([...postingKeys(existing), ...postingKeys(posting)])].filter(
-						(key) => key !== ownKey
-					)
+				? [
+						...new Set([
+							...postingKeys(existing),
+							...postingKeys(posting),
+							...(listedAs ? [listedAs] : [])
+						])
+					].filter((key) => key !== ownKey)
 				: existing.other_posting_keys;
 
 		// Detect changes before updating
@@ -724,6 +733,7 @@ export async function upsertJob(
 				soft_skills: jobData.soft_skills,
 				ai_chat_extraction: jobData.ai_chat_extraction,
 				source_url: normalizedUrl, // Use normalized URL
+				other_posting_keys: listedAs && listedAs !== postingKey(normalizedUrl) ? [listedAs] : [],
 				job_platform_id: numericPlatformId,
 				last_scraped: currentDate,
 				scrape_count: 1,
