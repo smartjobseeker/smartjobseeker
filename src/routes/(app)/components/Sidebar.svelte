@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { sidebarState, overlayState } from './sidebar-state.svelte';
+	import { sidebarState, closeMobileMenu, toggleMobileMenu } from './sidebar-state.svelte';
 	import { feedbackState } from './feedback-state.svelte';
 	import { agentChatState } from './agent-chat-state.svelte';
 	import { jobsView, restoreJobsView } from './jobs-view.svelte';
@@ -420,22 +420,6 @@
 		if (!item.children) return false;
 		return item.children.some((child) => isActive(child.href));
 	}
-
-	function closeMobileMenu() {
-		sidebarState.mobileOpen = false;
-		overlayState.onclose = null;
-	}
-
-	function toggleMobileMenu() {
-		if (sidebarState.mobileOpen) {
-			closeMobileMenu();
-			return;
-		}
-		// Close any open header dropdown first
-		overlayState.onclose?.();
-		sidebarState.mobileOpen = true;
-		overlayState.onclose = closeMobileMenu;
-	}
 </script>
 
 <!-- Mobile menu button -->
@@ -454,8 +438,9 @@
 </button>
 
 <!-- The assistant, above the menu button for as long as the menu is open: in
-     reach on a phone, without a second button over every page. Desktop has
-     AgentChat's launcher. -->
+     reach on a phone, without a second button over every page. White in both
+     themes, to stand out from the dimmed page and the menu button. Desktop
+     has AgentChat's launcher. -->
 {#if mobileMenuOpen}
 	<button
 		type="button"
@@ -463,11 +448,10 @@
 			closeMobileMenu();
 			agentChatState.open = true;
 		}}
-		class="fixed right-4 bottom-[5.25rem] z-50 flex h-11 items-center gap-2 rounded-full bg-[var(--dash-primary)] px-4 text-sm font-medium text-white shadow-lg transition-colors hover:bg-[var(--dash-primary-hover)] lg:hidden"
-		aria-label="Ask your assistant"
+		class="fixed right-4 bottom-[5.25rem] z-50 flex h-14 items-center gap-2 rounded-full bg-white px-4 text-base font-semibold whitespace-nowrap text-indigo-700 shadow-xl transition-colors hover:bg-indigo-50 lg:hidden"
 	>
-		<FontAwesomeIcon icon={faRobot} class="h-4 w-4" />
-		Ask
+		<FontAwesomeIcon icon={faRobot} class="h-6 w-6" />
+		Ask AI
 	</button>
 {/if}
 

@@ -4,7 +4,7 @@
 	import ProfileSwitcher from './ProfileSwitcher.svelte';
 	import UserMenu from './UserMenu.svelte';
 	import NotificationBell from './NotificationBell.svelte';
-	import { sidebarState } from './sidebar-state.svelte';
+	import { toggleMobileMenu } from './sidebar-state.svelte';
 	import type { ProfileSummary } from '#lib/server/profile/user-profiles.ts';
 
 	interface Props {
@@ -26,7 +26,7 @@
 	function handleLogoClick(e: MouseEvent) {
 		if (window.innerWidth < 1024) {
 			e.preventDefault();
-			sidebarState.mobileOpen = !sidebarState.mobileOpen;
+			toggleMobileMenu();
 		}
 	}
 </script>
