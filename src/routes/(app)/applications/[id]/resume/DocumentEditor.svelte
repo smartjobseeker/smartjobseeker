@@ -527,6 +527,7 @@
 				{root}
 				{docType}
 				{baseSlug}
+				locale={doc.locale}
 				onclose={() => (editing = null)}
 			/>
 		{/key}

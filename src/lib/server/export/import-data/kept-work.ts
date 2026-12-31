@@ -24,6 +24,7 @@ import {
 	profile_field_variant_templates,
 	profile_field_variants,
 	profile_tokens,
+	profile_translations,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -42,6 +43,11 @@ import {
 } from '#lib/server/db/schema.ts';
 import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
+import {
+	translationsOfWordings,
+	wordingTranslationRows,
+	type WordingTranslation
+} from '#lib/server/profile/translations.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import type { ArchiveBrings } from './profile';
 
@@ -341,6 +347,8 @@ export interface KeptWork {
 	skillWords: (typeof profile_version_skill_words.$inferSelect)[];
 	/** The text written for a kept version alone. */
 	ownText: (typeof profile_field_variants.$inferSelect)[];
+	/** The same in other languages, by that text's id. */
+	ownTextTranslated: Map<number, WordingTranslation[]>;
 	/** The library version a kept one builds on, and the profile's defaults, by slug. */
 	builtOn: { extenderId: number; slug: string }[];
 	bases: { base_resume_version_id: string | null; base_cv_version_id: string | null };
@@ -371,6 +379,12 @@ export async function readKeptWork(profileId: number, brings: ArchiveBrings): Pr
 	}
 
 	const extensions = keptVersions.flatMap((v) => v.extension_links);
+	const ownText = kept.length
+		? await dbDirect
+				.select()
+				.from(profile_field_variants)
+				.where(inArray(profile_field_variants.version_id, kept))
+		: [];
 	return {
 		versions: keptVersions.map(({ id, toggles }) => ({
 			id,
@@ -391,12 +405,8 @@ export async function readKeptWork(profileId: number, brings: ArchiveBrings): Pr
 					.from(profile_version_skill_words)
 					.where(inArray(profile_version_skill_words.version_id, kept))
 			: [],
-		ownText: kept.length
-			? await dbDirect
-					.select()
-					.from(profile_field_variants)
-					.where(inArray(profile_field_variants.version_id, kept))
-			: [],
+		ownText,
+		ownTextTranslated: await translationsOfWordings(ownText.map((text) => text.id)),
 		builtOn: extensions.flatMap(({ extender_id, extended_id }) => {
 			const slug = extended_id === null ? null : slugOf.get(extended_id);
 			return extender_id !== null && slug ? [{ extenderId: extender_id, slug }] : [];
@@ -500,6 +510,12 @@ export async function relinkKeptWork(profileId: number, kept: KeptWork): Promise
 			.values({ ...wording, entity_id: entityId })
 			.returning({ id: profile_field_variants.id });
 		ownTextNow.set(id, row.id);
+		const translated = kept.ownTextTranslated.get(id) ?? [];
+		if (translated.length > 0) {
+			await dbDirect
+				.insert(profile_translations)
+				.values(wordingTranslationRows(profileId, row.id, translated));
+		}
 	}
 	for (const { id: _id, ...decision } of kept.overrides) {
 		const entityId =

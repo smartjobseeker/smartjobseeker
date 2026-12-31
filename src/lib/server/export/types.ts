@@ -931,6 +931,8 @@ export interface ExportedVersionText {
 	value?: string;
 	note?: string;
 	sort?: number;
+	/** What it says in the other languages it has. In no export before 2027. */
+	translations?: { locale: string; value: string }[];
 	/** That it prints the text. Absent for one it has and does not print. */
 	decision?: Omit<ExportedVersionDecision, 'target'>;
 }

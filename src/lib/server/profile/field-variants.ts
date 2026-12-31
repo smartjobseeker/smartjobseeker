@@ -26,12 +26,13 @@
  * $lib/field-variants.ts for the vocabulary and for the rule that picks.
  */
 
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import {
 	presentation_templates,
 	profile_field_variant_templates,
 	profile_field_variants,
+	profile_translations,
 	profile_version_overrides,
 	profile_versions,
 	profiles
@@ -52,9 +53,11 @@ import {
 	withTemplateDefaults,
 	type FieldVariant,
 	type VariantEntity,
+	type VariantTarget,
 	type WordingPickRow,
 	type WordingState
 } from '#lib/field-variants.ts';
+import { BASE_LOCALE } from '#lib/resume-translations.ts';
 import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
 import { versionChain } from '#lib/server/profile/skill-words.ts';
 import type { Translator } from '#lib/server/profile/translations.ts';
@@ -366,6 +369,73 @@ export async function loadFieldVariants(
 }
 
 /**
+ * What a field and its wordings say in other languages: by wording, the text by
+ * language. `null` is the field's own text.
+ */
+export type WordingTranslations = Map<number | null, Map<string, string>>;
+
+export async function wordingTranslations(
+	profileId: number,
+	target: VariantTarget,
+	variantIds: number[]
+): Promise<WordingTranslations> {
+	const { entity_type, entity_id, field, locale, value } = profile_translations;
+	const own = and(
+		eq(entity_type, target.entity),
+		eq(entity_id, target.entityId),
+		eq(field, target.field)
+	);
+	const rows = await db
+		.select({ entity_type, entity_id, locale, value })
+		.from(profile_translations)
+		.where(
+			and(
+				eq(profile_translations.profile_id, profileId),
+				variantIds.length > 0
+					? or(
+							own,
+							and(
+								eq(entity_type, FIELD_VARIANT_ENTITY),
+								inArray(entity_id, variantIds),
+								eq(field, FIELD_VARIANT_VALUE)
+							)
+						)
+					: own
+			)
+		);
+	const texts: WordingTranslations = new Map();
+	for (const row of rows) {
+		const id = row.entity_type === FIELD_VARIANT_ENTITY ? row.entity_id : null;
+		texts.set(id, (texts.get(id) ?? new Map()).set(row.locale, row.value));
+	}
+	return texts;
+}
+
+/** What one of them prints in a language: its translation, or else its English text. */
+export function wordingIn(
+	texts: WordingTranslations,
+	{ id, value }: { id: number | null; value: string },
+	locale: string
+): string {
+	return texts.get(id)?.get(locale) ?? value;
+}
+
+/**
+ * The languages in which a version's own text says something the field's other
+ * texts don't. Written on a Dutch document, it has the usual text in English.
+ */
+function languagesWritten(
+	texts: WordingTranslations,
+	text: { id: number; value: string },
+	others: { id: number | null; value: string }[]
+): string[] {
+	return [BASE_LOCALE, ...(texts.get(text.id)?.keys() ?? [])].filter((locale) => {
+		const says = wordingIn(texts, text, locale);
+		return !others.some((other) => wordingIn(texts, other, locale) === says);
+	});
+}
+
+/**
  * Every printed target of a profile worth listing, with what one version says
  * for each — the list both pickers render (the version page and the job's
  * document panel).
@@ -411,7 +481,7 @@ export async function wordingStatesFor(
 		.where(eq(presentation_templates.profile_id, profileId))
 		.orderBy(asc(presentation_templates.sort), asc(presentation_templates.name));
 
-	return describeWordings({
+	const states = describeWordings({
 		profile: profile as unknown as TextNode,
 		variants,
 		versionId,
@@ -420,6 +490,18 @@ export async function wordingStatesFor(
 		versionNames: new Map(named.map((v) => [v.id, v.name ?? 'another version'])),
 		templateDefaults
 	});
+	for (const state of states) {
+		const written = state.options.filter((option) => option.onlyHere);
+		if (written.length === 0) continue;
+		const ids = state.options.map((option) => option.id);
+		const texts = await wordingTranslations(profileId, state, ids);
+		const others = [
+			{ id: null, value: state.own },
+			...state.options.filter((option) => !option.onlyHere)
+		];
+		for (const option of written) option.languages = languagesWritten(texts, option, others);
+	}
+	return states;
 }
 
 /**
@@ -601,7 +683,8 @@ export async function deleteVersionText(variantId: number): Promise<void> {
  * a row, as it always was. Otherwise saying nothing would print the inherited
  * pick or the template's default, so each of those is taken back off here
  * with an exclude — the same row "hide this item on this job" writes about an
- * item the base prints.
+ * item the base prints. A wording a tailoring run had picked on this version is
+ * taken off the same way: without a row, the next run would pick it again.
  *
  * Written as the applicant's own decision ('user'), so a regeneration of a
  * tailored version leaves it standing.
@@ -611,7 +694,7 @@ export async function deleteVersionText(variantId: number): Promise<void> {
  * without writing when it does not: a pick naming another field's variant
  * would resolve to that other field at render time.
  */
-export async function setVersionWording(opts: {
+export function setVersionWording(opts: {
 	profileId: number;
 	versionId: number;
 	entity: VariantEntity;
@@ -621,6 +704,20 @@ export async function setVersionWording(opts: {
 	/** Why, for the review. Defaults to "you chose this … for this version". */
 	reason?: string;
 }): Promise<boolean> {
+	return inDirectTransaction(async () => {
+		// A tailoring run writing its choices waits for this, or this for it.
+		await db
+			.select({ id: profile_versions.id })
+			.from(profile_versions)
+			.where(eq(profile_versions.id, opts.versionId))
+			.for('update');
+		return writeVersionWording(opts);
+	});
+}
+
+async function writeVersionWording(
+	opts: Parameters<typeof setVersionWording>[0]
+): Promise<boolean> {
 	const { profileId, versionId, entity, entityId, field, variantId } = opts;
 
 	const targetVariants = variantsForTarget(
@@ -631,6 +728,15 @@ export async function setVersionWording(opts: {
 	);
 	const targetIds = targetVariants.map((v) => v.id);
 	if (variantId !== null && !targetIds.includes(variantId)) return false;
+
+	const pickedByRun =
+		variantId === null && targetIds.length > 0
+			? (await wordingRowsFor([versionId]))
+					.filter(
+						(r) => r.action === 'include' && r.source !== 'user' && targetIds.includes(r.entity_id)
+					)
+					.map((r) => r.entity_id)
+			: [];
 
 	// Clear what this version said about the target first, in every branch.
 	// Setting one is a replacement, not an addition, and choosing the profile's
@@ -669,8 +775,8 @@ export async function setVersionWording(opts: {
 
 	if (targetIds.length === 0) return true;
 	// Everything that would otherwise speak for the field on this version: a
-	// wording a version it builds on picked, and one a template uses by
-	// default. Each gets "not this one here".
+	// wording a version it builds on picked, one a run picked here, and one a
+	// template uses by default. Each gets "not this one here".
 	const inherited = (await versionChainFor(profileId, versionId)).slice(1);
 	const pickedAbove =
 		inherited.length > 0
@@ -684,7 +790,7 @@ export async function setVersionWording(opts: {
 			.from(profile_field_variant_templates)
 			.where(inArray(profile_field_variant_templates.variant_id, targetIds))
 	).map((r) => r.id);
-	const silenced = new Set([...pickedAbove, ...templateDefaults]);
+	const silenced = new Set([...pickedAbove, ...pickedByRun, ...templateDefaults]);
 	if (silenced.size === 0) return true;
 	await db
 		.insert(profile_version_overrides)

@@ -574,6 +574,8 @@ export interface WordingOption {
 	templates: string[];
 	/** Written for this version alone, so no choice to offer beside the others. */
 	onlyHere?: boolean;
+	/** For such a text: the languages it was written in. In any other it is the usual one. */
+	languages?: string[];
 }
 
 /**

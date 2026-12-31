@@ -24,7 +24,7 @@ import {
 } from '#lib/server/profile/tailor-version.ts';
 import { isOverrideEntity } from '#lib/version-overrides.ts';
 import { isVariantEntity } from '#lib/field-variants.ts';
-import { readSentAs, refreshPdfs } from './sent-document.server';
+import { readSentAs, readSentRecord, recordTailored, refreshPdfs } from './sent-document.server';
 import { printAgain } from '#lib/server/profile/print-again.ts';
 import { wordingStatesFor } from '#lib/server/profile/field-variants.ts';
 import { startTailoringRun } from '#lib/server/profile/tailoring-run.ts';
@@ -129,7 +129,10 @@ export const tailoringActions = {
 		if (!run) return refused(409, 'This is being tailored already.');
 
 		try {
-			const before = await contentsBefore(profileId, appId, docType, baseSlug);
+			const [before, sentBefore] = await Promise.all([
+				contentsBefore(profileId, appId, docType, baseSlug),
+				readSentRecord(profileId, appId)
+			]);
 			const result = await tailorVersionForApplication({
 				profileId,
 				applicationId: appId,
@@ -141,24 +144,21 @@ export const tailoringActions = {
 				template: as.template,
 				locale: as.locale
 			});
-			refreshPdfs(profileId, appId, result.versionSlug, as);
-
 			// Tailoring records itself. Generating a version for one job and then
 			// having to select it from a dropdown to say you were sending it is
 			// what made this page read as two competing questions — and nobody
 			// tailors a version for a job they then send something else to. It
 			// takes the record even when a library version held it: the applicant
-			// asked for this document, and changing back is one click above.
-			await db
-				.update(applications)
-				.set({
-					cv_version_sent: result.versionSlug,
-					cv_type_sent: docType,
-					cv_template_sent: as.template,
-					cv_locale_sent: as.locale,
-					date_updated: new Date()
-				})
-				.where(and(eq(applications.id, appId), eq(applications.profile_id, profileId)));
+			// asked for this document, and changing back is one click above. What
+			// they changed in Options while it ran is newer, and stays.
+			await recordTailored(profileId, appId, sentBefore, {
+				cv_version_sent: result.versionSlug,
+				cv_type_sent: docType,
+				cv_template_sent: as.template,
+				cv_locale_sent: as.locale
+			});
+			// Once that is written: it prints what is recorded.
+			refreshPdfs(profileId, appId, result.versionSlug);
 
 			const tailored = {
 				ranker: result.ranker,
@@ -324,7 +324,8 @@ export const tailoringActions = {
 				entity,
 				entityId,
 				field,
-				choice
+				choice,
+				locale: (formData.get('locale') as string) || null
 			});
 			refreshPdfs(profileId, appId, result.versionSlug);
 

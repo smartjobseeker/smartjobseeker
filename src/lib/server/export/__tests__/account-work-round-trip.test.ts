@@ -54,7 +54,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 				const id = nextId++;
 				inserted.push({ table: getTableName(table), id, values });
 				const done = Promise.resolve([{ id }]);
-				return Object.assign(done, { returning: () => done });
+				return Object.assign(done, { returning: () => done, onConflictDoNothing: () => done });
 			}
 		}),
 		update: (table: Table) => ({
@@ -359,6 +359,25 @@ describe('an application, exported and imported again', () => {
 				reason: rows.decision.reason,
 				source: rows.decision.source
 			}
+		]);
+	});
+
+	it('brings back what it says in other languages, also where it has no English', async () => {
+		const own = { ...rows.text, value: '' };
+		stored.set('profile_field_variants', [own]);
+		stored.set('profile_translations', [{ id: 70, locale: 'nl', value: 'Hoofdontwikkelaar' }]);
+		await roundTrip();
+		const text = inserted.find((row) => row.table === 'profile_field_variants')!;
+		expect(text.values.value).toBe('');
+		expect(Object.values(only(schema.profile_translations))).toEqual([
+			expect.objectContaining({
+				profile_id: 2,
+				entity_type: 'profile_field_variant',
+				entity_id: text.id,
+				field: 'value',
+				locale: 'nl',
+				value: 'Hoofdontwikkelaar'
+			})
 		]);
 	});
 

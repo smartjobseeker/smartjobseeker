@@ -50,12 +50,17 @@ import {
 	cheat_sheets,
 	people,
 	profile_field_variants,
+	profile_translations,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
 	profile_versions,
 	project_stories
 } from '#lib/server/db/schema.ts';
+import {
+	translationsOfWordings,
+	wordingTranslationRows
+} from '#lib/server/profile/translations.ts';
 import type { EntityMap } from '#lib/server/export/entity-map.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 
@@ -211,6 +216,7 @@ async function copyTailoredVersions(
 			.from(profile_field_variants)
 			.where(eq(profile_field_variants.version_id, id))
 			.orderBy(asc(profile_field_variants.id));
+		const translated = await translationsOfWordings(texts.map((text) => text.id));
 		const textIds = new Map<number, number>();
 		for (const { id: textId, ...text } of texts) {
 			const entityId = mapEntity(text.entity_type, text.entity_id);
@@ -225,6 +231,12 @@ async function copyTailoredVersions(
 				})
 				.returning({ id: profile_field_variants.id });
 			textIds.set(textId, createdText.id);
+			const inLanguages = translated.get(textId) ?? [];
+			if (inLanguages.length > 0) {
+				await tx
+					.insert(profile_translations)
+					.values(wordingTranslationRows(target.profileId, createdText.id, inLanguages));
+			}
 		}
 
 		const overrides = await tx

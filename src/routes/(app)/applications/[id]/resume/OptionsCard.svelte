@@ -53,14 +53,21 @@
 		$derived(choice);
 
 	/**
-	 * What was typed for this job only has no translation, so it prints as it is
-	 * in every language. Said when the language is being changed.
+	 * What was typed for this job only is in the language it was typed in, and is
+	 * not translated. Said when a language is chosen that it isn't written in.
 	 */
-	const staysAsTyped = $derived(
+	const notWritten = $derived(
 		choice.localeCode === (app.cv_locale_sent || BASE_LOCALE)
 			? []
 			: wordings
-					.filter((w) => w.options.some((o) => o.id === w.pickedId && o.onlyHere))
+					.filter((w) =>
+						w.options.some(
+							(o) =>
+								o.id === w.pickedId &&
+								o.onlyHere &&
+								!(o.languages ?? [BASE_LOCALE]).includes(choice.localeCode)
+						)
+					)
 					.map((w) => (w.context ? `${w.label} (${w.context})` : w.label))
 	);
 
@@ -101,10 +108,11 @@
 		{templates}
 		{availableLocales}
 	/>
-	{#if staysAsTyped.length > 0}
+	{#if notWritten.length > 0}
 		<p role="status" class="mt-3 text-xs text-[var(--dash-warning)]">
-			You wrote this for this job, so it won't be translated: {staysAsTyped.join(', ')}. After
-			saving, write it again in the new language.
+			You wrote this for this job in another language, so it won't be translated: {notWritten.join(
+				', '
+			)}. After saving, write it again in the new one.
 		</p>
 	{/if}
 
