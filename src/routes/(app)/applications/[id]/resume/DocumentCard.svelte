@@ -164,7 +164,7 @@
 				contacts={setAside ? [] : contacts}
 				{wordings}
 				suggestions={setAside ? [] : suggestions}
-				docType={document.type}
+				docType={document.type === 'cv' ? 'cv' : 'resume'}
 				baseSlug={pickerBase}
 			/>
 		</div>
