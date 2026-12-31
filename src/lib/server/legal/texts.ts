@@ -26,7 +26,6 @@
  */
 
 import { legalDir, readOptional } from './dir.ts';
-import { pageInForce } from './notices.ts';
 
 export interface LegalMeta {
 	/** True while the texts are placeholders; the pages say so at the top. */
@@ -74,6 +73,11 @@ export function readLegalMeta(): LegalMeta | null {
 /** The terms version a new account must accept, or null when there are none. */
 export function termsVersion(): string | null {
 	return readLegalMeta()?.terms ?? null;
+}
+
+/** Only a page needs the database; whoever asks for a version loads without it. */
+async function pageInForce(page: LegalPage): Promise<string | null> {
+	return (await import('./notices.ts')).pageInForce(page);
 }
 
 /**
