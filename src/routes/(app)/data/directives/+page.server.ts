@@ -12,22 +12,34 @@ import {
 	loadDirectives,
 	MAX_STATEMENT_CHARS,
 	topicLabel,
-	type DirectiveConsumer
+	type DirectiveConsumer,
+	type DirectiveTopic
 } from '#lib/server/ai-chat/directives.ts';
 
-/** "the assistant, cover letters and …", from the consumer keys a row carries. */
-function usedBy(appliesTo: string[]): string[] {
-	return appliesTo.map((key) => CONSUMER_LABELS[key as DirectiveConsumer] ?? key);
+/** Where a row is used, one chip each, from the consumer keys it carries. */
+function usedBy(appliesTo: string[]): { key: string; label: string }[] {
+	return appliesTo.map((key) => ({
+		key,
+		label: CONSUMER_LABELS[key as DirectiveConsumer] ?? key
+	}));
 }
 
-/** Who wrote a row, in the words the Recent Changes feed uses for the same thing. */
+/** How a row got here, as it reads after its date. */
 const SOURCE_LABELS: Record<string, string> = {
-	chat: 'the assistant, when you applied its card',
-	mcp: 'a connected app, once you approved it',
-	ui: 'you, on this page',
-	import: 'an import',
-	undo: 'an undo'
+	chat: 'from the chat',
+	mcp: 'from a connected app',
+	ui: 'written here',
+	import: 'imported',
+	undo: 'put back by an undo'
 };
+
+/**
+ * Topics the page shows only to someone who has one. "No sales work" reads like
+ * a filter on the job list, and here it would change nothing they'd notice: it
+ * belongs in Job Preferences, which cannot take it yet. The chat still files one
+ * here, so it is kept until then.
+ */
+const SHOWN_WHEN_HELD: DirectiveTopic[] = ['domains'];
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { selectedProfile } = await parent();
@@ -41,9 +53,11 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	return {
 		maxChars: MAX_STATEMENT_CHARS,
-		// Every topic, held or not: an empty one is where they add one by hand, and
-		// the list of topics is also the answer to "what can a directive be about".
-		topics: DIRECTIVE_TOPIC_NAMES.map((topic) => {
+		// Held or not: an empty one is where they add one by hand, and the list of
+		// topics is also the answer to "what can a directive be about".
+		topics: DIRECTIVE_TOPIC_NAMES.filter(
+			(topic) => byTopic.has(topic) || !SHOWN_WHEN_HELD.includes(topic)
+		).map((topic) => {
 			const held = byTopic.get(topic);
 			return {
 				topic,
@@ -61,6 +75,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		}),
 		history: history.map((entry) => ({
 			id: entry.id,
+			topic: entry.topic,
 			label: topicLabel(entry.topic),
 			statement: entry.statement,
 			statedAt: entry.statedAt,
@@ -109,7 +124,7 @@ async function write(
 	if (!isDirectiveTopic(topic)) return fail(400, { error: 'Unknown topic.' });
 
 	const target = await CAPABILITIES.edit_directives.resolve(null, actor);
-	if (!target) return fail(400, { error: 'Directives are not available on this profile.' });
+	if (!target) return fail(400, { error: 'AI instructions are not available on this profile.' });
 
 	// Saving the text that is already there, or stopping a topic that has none,
 	// changes nothing — and through the registry it would still put an entry in
@@ -136,7 +151,7 @@ export const actions: Actions = {
 		// submitted by accident must not retire a rule someone meant to keep.
 		if (!text) {
 			return fail(400, {
-				error: 'Write the directive first. To stop one, use Stop using.',
+				error: 'Write the instruction first. To stop one, use Stop using.',
 				topic: String(form.get('topic') ?? '')
 			});
 		}

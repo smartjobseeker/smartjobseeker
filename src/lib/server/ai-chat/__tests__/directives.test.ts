@@ -108,7 +108,7 @@ beforeEach(() => {
 describe('the chat block', () => {
 	it('says there is nothing when there is nothing, and keeps the profile out of it', () => {
 		const text = formatDirectives([], 'chat');
-		expect(text).toContain('Nothing: they have not recorded a standing directive');
+		expect(text).toContain('Nothing: they have not recorded a standing instruction');
 		expect(text).toContain('your inference, not something they said');
 		// The agrees-and-forgets failure, stated in the empty state too.
 		expect(text).toContain('Never tell them you will remember something');
@@ -290,7 +290,7 @@ describe('writing', () => {
 	});
 });
 
-describe('the topics on the Directives page', () => {
+describe('the topics on the AI Instructions page', () => {
 	it.each(DIRECTIVE_TOPIC_NAMES)('%s speaks to the person, not of them', (topic) => {
 		// The model's clause says "them"; shown as it was, the page read as the
 		// app talking about someone else.

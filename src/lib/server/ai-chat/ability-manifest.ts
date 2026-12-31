@@ -234,7 +234,7 @@ export const ACTED_ON_AREAS: readonly AppArea[] = [
 		what: 'experience, education, skills, projects, languages, references, certificates'
 	},
 	{
-		name: 'Directives',
+		name: 'AI Instructions',
 		path: '/data/directives',
 		what: 'what they asked to be kept to in anything written for them'
 	}
@@ -396,7 +396,7 @@ export function formatAbilityManifest(areas: readonly AppArea[] = APP_AREAS): st
 			: '',
 		groups.everywhere.length
 			? `- On every page: ${groups.everywhere.join(' · ')} — what they want kept to ` +
-				`from now on. Listed on ${DIRECTIVES_PAGE.name} (${DIRECTIVES_PAGE.path}).`
+				`from now on. See ${DIRECTIVES_PAGE.name} (${DIRECTIVES_PAGE.path}).`
 			: '',
 		groups.other.length ? `- Elsewhere: ${groups.other.join(' · ')}.` : ''
 	].filter(Boolean);

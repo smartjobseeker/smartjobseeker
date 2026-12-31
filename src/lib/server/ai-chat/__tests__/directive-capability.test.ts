@@ -46,7 +46,7 @@ const { describeProposalChanges } = await import('../capabilities');
 const def = DIRECTIVE_CAPABILITIES.edit_directives;
 
 const ACTOR = { profileId: 3, isStaff: false };
-const TARGET = { id: 3, label: 'your directives' };
+const TARGET = { id: 3, label: 'your AI instructions' };
 
 beforeEach(() => {
 	written.length = 0;
@@ -62,7 +62,7 @@ describe('targeting', () => {
 
 	it('refuses another profile, which is what an old card on a switched session would be', async () => {
 		expect(await def.authorize(TARGET, ACTOR)).toBe(true);
-		expect(await def.authorize({ id: 4, label: 'your directives' }, ACTOR)).toBe(false);
+		expect(await def.authorize({ id: 4, label: 'your AI instructions' }, ACTOR)).toBe(false);
 	});
 });
 

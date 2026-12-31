@@ -85,6 +85,6 @@ describe('assistant empty state', () => {
 		await heading.waitFor({ state: 'visible', timeout: 15000 });
 		const offered = heading.locator('xpath=following-sibling::ul[1]/li');
 		expect(await offered.count()).toBe(1);
-		expect(await offered.getByText('Update your directives', { exact: true }).count()).toBe(1);
+		expect(await offered.getByText('Update your AI instructions', { exact: true }).count()).toBe(1);
 	});
 });

@@ -47,10 +47,10 @@ export type DirectiveCapability = 'edit_directives';
 
 export const DIRECTIVE_CAPABILITY_NAMES: DirectiveCapability[] = ['edit_directives'];
 
-export const DIRECTIVES_PAGE = { name: 'Directives', path: '/data/directives' };
+export const DIRECTIVES_PAGE = { name: 'AI Instructions', path: '/data/directives' };
 
 /** What the card and the prompt call the whole set. */
-const LABEL = 'your directives';
+const LABEL = 'your AI instructions';
 
 const PREFIX = 'directive.';
 
@@ -84,7 +84,7 @@ const topicLines = DIRECTIVE_TOPIC_NAMES.map(
 ).join('\n');
 
 const editDirectives: CapabilityDef = {
-	title: 'Update your directives',
+	title: 'Update your AI instructions',
 	singleton: true,
 
 	/** The profile's own set, whatever the page. Nothing to look up: the actor is the answer. */
@@ -118,8 +118,8 @@ const editDirectives: CapabilityDef = {
 		)
 	},
 
-	contract: `Standing directives: what the applicant wants kept to from now on, across
-every job and application — by you, and by the app's cover letters and
+	contract: `Their AI Instructions: what they want kept to from now on, across every
+job and application — by you, and by the app's cover letters and
 application answers. One statement per topic:
 
 ${topicLines}
@@ -130,7 +130,7 @@ about the thing in front of them. Until they approve it nothing is stored, so
 never say you have noted it or will remember it: say you have proposed it.
 
 Write what THEY said, in their words and at their scope. No advice, examples or
-reasons of your own: a directive that says more than they did is a rule they
+reasons of your own: one that says more than they did is a rule they
 never made, and it binds every letter after it.
 
 A topic holds ONE statement, and a new one replaces it whole: to add to one,
@@ -149,7 +149,7 @@ Job Preferences (edit_match_config). Say so instead of recording it.`,
 	 * page, to say what the model read a few thousand characters earlier.
 	 */
 	renderState: () =>
-		'Their current directives are the ones listed under "What they have told you to keep ' +
+		'Their current instructions are the ones listed under "What they have told you to keep ' +
 		'to" above, and a topic not listed there has none.',
 
 	/**
@@ -160,7 +160,7 @@ Job Preferences (edit_match_config). Say so instead of recording it.`,
 	 */
 	tierFor: () => ({
 		tier: 2,
-		reason: 'A directive changes everything written for them from now on.'
+		reason: 'An AI instruction changes everything written for them from now on.'
 	}),
 
 	validate: (fields) => {
@@ -175,19 +175,19 @@ Job Preferences (edit_match_config). Say so instead of recording it.`,
 		// A proposal of nothing but refused topics set to null writes nothing, and
 		// would still put an entry in their history saying it had.
 		if (!Object.keys(fields).some((field) => isDirectiveTopic(topicOf(field)))) {
-			return { ok: false, error: 'There is no directive topic in this change.' };
+			return { ok: false, error: 'There is no instruction topic in this change.' };
 		}
 		for (const [field, value] of Object.entries(fields)) {
 			const topic = topicOf(field);
 			if (isColumnBackedTopic(topic)) continue;
 			if (!isDirectiveTopic(topic)) {
-				return { ok: false, error: `${field} is not a directive topic.` };
+				return { ok: false, error: `${field} is not an instruction topic.` };
 			}
 			if (typeof value === 'string' && value.trim().length > MAX_STATEMENT_CHARS) {
 				return {
 					ok: false,
 					error:
-						`${field} is ${value.trim().length} characters. A directive is a sentence or ` +
+						`${field} is ${value.trim().length} characters. An instruction is a sentence or ` +
 						`two in their words — at most ${MAX_STATEMENT_CHARS}.`
 				};
 			}
@@ -203,7 +203,7 @@ Job Preferences (edit_match_config). Say so instead of recording it.`,
 	/**
 	 * Write the before-image back. A topic that was empty is stopped again, and a
 	 * replaced statement returns as a new row rather than resurrecting the old
-	 * one, so the trail on the Directives page records the undo as well.
+	 * one, so the trail on the AI Instructions page records the undo as well.
 	 */
 	revert: async (_target, previous, actor) => {
 		const patch = patchFrom(previous);

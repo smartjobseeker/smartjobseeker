@@ -156,6 +156,14 @@
 					label: 'Salary Prep',
 					href: '/applications/salary',
 					icon: faMoneyBillWave
+				},
+				// What the assistant always keeps to. Set once and used by the letters
+				// and answers, like Salary Prep. Not a tab of Job Preferences: the
+				// matcher never reads it. The route keeps its old path.
+				{
+					label: 'AI Instructions',
+					href: '/data/directives',
+					icon: faClipboardList
 				}
 				// Interview Prep was here. Its cheat sheets are a tab of Profile Data
 				// now, and its stories sit on the roles and projects they are about:
@@ -225,14 +233,6 @@
 			icon: faCog,
 			children: [
 				// First what is the open profile's, the account last.
-				// What they have told the assistant to keep to. Beside the settings
-				// rather than under Profile: it shapes what gets written for them, it
-				// is not material they apply with.
-				{
-					label: 'Directives',
-					href: '/data/directives',
-					icon: faClipboardList
-				},
 				{
 					label: 'Connected Apps',
 					href: '/data/connected-apps',

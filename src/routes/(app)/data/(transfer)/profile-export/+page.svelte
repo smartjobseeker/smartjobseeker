@@ -53,7 +53,7 @@
 		{ key: 'match', label: 'Job preferences', on: true },
 		{ key: 'digest', label: 'Matches by email', on: true },
 		{ key: 'salary', label: 'Salary expectations', on: true },
-		{ key: 'directives', label: 'Directives', on: true }
+		{ key: 'directives', label: 'AI instructions', on: true }
 	]);
 	const settingsQuery = $derived(
 		settingsParts.map((part) => `${part.key}=${part.on ? 1 : 0}`).join('&')

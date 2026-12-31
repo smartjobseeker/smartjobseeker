@@ -52,9 +52,9 @@ export const DIRECTIVE_CONSUMERS: DirectiveConsumer[] = ['chat', 'letters', 'ans
 
 /** For the page, which names where a directive is used. */
 export const CONSUMER_LABELS: Record<DirectiveConsumer, string> = {
-	chat: 'the assistant',
-	letters: 'cover letters and interview cheat sheets',
-	answers: 'application answers'
+	chat: 'Assistant chat',
+	letters: 'Letters & cheat sheets',
+	answers: 'Application answers'
 };
 
 export interface DirectiveTopicDef {
@@ -63,7 +63,7 @@ export interface DirectiveTopicDef {
 	/** What belongs under it, in one clause — the model files by this. */
 	what: string;
 	/**
-	 * The same, as the Directives page says it to the person it is about. `what`
+	 * The same, as the AI Instructions page says it to the person it is about. `what`
 	 * speaks of them to the model ("how to present them"), and shown as it was
 	 * it read as the app talking about someone else.
 	 */
@@ -126,7 +126,7 @@ export const COLUMN_BACKED_TOPICS = {
 	salary: {
 		label: 'Rate or salary',
 		refusal:
-			'A rate is not a directive: it is the salary and freelance rate on their Salary ' +
+			'A rate is not an AI instruction: it is the salary and freelance rate on their Salary ' +
 			'Prep page (/applications/salary), which every salary answer is worked out from. ' +
 			'Tell them to set it there — stored here it would be a second copy that nothing uses.'
 	},
@@ -294,15 +294,15 @@ const KEPT_ONLY_HERE =
 	'have not proposed.';
 
 const CUT_NOTE =
-	'Some statements above were shortened to fit. The full text is on their Directives ' +
-	'page (/data/directives); if one matters to what they are asking, say it was cut.';
+	'Some statements above were shortened to fit. The full text is on their AI ' +
+	'Instructions page (/data/directives); if one matters to what they are asking, say it was cut.';
 
 function formatForChat(directives: Directive[], ceiling: number): string {
 	if (directives.length === 0) {
 		return [
 			CHAT_HEADING,
 			'',
-			'Nothing: they have not recorded a standing directive on any topic yet. Asked what ' +
+			'Nothing: they have not recorded a standing instruction on any topic yet. Asked what ' +
 				'they have told you, that is the answer. What you can read in their profile is your ' +
 				'inference, not something they said — keep the two apart.',
 			'',
@@ -319,7 +319,7 @@ function formatForChat(directives: Directive[], ceiling: number): string {
 		[
 			CHAT_HEADING,
 			'',
-			'Every standing directive they have recorded, one per topic. Nothing was left out ' +
+			'Every standing instruction they have recorded, one per topic. Nothing was left out ' +
 				'for space, so this is the whole list:',
 			'',
 			...lines,
@@ -395,7 +395,7 @@ export function formatDirectives(
  */
 export const DIRECTIVES_UNREADABLE =
 	`${CHAT_HEADING}\n\n` +
-	'Their standing directives could not be read this turn. They may have some: never tell ' +
+	'Their standing instructions could not be read this turn. They may have some: never tell ' +
 	'them they have none, and follow anything they state in this conversation.';
 
 export async function directivesText(
