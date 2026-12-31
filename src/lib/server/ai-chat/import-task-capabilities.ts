@@ -306,7 +306,7 @@ they want are there, ask to start them all in one start_import_tasks call.
 
 Call list_job_platforms first for the sites and how well each works, and
 list_import_tasks for what they already search, so you make no second one.
-Their profile and match settings answer most of what to search for; ask only
+Their profile and job preferences answer most of what to search for; ask only
 what those leave open. read_guide's "set-up-job-search" has the whole order.
 
 - "${SITE}": the site, by its id from list_job_platforms. A site that is not

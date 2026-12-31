@@ -12,8 +12,8 @@
 		[
 			summary.tasksDeleted > 0 && `${plural(summary.tasksDeleted, 'old import task')} deleted`,
 			summary.tasksInserted > 0 && `${plural(summary.tasksInserted, 'import task')} added`,
-			summary.matchConfigUpdated && 'Match preferences updated',
-			summary.emailDigestUpdated && 'Email digest updated',
+			summary.matchConfigUpdated && 'Job preferences updated',
+			summary.emailDigestUpdated && 'Matches by email updated',
 			summary.salaryUpdated && 'Salary expectations updated',
 			summary.directivesImported > 0 &&
 				`${plural(summary.directivesImported, 'directive')} imported`

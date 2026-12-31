@@ -528,7 +528,7 @@
 						href={resolve('jobs/matches')}
 						class="text-xs text-[var(--dash-primary)] hover:underline"
 					>
-						View all matches
+						View top matches
 					</a>
 				</div>
 			</div>

@@ -1,6 +1,6 @@
 /**
  * The matches an email digest sends: new since the last one, at or above the
- * profile's minimum score, best first. When Match Config says to hide jobs
+ * profile's minimum score, best first. When Job Preferences say to hide jobs
  * paying below the ask, those are left out and counted instead, so the email
  * can say so: a digest that drops jobs without a word is one people stop
  * trusting.

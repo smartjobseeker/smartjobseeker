@@ -37,7 +37,7 @@ export interface JobListFilters {
 	minScore: string;
 	datePosted: string;
 	sort: string;
-	/** `any`, `fit` or `below`; empty follows the profile's Match Config. */
+	/** `any`, `fit` or `below`; empty follows the profile's Job Preferences. */
 	pay: string;
 }
 
@@ -213,7 +213,7 @@ export async function listJobs(
 	const topSort = filters.sort === 'top';
 
 	// Pay is filtered on the stored ratio (salary/pay-fit-store.ts). With no
-	// `pay` in the URL the list follows Match Config, and says how many jobs that
+	// `pay` in the URL the list follows Job Preferences, and says how many jobs that
 	// left out, so a default that hides things is never a silent one. Not on a
 	// Saved or hidden-jobs view, though: a job they marked themselves is
 	// theirs to see, whatever it pays.

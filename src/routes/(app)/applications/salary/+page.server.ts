@@ -38,7 +38,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	]);
 
 	// Which kinds of work they match on decides which asks the page opens with.
-	// Match Config stores labels ("Full-time", "Freelance"), so normalize them.
+	// Job Preferences store labels ("Full-time", "Freelance"), so normalize them.
 	const jobTypes = configs.flatMap((c) =>
 		Array.isArray(c.job_types)
 			? (c.job_types as unknown[]).flatMap((t) => {

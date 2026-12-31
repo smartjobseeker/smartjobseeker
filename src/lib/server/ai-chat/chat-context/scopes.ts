@@ -373,8 +373,8 @@ const ROUTE_SCOPES: Record<string, RouteScope> = {
 		capabilities: ['edit_match_config'],
 		hint: {
 			page:
-				'their job import setup — the automated searches, and the Match Config ' +
-				'preferences every imported job is scored against',
+				'their job import setup — the automated searches, and the Job ' +
+				'Preferences every imported job is scored against',
 			subject: null
 		}
 	},

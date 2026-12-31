@@ -209,7 +209,7 @@ export const job_matches = pgTable(
 		 * Worked out by `lib/salary/pay-fit.ts` and kept current by
 		 * `refreshPayFit` (`server/salary/pay-fit-store.ts`): when a match is
 		 * written, when the asks or a job's pay change, and by the worker every
-		 * few hours. The tolerance is NOT in here: Match Config's
+		 * few hours. The tolerance is NOT in here: Job Preferences'
 		 * `below_ask_tolerance_pct` is applied when reading, so changing it
 		 * needs no rewrite. Never part of `score`; `preference_fit` reads it.
 		 */

@@ -1,11 +1,11 @@
-# Matching & alerts
+# Matching & emails
 
 **Matching** scores the jobs you import against your profile, so you know which
 are worth reading.
 
-## Match Config
+## Job Preferences
 
-[Match Config](/jobs/import/config) holds your standing preferences: job types,
+[Job Preferences](/jobs/import/config) holds your standing preferences: job types,
 remote, hybrid or on-site, locations and experience levels. A job is only scored
 if it fits those and shares at least one skill with your profile, which is why
 some jobs in your list have no score. Pick your locations from the list.
@@ -25,7 +25,7 @@ preferences or your ask, and every score follows at once.
 
 A remote job listed for another country loses a little on location, since some
 of those only hire there. If you do work for companies abroad, turn on **Include
-remote jobs limited to other countries** in Match Config.
+remote jobs limited to other countries** in Job Preferences.
 
 ## Jobs found for you
 
@@ -44,8 +44,8 @@ ask on [Salary Prep](/applications/salary), whatever currency or period
 they're quoted in. Jobs that don't state their pay are always shown, and the
 list says how many it hid, so you can show them anyway.
 
-## Email digest
+## Top matches by email
 
-[Email Digest](/jobs/import/notifications) sends your top matches to you, as
+[Matches by Email](/jobs/import/notifications) sends your top matches to you, as
 often as you like and above a score you pick. If it fills up with jobs you don't
 open, raise the score before you turn it off.

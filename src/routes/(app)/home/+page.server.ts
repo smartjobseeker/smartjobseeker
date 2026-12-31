@@ -104,7 +104,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 
 	// The tiles link into the job list and the top five stand for its top, so
 	// both leave out what the list leaves out by default: jobs paying below the
-	// ask, when Match Config says to. See salary/pay-fit-store.ts.
+	// ask, when Job Preferences say to. See salary/pay-fit-store.ts.
 	const payTolerance = matchConfig?.below_ask_tolerance_pct ?? 10;
 	const payShown = payFilterSql(matchConfig?.hide_below_ask ? 'fit' : 'any', payTolerance);
 

@@ -3,7 +3,7 @@
  * job fits what the applicant wants, kept current. `total_score`, which the
  * lists show and sort on, is generated from it and the match score.
  *
- * Worked out in code (`#lib/preference-fit.ts`) from Match Config, the stored
+ * Worked out in code (`#lib/preference-fit.ts`) from Job Preferences, the stored
  * pay ratio, the profile's address and the posting, so a changed preference
  * reorders the list at once and costs no model call. The same shape as
  * pay-fit-store.ts, for the same reasons.

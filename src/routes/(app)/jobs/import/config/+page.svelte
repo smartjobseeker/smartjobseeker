@@ -221,7 +221,7 @@
 </script>
 
 <svelte:head>
-	<title>Match Config - Smart Job Seeker</title>
+	<title>Job Preferences - Smart Job Seeker</title>
 </svelte:head>
 
 <div
@@ -521,7 +521,7 @@
 		<ToggleSwitch
 			bind:checked={hideBelowAsk}
 			label="Hide jobs that pay below my ask"
-			description="Compares the most a job says it pays with your ask: a salary with your salary, a freelance or contract rate with your rate. Applies to the job list, Home and the email digest, though not to jobs you saved or hid; the list's Pay filter can still show them. Jobs that don't say what they pay are always shown."
+			description="Compares the most a job says it pays with your ask: a salary with your salary, a freelance or contract rate with your rate. Applies to the job list, Home and your matches by email, though not to jobs you saved or hid; the list's Pay filter can still show them. Jobs that don't say what they pay are always shown."
 		/>
 		<p class="mt-3 text-xs text-[var(--dash-text-muted)]">
 			{#if asksText}

@@ -606,7 +606,7 @@ describe('job detail page', () => {
 		await b.page.waitForLoadState('networkidle');
 
 		// The first job's own link: the page and each card's score link to the
-		// Match Config too, which also starts with /jobs/.
+		// Job Preferences too, which also starts with /jobs/.
 		const jobLink = b.page
 			.locator('main [data-job-id] a[href^="/jobs/"]:not([href^="/jobs/import/"])')
 			.first();

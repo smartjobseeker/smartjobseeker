@@ -25,7 +25,7 @@ Set a different ask, in its own currency, for a region where pay is different.
 An application's **Salary** tab shows whether your ask sits within, above or
 below the posting's range, across currencies and periods, and offers the ask
 worked out for that job in one click. Your asks can also hide jobs that pay
-below them ([Matching & alerts](/guide/matching#pay)).
+below them ([Matching & emails](/guide/matching#pay)).
 
 > **A job that pays below your ask gets a lower match score.** One that doesn't
 > state its pay loses a little. See [what the score is made

@@ -141,7 +141,7 @@
 	{/if}
 </div>
 
-<!-- Pay: follows Match Config unless the URL says otherwise -->
+<!-- Pay: follows Job Preferences unless the URL says otherwise -->
 <div class="relative" data-dropdown="pay">
 	<button
 		type="button"
@@ -201,7 +201,7 @@
 						href={resolve('/(app)/jobs/import/config')}
 						class="text-[var(--dash-primary)] hover:underline"
 					>
-						Match Config
+						Job Preferences
 					</a>.
 				{:else}
 					Set an ask on

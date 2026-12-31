@@ -71,7 +71,7 @@ const { MATCH_CONFIG_CAPABILITIES } = await import('../match-config-capability')
 const def = MATCH_CONFIG_CAPABILITIES.edit_match_config;
 
 const ACTOR = { profileId: 3, isStaff: false };
-const TARGET = { id: 7, label: 'your Match Config' };
+const TARGET = { id: 7, label: 'your Job Preferences' };
 
 beforeEach(() => {
 	written.length = 0;

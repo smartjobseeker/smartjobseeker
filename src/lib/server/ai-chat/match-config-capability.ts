@@ -52,10 +52,10 @@ export const MATCH_CONFIG_CAPABILITY_NAMES: MatchConfigCapability[] = ['edit_mat
 /**
  * What the card and the prompt call it.
  *
- * Named as the sidebar names the page, so that "I can change your Match Config"
- * and "open Match Config" point at the same thing.
+ * Named as the sidebar names the page, so that "I can change your Job Preferences"
+ * and "open Job Preferences" point at the same thing.
  */
-const LABEL = 'your Match Config';
+const LABEL = 'your Job Preferences';
 
 /** The wire names, prefixed. See `fields` for why. */
 const FIELD = {

@@ -4,7 +4,7 @@
  * The match score answers the second question only: it reads the profile, never
  * pay, and hardly looks at place. So a perfect skill match at a third of
  * someone's rate stood at 100%, above the jobs they would take. The preference
- * fit is the other half, worked out in code from Match Config, Salary Prep and
+ * fit is the other half, worked out in code from Job Preferences, Salary Prep and
  * the posting (server/job/preference-fit-store.ts), and the total a list shows
  * and sorts on is one times the other: `job_matches.total_score`.
  *

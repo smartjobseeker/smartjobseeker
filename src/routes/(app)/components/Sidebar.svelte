@@ -130,7 +130,7 @@
 				// match decides what the list, Home and the digest show, not what
 				// gets imported. The route keeps its old path.
 				{
-					label: 'Match Config',
+					label: 'Job Preferences',
 					href: '/jobs/import/config',
 					icon: faSliders
 				}
@@ -231,7 +231,7 @@
 				},
 				// A notification setting, so here; the route stays under Job Import.
 				{
-					label: 'Email Digest',
+					label: 'Matches by Email',
 					href: '/jobs/import/notifications',
 					icon: faEnvelope
 				},
@@ -367,7 +367,7 @@
 
 	/**
 	 * The one link the current page belongs to: of the links that cover it, the
-	 * one with the longest path. So /jobs/import/config is Match Config's, not
+	 * one with the longest path. So /jobs/import/config is Job Preferences', not
 	 * Job Import's, and /jobs/import/tasks/5 is Job Import's, not Jobs'.
 	 */
 	let activeHref = $derived.by(() => {

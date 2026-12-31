@@ -125,6 +125,6 @@
 		href={resolve('/(app)/jobs/import/config')}
 		class="mt-3 inline-block text-xs text-[var(--dash-primary)] hover:underline"
 	>
-		Match Config
+		Job Preferences
 	</a>
 </div>

@@ -93,7 +93,7 @@ export {
 } from './tools/upload-tools';
 
 /** Where the match preferences are seen and edited by hand. */
-const MATCH_CONFIG_PAGE = { name: 'Match Config', path: '/jobs/import/config' };
+const MATCH_CONFIG_PAGE = { name: 'Job Preferences', path: '/jobs/import/config' };
 
 export { sectionFor };
 

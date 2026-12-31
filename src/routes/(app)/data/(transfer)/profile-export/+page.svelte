@@ -50,8 +50,8 @@
 	// A settings file is made as it downloads, from these.
 	let settingsParts = $state([
 		{ key: 'tasks', label: 'Import tasks', on: true },
-		{ key: 'match', label: 'Match preferences', on: true },
-		{ key: 'digest', label: 'Email digest', on: true },
+		{ key: 'match', label: 'Job preferences', on: true },
+		{ key: 'digest', label: 'Matches by email', on: true },
 		{ key: 'salary', label: 'Salary expectations', on: true },
 		{ key: 'directives', label: 'Directives', on: true }
 	]);

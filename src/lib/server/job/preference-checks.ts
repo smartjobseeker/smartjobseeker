@@ -1,5 +1,5 @@
 /**
- * A job against the standing preferences of Match Config that have a yes or no
+ * A job against the standing preferences of Job Preferences that have a yes or no
  * answer: work arrangement, employment type and experience level.
  *
  * Two readers. The matcher refuses an imported job that misses one

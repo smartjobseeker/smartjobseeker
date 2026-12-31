@@ -120,7 +120,7 @@
 			class="flex items-center gap-1.5 px-2 py-2.5 text-sm whitespace-nowrap text-[var(--dash-text-secondary)] transition-colors hover:text-[var(--dash-primary)]"
 		>
 			<FontAwesomeIcon icon={faSliders} class="h-3.5 w-3.5" />
-			Match Config
+			Job Preferences
 		</a>
 	{/snippet}
 	<div class="space-y-6">

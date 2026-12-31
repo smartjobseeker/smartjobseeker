@@ -75,7 +75,7 @@ async function runEmailDigestCycle(rt: WorkerRuntime, failed: ReportFailure): Pr
 
 			try {
 				// New matches above the minimum score since the last digest, less any
-				// paying below the ask when Match Config says so (counted, not dropped
+				// paying below the ask when Job Preferences say so (counted, not dropped
 				// silently: the email says how many it left out).
 				const { jobs: digestJobs, belowAsk } = await loadDigestMatches(profile.id, {
 					minScore,

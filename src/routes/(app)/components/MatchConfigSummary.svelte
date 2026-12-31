@@ -34,18 +34,18 @@
 
 <div>
 	<div class="mb-3 flex items-center justify-between">
-		<h3 class="text-base font-semibold text-[var(--dash-text)]">Match Config</h3>
+		<h3 class="text-base font-semibold text-[var(--dash-text)]">Job Preferences</h3>
 		<a
 			href={resolve('jobs/import/config')}
 			class="text-sm text-[var(--dash-primary)] hover:underline"
 		>
-			{isConfigured ? 'Edit' : 'Configure'}
+			{isConfigured ? 'Edit' : 'Set up'}
 		</a>
 	</div>
 	<Card padding="md">
 		{#if !isConfigured}
 			<p class="text-xs text-[var(--dash-text-secondary)]">
-				No match config set yet. Configure what types of jobs you're looking for.
+				No job preferences set yet. Choose what types of jobs you're looking for.
 			</p>
 		{:else}
 			<div class="space-y-3 text-xs">

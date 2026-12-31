@@ -68,7 +68,7 @@
 						href={resolve('/(app)/jobs/import/config')}
 						class="text-[var(--dash-primary)] hover:underline"
 					>
-						Match Config
+						Job Preferences
 					</a>)
 				</span>
 			{/if}

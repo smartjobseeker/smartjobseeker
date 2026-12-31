@@ -206,7 +206,7 @@
 	);
 
 	async function sendDigestNow() {
-		if (!confirm('Send email digest now?')) return;
+		if (!confirm('Send your top matches now?')) return;
 		sendingNow = true;
 		digestError = '';
 		sendNowResult = null;
@@ -272,15 +272,15 @@
 </script>
 
 <svelte:head>
-	<title>Email Digest - Smart Job Seeker</title>
+	<title>Top Matches by Email - Smart Job Seeker</title>
 </svelte:head>
 
 <Card padding="lg">
 	<div class="space-y-5" style="max-width: 400px;" use:armOn={digestField.arm}>
 		<ToggleSwitch
 			bind:checked={digestEnabled}
-			label="Email digest"
-			description="Send periodic emails with your top job matches"
+			label="Top matches by email"
+			description="Get your best new jobs in your inbox, as often as you like"
 		/>
 
 		{#if digestEnabled}
@@ -356,7 +356,7 @@
 					</a>
 				</p>
 				<p class="mt-1 text-xs text-[var(--dash-text-secondary)]">
-					The digest goes to your account's email address.
+					They go to your account's email address.
 				</p>
 			</div>
 
@@ -441,7 +441,7 @@
 				</p>
 			</div>
 
-			<!-- Pay: Match Config's setting, said here because it decides what the email leaves out -->
+			<!-- Pay: Job Preferences' setting, said here because it decides what the email leaves out -->
 			<div>
 				<p class="mb-1.5 text-sm font-medium text-[var(--dash-text)]">Pay</p>
 				<p class="text-xs text-[var(--dash-text-muted)]">
@@ -457,7 +457,7 @@
 						href={resolve('/(app)/jobs/import/config')}
 						class="text-[var(--dash-primary)] hover:underline"
 					>
-						Match Config
+						Job Preferences
 					</a>.
 				</p>
 			</div>

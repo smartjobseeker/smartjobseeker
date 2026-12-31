@@ -170,7 +170,7 @@ export function parsePayFilterMode(raw: string | null | undefined): PayFilterMod
 	return PAY_FILTER_MODES.find((mode) => mode === raw) ?? null;
 }
 
-/** A profile's standing choice, from Match Config, and whether it has an ask to apply it with. */
+/** A profile's standing choice, from Job Preferences, and whether it has an ask to apply it with. */
 export type PayFilterSetting = {
 	hideBelowAsk: boolean;
 	tolerancePct: number;
@@ -249,7 +249,7 @@ export function payFilterJobSql(
 	return mode === 'fit' ? sql`NOT ${below}` : below;
 }
 
-/** The tolerances Match Config offers, in percent below the ask. */
+/** The tolerances Job Preferences offer, in percent below the ask. */
 export const BELOW_ASK_TOLERANCE_OPTIONS = [0, 5, 10, 15, 20, 30] as const;
 
 /**

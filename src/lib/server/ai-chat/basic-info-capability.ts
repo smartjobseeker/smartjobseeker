@@ -185,7 +185,7 @@ starts from:
 - "profile.looking_for_text" — "Looking for": what they want in their next job,
   a few sentences in the first person, written for employers to read and pasted
   into a job site's own box. No CV prints it. Never guess what they want: write
-  only what they told you or what their match settings say.
+  only what they told you or what their job preferences say.
 
 Each is the default wording. A CV version can print one of their alternative
 wordings instead, picked on that version's page in Resumes & CVs

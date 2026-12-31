@@ -25,8 +25,8 @@
 
 	const parts = $derived(
 		[
-			{ name: 'applyMatchConfig', label: 'Match preferences', present: !!contents.match_config },
-			{ name: 'applyEmailDigest', label: 'Email digest', present: !!contents.email_digest },
+			{ name: 'applyMatchConfig', label: 'Job preferences', present: !!contents.match_config },
+			{ name: 'applyEmailDigest', label: 'Matches by email', present: !!contents.email_digest },
 			{ name: 'applySalary', label: 'Salary expectations', present: !!contents.salary },
 			{
 				name: 'applyDirectives',

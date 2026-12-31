@@ -518,7 +518,7 @@
 				description={hasActiveFilters
 					? 'No applications match your current filters.'
 					: (EMPTY_DESCRIPTIONS[data.currentGroup] ??
-						'Your job applications will appear here. Start by applying to jobs from the matches page.')}
+						'Your job applications will appear here. Start by applying to a job from your Jobs page.')}
 			/>
 		{:else}
 			{#if selecting}

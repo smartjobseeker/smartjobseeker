@@ -507,7 +507,7 @@
 						</p>
 					{/if}
 					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Used for email digest scheduling. Applies to all your profiles.
+						Used to time your matches by email. Applies to all your profiles.
 					</p>
 				</div>
 
