@@ -4,8 +4,8 @@
  * moving, a run that has hung for three hours, every scheduled run failing on
  * our side, a matcher loop that stopped scoring, a nightly clean-up or account
  * erasure that failed and was only logged, the LLM bill heading for the
- * daily cap, a provider refusing calls over its own bill, or a job site whose
- * search form keeps refusing a filter. Those are what this checks, every few minutes, from inside the worker.
+ * daily cap, a provider refusing calls over its own bill, a job site whose
+ * search form keeps refusing a filter, or one whose jobs can't be read any more. Those are what this checks, every few minutes, from inside the worker.
  *
  * What it cannot see is itself: a dead worker, or a dead box, runs no
  * watchdog. That is /api/health's job, read by something outside (see
@@ -39,6 +39,7 @@ import { AUTH_SETUP_FAILURE_KINDS } from '#lib/import-tasks/failure-kinds.ts';
 import type { FailingJob } from '#lib/server/worker/periodic-jobs.ts';
 import { filterLabel } from '#lib/import-tasks/filter-outcome.ts';
 import { type FilterMiss, readFilterMisses } from '#lib/server/import-runs/filter-outcome.ts';
+import { readSitesNotRead, type UnreadSite } from '#lib/server/import-runs/unread-jobs.ts';
 import { sendOpsNotice, type OpsNotice } from './notify';
 
 /** How often the worker runs a check. */
@@ -80,6 +81,8 @@ export interface Signals {
 	failingJobs?: FailingJob[];
 	/** Filters the job sites' search forms would not take. */
 	filterMisses?: FilterMiss[];
+	/** Job sites where imports open jobs and can't read them. */
+	sitesNotRead?: UnreadSite[];
 }
 
 export interface Thresholds {
@@ -101,6 +104,9 @@ const DEFAULT_MATCHER_SILENT_MIN = 15;
 
 /** One miss is often a popup that opened late. */
 const DEFAULT_FILTER_MISS_RUNS = 3;
+
+/** One such run can be a slow evening at the site. */
+const NOT_READ_RUNS = 2;
 
 /**
  * Queues that are filled in one go and worked off over hours. The nightly
@@ -264,6 +270,15 @@ export function evaluateSignals(
 		});
 	}
 
+	for (const site of s.sitesNotRead ?? []) {
+		if (site.inARow < NOT_READ_RUNS) continue;
+		alerts.push({
+			key: `jobs-unread:${site.platformId}`,
+			summary: `Imports from ${site.platformName} can't read most jobs`,
+			detail: `The last ${site.inARow} runs opened jobs and could not read most of them. The site has probably changed its job page. The runs bring in few jobs or none until it is fixed.`
+		});
+	}
+
 	const { spentUsd, limitUsd } = s.llm;
 	if (limitUsd > 0) {
 		if (spentUsd >= limitUsd) {
@@ -395,11 +410,19 @@ export async function collectSignals(
 		console.warn('[Ops] Could not read the missed filters:', err);
 	}
 
+	let sitesNotRead = previous?.sitesNotRead;
+	try {
+		sitesNotRead = await readSitesNotRead();
+	} catch (err) {
+		console.warn('[Ops] Could not read the sites that are not read:', err);
+	}
+
 	const stuckRow = stuck.rows[0];
 	return {
 		queues,
 		matcherBeatMin,
 		filterMisses,
+		sitesNotRead,
 		stuckRuns: {
 			count: Number(stuckRow?.count ?? 0),
 			oldestMin: stuckRow?.oldest_min == null ? null : Number(stuckRow.oldest_min)

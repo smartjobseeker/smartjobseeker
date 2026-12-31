@@ -96,7 +96,11 @@ export const FAILURE_KINDS = [
 	 *  owner's imports only: the desktop app and older images can't keep other
 	 *  people's out of the owner's network (SEC-077). A person has to choose
 	 *  another device, or its owner to update it. */
-	'device_owner_only'
+	'device_owner_only',
+	/** The run finished, but could not read most of the jobs it opened
+	 *  (`unread-jobs.ts`). The one kind on a run that ended `partial`: the jobs
+	 *  it did read are kept. */
+	'jobs_unreadable'
 ] as const;
 
 export type FailureKind = (typeof FAILURE_KINDS)[number];
