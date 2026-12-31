@@ -5,7 +5,7 @@
  * account, so a run that broke off, or people who signed up since, need only
  * another press of the button.
  */
-import { and, eq, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, or, type SQL } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	notifications,
@@ -126,19 +126,20 @@ export function textProblem(text: NoticeText): string | null {
 	return null;
 }
 
+const columns = (text: NoticeText) => ({
+	subject: text.subject.trim(),
+	text: text.text.replace(/\r\n?/g, '\n').trim(),
+	app_title: text.appTitle.trim(),
+	app_message: text.appMessage.trim()
+});
+
 /** Keep the admin's text. Refused once it is approved: some have that text already. */
 export async function saveNoticeText(key: string, text: NoticeText): Promise<Outcome> {
 	const problem = textProblem(text);
 	if (problem) return refuse(problem);
 	if (!prepared(key)) return refuse('This message is no longer there.');
 
-	const values = {
-		subject: text.subject.trim(),
-		text: text.text.replace(/\r\n?/g, '\n').trim(),
-		app_title: text.appTitle.trim(),
-		app_message: text.appMessage.trim(),
-		date_updated: new Date()
-	};
+	const values = { ...columns(text), date_updated: new Date() };
 	const saved = await db
 		.insert(service_notices)
 		.values({ key, ...values })
@@ -170,12 +171,19 @@ export async function sendTest(
 /**
  * Approve the text and send it to everyone who doesn't have it. Returns once it
  * has started: `finished` is for whoever wants to wait.
+ *
+ * `text` is what the admin had in front of them. It is stored in the statement
+ * that approves it, so nobody else's edit can get in between. Without it the
+ * message went out before, and goes on in the text it had.
  */
 export async function sendToEveryone(
 	key: string,
-	adminId: string
+	adminId: string,
+	text: NoticeText | null
 ): Promise<Outcome & { finished?: Promise<void> }> {
 	if (!prepared(key)) return refuse('This message is no longer there.');
+	const problem = text && textProblem(text);
+	if (problem) return refuse(problem);
 	if (sending.has(key)) return refuse('This message is being sent already.');
 	sending.add(key);
 
@@ -184,10 +192,16 @@ export async function sendToEveryone(
 		[row] = await db
 			.update(service_notices)
 			.set({
-				approved_at: sql`coalesce(${service_notices.approved_at}, now())`,
-				approved_by: sql`coalesce(${service_notices.approved_by}, ${adminId})`
+				...(text && { ...columns(text), approved_by: adminId, approved_at: new Date() }),
+				date_updated: new Date()
 			})
-			.where(and(eq(service_notices.key, key), isNull(service_notices.live_at)))
+			.where(
+				and(
+					eq(service_notices.key, key),
+					isNull(service_notices.live_at),
+					text ? isNull(service_notices.approved_at) : isNotNull(service_notices.approved_at)
+				)
+			)
 			.returning();
 	} finally {
 		if (!row) sending.delete(key);
@@ -254,13 +268,31 @@ async function deliverTo(
 			text: notice.text,
 			fingerprint: notice.key
 		});
-		await db.update(service_notice_deliveries).set({ mailed_at: new Date() }).where(theirs);
 	} catch (e) {
 		// The next one may well get through. This one is tried again with the next press.
 		await db
 			.update(service_notice_deliveries)
 			.set({ claimed_at: null, error: e instanceof Error ? e.message.slice(0, 500) : String(e) })
 			.where(theirs);
+		return;
+	}
+	// The mail is out, so from here nothing may read as "not reached": they would
+	// get it again with the next press.
+	await markMailed(theirs);
+}
+
+const MARK_TRIES = 5;
+
+async function markMailed(theirs: SQL | undefined): Promise<void> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			await db.update(service_notice_deliveries).set({ mailed_at: new Date() }).where(theirs);
+			return;
+		} catch (e) {
+			// Ends the whole run: with the database gone nobody else can be marked either.
+			if (attempt === MARK_TRIES) throw e;
+			await new Promise((resolve) => setTimeout(resolve, PAUSE_MS * 2 ** attempt));
+		}
 	}
 }
 

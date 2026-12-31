@@ -19,10 +19,12 @@ vi.unmock('#lib/tools/get-env.ts');
 
 const mails: { to: string; subject: string; text: string }[] = [];
 const unreachable = new Set<string>();
+let meanwhile: null | (() => Promise<unknown>) = null;
 vi.mock('#lib/server/email/index.ts', () => ({
 	sendEmail: async (mail: { to: string; subject: string; text: string }) => {
 		if (unreachable.has(mail.to)) throw new Error('The provider refused it');
 		mails.push(mail);
+		await meanwhile?.();
 		return {};
 	}
 }));
@@ -85,6 +87,7 @@ describeDb('a prepared message to everyone', () => {
 		vi.stubEnv('NODE_ENV', 'production');
 		mails.length = 0;
 		unreachable.clear();
+		meanwhile = null;
 		await client.query(
 			'DELETE FROM service_notices; DELETE FROM notifications; DELETE FROM capability_edits'
 		);
@@ -105,8 +108,9 @@ describeDb('a prepared message to everyone', () => {
 	});
 
 	const state = async () => delivery.noticeState(notices.readNotices()[0], 'admin');
-	const send = async () => {
-		const outcome = await delivery.sendToEveryone(key, 'admin');
+	/** The first press carries the text; after it the message goes on in that one. */
+	const send = async (text: typeof TEXT | null = null) => {
+		const outcome = await delivery.sendToEveryone(key, 'admin', text);
 		if ('finished' in outcome) await outcome.finished;
 		return outcome.ok;
 	};
@@ -128,7 +132,7 @@ describeDb('a prepared message to everyone', () => {
 	it('goes out once to each, with a notification, in the text the admin left', async () => {
 		await delivery.saveNoticeText(key, TEXT);
 		// Two presses at once, and one afterwards.
-		await Promise.all([send(), send()]);
+		await Promise.all([send(TEXT), send(TEXT)]);
 		await send();
 		expect(mails.map((mail) => mail.to).sort()).toEqual([
 			'admin@acme.io',
@@ -146,14 +150,26 @@ describeDb('a prepared message to everyone', () => {
 			`INSERT INTO service_notice_deliveries (notice_key, user_id, claimed_at) VALUES ($1, 'alex', now())`,
 			[key]
 		);
-		await send();
+		await send(TEXT);
 		expect(mails.map((mail) => mail.to)).not.toContain('alex@acme.io');
+	});
+
+	it('is not mailed again when another server was done with someone long ago', async () => {
+		await delivery.saveNoticeText(key, TEXT);
+		meanwhile = () =>
+			client.query(
+				`INSERT INTO service_notice_deliveries (notice_key, user_id, claimed_at, mailed_at)
+				 SELECT $1, id, now() - interval '1 hour', now() FROM users ON CONFLICT DO NOTHING`,
+				[key]
+			);
+		await send(TEXT);
+		expect(mails).toHaveLength(1);
 	});
 
 	it('tries again only those it did not reach, and notifies them once', async () => {
 		await delivery.saveNoticeText(key, TEXT);
 		unreachable.add('alex@acme.io');
-		await send();
+		await send(TEXT);
 		expect(await state()).toMatchObject({
 			status: 'partly',
 			left: 1,
@@ -166,9 +182,40 @@ describeDb('a prepared message to everyone', () => {
 		expect(await count('notifications')).toBe(3);
 	});
 
+	it('goes out in the text its sender saw, whatever another admin saved', async () => {
+		await delivery.saveNoticeText(key, TEXT);
+		await delivery.saveNoticeText(key, { ...TEXT, subject: 'Of another admin' });
+		await send(TEXT);
+		expect(new Set(mails.map((mail) => mail.subject))).toEqual(new Set(['A change']));
+		expect(await send({ ...TEXT, subject: 'Again' })).toBe(false);
+		expect(mails).toHaveLength(3);
+	});
+
+	it('does not go out without a text while nobody approved it', async () => {
+		await delivery.saveNoticeText(key, TEXT);
+		expect(await send()).toBe(false);
+		expect(mails).toEqual([]);
+	});
+
+	it('is not mailed again when it could not be written down that it went out', async () => {
+		await delivery.saveNoticeText(key, TEXT);
+		await client.query(`
+			CREATE SEQUENCE marks;
+			CREATE FUNCTION refuse_mark() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN IF nextval('marks') <= 2 THEN RAISE 'the database is away'; END IF; RETURN NEW; END $$;
+			CREATE TRIGGER refuse BEFORE UPDATE OF mailed_at ON service_notice_deliveries
+				FOR EACH ROW EXECUTE FUNCTION refuse_mark();
+		`);
+		await send(TEXT);
+		await client.query('DROP TRIGGER refuse ON service_notice_deliveries');
+		await send();
+		expect(mails).toHaveLength(3);
+		expect(await state()).toMatchObject({ status: 'sent', left: 0, failed: [] });
+	});
+
 	it('keeps its text once it went out', async () => {
 		await delivery.saveNoticeText(key, TEXT);
-		await send();
+		await send(TEXT);
 		expect(await delivery.saveNoticeText(key, { ...TEXT, subject: 'Other' })).toMatchObject({
 			ok: false
 		});
@@ -204,7 +251,7 @@ describeDb('a prepared message to everyone', () => {
 
 		expect(await delivery.putLive(key, 'admin')).toMatchObject({ ok: false });
 		await delivery.saveNoticeText(key, TEXT);
-		await send();
+		await send(TEXT);
 		expect(await notices.changeIsLive('field-history')).toBe(false);
 
 		expect(await delivery.putLive(key, 'admin')).toEqual({ ok: true });
@@ -212,6 +259,9 @@ describeDb('a prepared message to everyone', () => {
 		await editEverything();
 		expect(await count('capability_edits')).toBe(3);
 		expect((await state()).status).toBe('live');
+		// Nor does it go out once more, to someone who signed up since.
+		await client.query(`DELETE FROM service_notice_deliveries WHERE user_id = 'alex'`);
+		expect(await send()).toBe(false);
 	});
 
 	it('goes on recording what was recorded before', async () => {
@@ -223,13 +273,20 @@ describeDb('a prepared message to everyone', () => {
 			{ summary: 'Old' }
 		);
 		await sections.logChange(
+			{ profileId: PROFILE, source: 'ui' },
+			'add_certificate_skill',
+			{ id: 1, label: 'Go' },
+			{ name: 'Go' },
+			{}
+		);
+		await sections.logChange(
 			{ profileId: PROFILE, source: 'chat' },
 			'edit_skill',
 			{ id: 1, label: 'Go' },
 			{ name: 'Go' },
 			{ name: 'Golang' }
 		);
-		expect(await count('capability_edits')).toBe(2);
+		expect(await count('capability_edits')).toBe(3);
 	});
 
 	it('holds nothing without a message, nor on a developer’s machine', async () => {

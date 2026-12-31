@@ -34,7 +34,11 @@ function readText(form: FormData): NoticeText | null {
  */
 function button(
 	done: string,
-	run: (key: string, admin: { id: string; email: string }) => Promise<Outcome>
+	run: (
+		key: string,
+		admin: { id: string; email: string },
+		text: NoticeText | null
+	) => Promise<Outcome>
 ) {
 	return async ({ request, locals }: { request: Request; locals: App.Locals }) => {
 		const form = await request.formData();
@@ -49,7 +53,7 @@ function button(
 			if (!saved.ok) return refused(saved.error);
 		}
 		try {
-			const result = await run(key, { id: locals.user!.id, email: locals.user!.email });
+			const result = await run(key, { id: locals.user!.id, email: locals.user!.email }, text);
 			return result.ok ? { key, done } : refused(result.error);
 		} catch (e) {
 			return fail(502, { key, error: e instanceof Error ? e.message : 'It did not work.' });
@@ -60,8 +64,8 @@ function button(
 export const actions: Actions = adminActions({
 	save: button('Saved.', async () => ({ ok: true })),
 	test: button('Sent to your own address.', (key, admin) => sendTest(key, admin)),
-	send: button('', async (key, admin) => {
-		const { finished: _finished, ...outcome } = await sendToEveryone(key, admin.id);
+	send: button('', async (key, admin, text) => {
+		const { finished: _finished, ...outcome } = await sendToEveryone(key, admin.id, text);
 		return outcome as Outcome;
 	}),
 	live: button('', (key, admin) => putLive(key, admin.id))
