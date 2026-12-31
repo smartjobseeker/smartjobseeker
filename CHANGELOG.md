@@ -5,6 +5,69 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.77.0] - 2026-12-31
+
+135 commits since v0.76.0.
+
+### Added
+
+- Profile texts keep older versions, so you can go back to an earlier wording of highlights, achievements, language names, role project texts and the other profile pages.
+- Profile text fields keep a history, and Undo stays available after a save until you leave the page.
+- Each other profile can be set to print on the resume, the cv or both.
+- Highlights and skills save as you type, and the highlights page is linked from Portfolio Site.
+- Translations and alternative wordings have older versions and Undo.
+- Texts can be reordered as the cards they are, and "Ask for changes" sits on the version it concerns.
+- A version's text shows without waiting for the editor.
+- Applications show an activity timeline, both sides of the pay (with the agreed one correctable), and the day you applied (which you can correct).
+- Applications show one list of what is on a job's documents, a tailored resume is the one in use, and a resume due for tailoring again says why.
+- Applications can change a job's resume on the document itself, show or hide contact details per job, and switch version in one click.
+- Applications have a done button beside the next step and an edit button for each status step.
+- Import: add a task by picking a site, see the site behind an address before adding it, and see which import is running with an offer to retry.
+- Import: stop your own import while it holds the browser, and get told when the usage has run out.
+- Data: one form to export with, and one place to import any file.
+- Matching: columns for preference fit and total score, and the match score is weighted by how well a job fits what you want.
+- Jobs: staff see a job's history as one list.
+- Assistant greets an empty chat with questions to start from.
+- Devices: sjs-browser is pulled from ghcr.io/smartjobseeker.
+
+### Changed
+
+- Matches by Email moved to Job Search, the digest is now called Top Matches by Email, Match Config is now Job Preferences, and "Not interested" is now Hide.
+- The Ask AI button in the menu stands out more, and the menu closes when the logo opens it.
+- Settings: the consent box asks before it changes, and three settings are explained more plainly.
+- The anonymous switch sits at the end of the contents and asks before it replaces a stored PDF.
+- The freelance equivalent moved off the salary tab.
+- Import tasks have their settings and browser on their own page, and the import comes first.
+- Profile history clearing and the cleanup of old edits now only touch texts.
+- Legal: the page says how long earlier texts of a profile are kept, and in full what the page statistics record.
+
+### Fixed
+
+- Clearing history erases a text wherever the log still holds it, and renames pictures, links and deleted entries as well.
+- Autosave runs one save at a time per field, keeps a refused text with its field, and keeps more versions of a text while it is edited.
+- A deleted version is no longer shown as what was sent.
+- Stored PDFs are taken down when a contact detail is hidden.
+- Hidden details stay hidden when the version that hid them is deleted (SEC-084).
+- Raw HTML after an open tag in markdown stays as text instead of being rendered (SEC-094).
+- A saved link is kept when what is typed over it is not a web address.
+- The applied date is kept when only a note is saved.
+- A hidden role is shown along with what is clicked in it, and a shown role with nothing under it can be hidden again.
+- Import: a posting that was put up twice counts as one job, and postings are recognised by their number and whole link.
+- Import: jobs are read more reliably on job sites, covering long lists read to the end, pagination, job cards without titles, links behind scripts, and titles that are worded differently.
+- Import: jobs with the same title at another company are no longer taken for one another.
+- Import: the schedule comes back once a run gets past the sign-in, and the text of a page in one form is kept.
+- Import: a browser that its person has open is left alone.
+- Import: search keywords fit the site and the title.
+- Matching: a remote job listed for another country is penalised less, and an incomplete Jev answer counts as a failed call.
+- Email: saved digest minimums of 80 and 90 are lowered by 10 points.
+- Export includes the text written for one job.
+- Dark mode: the theme picked in the app applies everywhere, and an imported cv is readable.
+- Icons change after they are drawn, and a version's loading text is shown.
+
+### Removed
+
+- Copying an activity entry to a project.
+
 ## [0.76.0] - 2026-12-29
 
 82 commits since v0.75.0.
