@@ -12,7 +12,8 @@
 	let { notice, result }: Props = $props();
 
 	let busy = $state(false);
-	let asking = $state<'send' | 'live' | null>(null);
+	let asking = $state<'test' | 'send' | 'live' | null>(null);
+	let testButton = $state<HTMLButtonElement>();
 	let sendButton = $state<HTMLButtonElement>();
 	let liveButton = $state<HTMLButtonElement>();
 
@@ -46,7 +47,7 @@
 		'rounded bg-[var(--dash-primary)] px-3 py-2 text-sm text-white hover:bg-[var(--dash-primary-hover)] disabled:opacity-50';
 
 	function confirmed() {
-		const button = asking === 'send' ? sendButton : liveButton;
+		const button = asking && { test: testButton, send: sendButton, live: liveButton }[asking];
 		asking = null;
 		button?.form?.requestSubmit(button);
 	}
@@ -124,7 +125,9 @@
 		<div class="flex flex-wrap items-center gap-2">
 			{#if editable}
 				<button formaction="?/save" disabled={busy} class={quietButton}>Save</button>
-				<button formaction="?/test" disabled={busy} class={quietButton}>Send a test to me</button>
+				<button type="button" disabled={busy} onclick={() => (asking = 'test')} class={quietButton}>
+					Send a test to me
+				</button>
 			{/if}
 			{#if canSend}
 				<button type="button" disabled={busy} onclick={() => (asking = 'send')} class={mainButton}>
@@ -149,11 +152,21 @@
 		</div>
 
 		<!-- Pressed by the question below, so that it posts the form as it stands. -->
+		<button bind:this={testButton} formaction="?/test" hidden aria-hidden="true">Test</button>
 		<button bind:this={sendButton} formaction="?/send" hidden aria-hidden="true">Send</button>
 		<button bind:this={liveButton} formaction="?/live" hidden aria-hidden="true">Live</button>
 	</form>
 </Card>
 
+<ConfirmModal
+	isOpen={asking === 'test'}
+	variant="primary"
+	title="Send a test to yourself?"
+	message="Only you get the mail. Your changes to the text are saved."
+	confirmLabel="Send test"
+	onConfirm={confirmed}
+	onCancel={() => (asking = null)}
+/>
 <ConfirmModal
 	isOpen={asking === 'send'}
 	variant="primary"

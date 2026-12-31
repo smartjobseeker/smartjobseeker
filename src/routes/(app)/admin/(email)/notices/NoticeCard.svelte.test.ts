@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
 import NoticeCard from './NoticeCard.svelte';
 
 type Notice = Parameters<typeof render<typeof NoticeCard>>[1] extends infer P ? P : never;
@@ -57,5 +57,25 @@ describe('the buttons of a message to everyone', () => {
 			return;
 		}
 		expect(buttons(over)).toEqual(expected);
+	});
+});
+
+describe('a button that sends or starts something', () => {
+	it.each([
+		['Send a test to me', 'Send test', '?/test', {}],
+		['Send to 3 people', 'Send', '?/send', {}],
+		['Put it live', 'Put it live', '?/live', { status: 'sent', reached: 3, left: 0 }]
+	])('%s asks first', async (name, confirm, action, over) => {
+		const pressed: (string | null | undefined)[] = [];
+		const submit = vi
+			.spyOn(HTMLFormElement.prototype, 'requestSubmit')
+			.mockImplementation((button) => void pressed.push(button?.getAttribute('formaction')));
+		render(NoticeCard, { notice: notice(over), result: null } as Notice);
+
+		await fireEvent.click(screen.getByRole('button', { name }));
+		expect(pressed).toEqual([]);
+		await fireEvent.click(screen.getAllByRole('button', { name: confirm }).at(-1)!);
+		expect(pressed).toEqual([action]);
+		submit.mockRestore();
 	});
 });
