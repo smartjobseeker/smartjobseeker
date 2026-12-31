@@ -13,18 +13,28 @@ const INTERVAL_MS = 20_000;
 /** Few enough that the list visibly fills in, newest jobs first. */
 const BATCH = 100;
 
-/** A posting that failed this often is left alone until the worker restarts. */
+/**
+ * A posting that failed this often is left alone for a while, so that a few that
+ * always fail don't hold up the rest. Not for good: when Jev is down every
+ * posting fails, and those have to be asked about once it is back.
+ */
 const MAX_TRIES = 3;
+const LEFT_ALONE_MS = 60 * 60 * 1000;
 
 /** One pass: batches until nothing is open or something is wrong. */
 export function avoidedWorkSweep(isRunning: () => boolean) {
-	const tries = new Map<number, number>();
+	const tries = new Map<number, { failed: number; last: number }>();
 
 	return async (reportFailure: ReportFailure): Promise<void> => {
 		while (isRunning()) {
-			const except = [...tries].filter(([, n]) => n >= MAX_TRIES).map(([id]) => id);
+			for (const [id, { last }] of tries) {
+				if (Date.now() - last >= LEFT_ALONE_MS) tries.delete(id);
+			}
+			const except = [...tries].filter(([, t]) => t.failed >= MAX_TRIES).map(([id]) => id);
 			const { judged, failed, error } = await judgeAvoidedWork({ limit: BATCH, except });
-			for (const id of failed) tries.set(id, (tries.get(id) ?? 0) + 1);
+			for (const id of failed) {
+				tries.set(id, { failed: (tries.get(id)?.failed ?? 0) + 1, last: Date.now() });
+			}
 			if (judged.length > 0) {
 				await refreshPreferenceFit({ matchIds: judged });
 				console.log(`🚫 [Avoided work] Checked ${judged.length} job(s)`);

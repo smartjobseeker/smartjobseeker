@@ -51,14 +51,18 @@ it('stops for this round on a failure, keeping what it did get', async () => {
 	expect(failure).toHaveBeenCalledOnce();
 });
 
-it('leaves a job alone after three failures', async () => {
+it('leaves a job alone after three failures, for an hour', async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
 	const sweep = avoidedWorkSweep(() => true);
 	for (let i = 0; i < 3; i++) {
 		results.push(down([7]));
 		await sweep(vi.fn());
 	}
 	await sweep(vi.fn());
-	expect(scopes.map((s) => s.except)).toEqual([[], [], [], [7]]);
+	vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+	await sweep(vi.fn());
+	vi.useRealTimers();
+	expect(scopes.map((s) => s.except)).toEqual([[], [], [], [7], []]);
 });
 
 it('asks nothing once the worker is stopping', async () => {

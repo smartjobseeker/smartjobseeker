@@ -17,7 +17,7 @@ vi.unmock('#lib/tools/get-env.ts');
 
 /** What was asked: the job's title and the kinds. */
 const asked: { title: string; kinds: string[] }[] = [];
-const jev = { fails: [] as string[] };
+const jev = { fails: [] as string[], meanwhile: null as null | (() => Promise<unknown>) };
 
 vi.mock('#lib/server/llm/typesafe.ts', () => ({
 	isOversize: () => false,
@@ -29,6 +29,7 @@ vi.mock('#lib/server/llm/typesafe.ts', () => ({
 		const kinds = Object.values(request.questions).map((q) => q.instructions.split('"')[1]);
 		asked.push({ title, kinds });
 		if (jev.fails.includes(title)) throw new Error('no answer');
+		await jev.meanwhile?.();
 		return {
 			answers: Object.fromEntries(
 				kinds.map((kind, i) => [`q${i}`, { noul: title.includes(kind) ? 0.9 : 0.1 }])
@@ -117,6 +118,7 @@ describeDb("work they don't want", () => {
 	beforeEach(() => {
 		asked.length = 0;
 		jev.fails = [];
+		jev.meanwhile = null;
 		for (const account of Object.keys(counts)) delete counts[account];
 	});
 
@@ -187,6 +189,63 @@ describeDb("work they don't want", () => {
 		asked.length = 0;
 		expect((await store.judgeAvoidedWork({ limit: 100, except: [2] })).judged).toEqual([]);
 		expect((await store.judgeAvoidedWork({ matchIds: [2] })).judged).toEqual([2]);
+	});
+
+	it('keeps no answer about a posting that was scored anew meanwhile', async () => {
+		await avoid('Fishing');
+		jev.meanwhile = () => client.query('UPDATE job_matches SET avoid_work = NULL WHERE id = 1');
+		expect((await sweep()).judged.sort()).toEqual([2, 3]);
+		jev.meanwhile = null;
+		asked.length = 0;
+		await sweep();
+		expect(asked.map((a) => a.title)).toEqual(['Defence engineer']);
+	});
+
+	it.each([
+		['is not approved', 'is_approved = false'],
+		['asked to be deleted', 'deletion_requested_at = now()'],
+		['is suspended', 'suspended_at = now()'],
+		['was not used for a month', `last_seen_at = now() - interval '31 days'`],
+		['was used lately', `last_seen_at = now() - interval '29 days'`],
+		['is the demo template', 'is_approved = false, is_demo_template = true']
+	])('asks nothing for an account that may cause no spend: one that %s', async (_, set) => {
+		const { getSpendEligibility } = await import('#lib/server/account/spend-eligibility.ts');
+		await client.query('UPDATE job_matches SET avoid_work = NULL');
+		await client.query(`UPDATE users SET ${set}`);
+		try {
+			for (const background of [true, false]) {
+				asked.length = 0;
+				await store.judgeAvoidedWork(background ? { limit: 1 } : { matchIds: [3] });
+				const { allowed } = await getSpendEligibility('alex', { background });
+				expect(asked).toHaveLength(allowed ? 1 : 0);
+				await client.query('UPDATE job_matches SET avoid_work = NULL');
+			}
+		} finally {
+			await client.query(
+				`UPDATE users SET is_approved = true, is_demo_template = false,
+				 deletion_requested_at = NULL, suspended_at = NULL, last_seen_at = NULL`
+			);
+			await sweep();
+		}
+	});
+
+	it('goes on for someone who gets their matches by email', async () => {
+		await client.query('UPDATE job_matches SET avoid_work = NULL');
+		await client.query(`UPDATE users SET last_seen_at = now() - interval '31 days'`);
+		await client.query('UPDATE profiles SET email_digest_enabled = true WHERE id = 404');
+		expect((await sweep()).judged.sort()).toEqual([1, 2, 3]);
+		await client.query('UPDATE users SET last_seen_at = NULL');
+		await client.query('UPDATE profiles SET email_digest_enabled = false');
+	});
+
+	it('does not count a call that got no answer', async () => {
+		await avoid('Knitting');
+		jev.fails = ['Sales engineer'];
+		await sweep();
+		expect(counts).toEqual({ alex: 2 });
+		jev.fails = [];
+		await avoid('Baker');
+		await sweep();
 	});
 
 	it('stops for the day once an account had its share, and counts every call', async () => {

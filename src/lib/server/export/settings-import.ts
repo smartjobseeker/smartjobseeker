@@ -354,7 +354,9 @@ export async function importSettings(
 					: {}),
 				...(typeof mc.remote_abroad === 'boolean' ? { remote_abroad: mc.remote_abroad } : {}),
 				// Likewise the kinds of work they don't want, held to what the page takes.
-				...(avoidWork.success ? { avoid_work: avoidWork.data } : {}),
+				...(avoidWork.success
+					? { avoid_work: avoidWork.data?.length ? avoidWork.data : null }
+					: {}),
 				// Places, added later again. A list that is not places is left out
 				// rather than stored for every reader to trip on.
 				...(PLACES.safeParse(mc.places).success

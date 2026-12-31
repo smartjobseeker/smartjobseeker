@@ -17,6 +17,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { AvoidWorkAnswers } from '#lib/avoid-work.ts';
 import { config } from '#lib/server/config.ts';
+import { mayCauseSpend } from '#lib/server/account/spend-eligibility.ts';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
 import { DailySpendLimitReached } from '#lib/server/llm/spend-limit.ts';
 import { accountsOverAllowance, countChecks } from './avoid-work-allowance.ts';
@@ -67,11 +68,13 @@ async function pending(scope: AvoidWorkScope): Promise<PendingRow[]> {
 			j.title, j.company, j.job_description AS description, j.company_description
 		FROM match_config mc
 		JOIN profiles p ON p.id = mc.profile_id
+		JOIN users u ON u.id = p.user_id
 		JOIN job_matches jm ON jm.profile_id = mc.profile_id
 		JOIN jobs j ON j.id = jm.job_id
 		WHERE mc.avoid_work IS NOT NULL
 		AND ${which}
 		AND ${over.length > 0 ? sql`p.user_id NOT IN (${sqlJoin(over)})` : sql`TRUE`}
+		AND ${mayCauseSpend({ background: !('matchIds' in scope) })}
 		AND jm.skip_reason IS NULL
 		AND j.status != 'archived'
 		AND (
@@ -126,14 +129,18 @@ export async function judgeAvoidedWork(
 	let inARow = 0;
 	const work = async () => {
 		for (let row = queue.shift(); row; row = queue.shift()) {
-			called.push(row.account);
 			try {
 				const answers = await answersFor(row);
-				await queryRawDirect(sql`
+				called.push(row.account);
+				// Not over what changed meanwhile: a job scored anew has another text,
+				// and is asked about again.
+				const stored = await queryRawDirect<{ id: number }>(sql`
 					UPDATE job_matches SET avoid_work = ${JSON.stringify(answers)}::jsonb
 					WHERE id = ${row.id}
+					AND avoid_work IS NOT DISTINCT FROM ${row.held && JSON.stringify(row.held)}::jsonb
+					RETURNING id
 				`);
-				judged.push(row.id);
+				if (stored.length > 0) judged.push(row.id);
 				inARow = 0;
 			} catch (err) {
 				error = err;

@@ -61,6 +61,8 @@ it("brings the kinds of work they don't want, cleaned, and an empty list as none
 	});
 	sets.length = 0;
 	expect(await imported({ avoid_work: null })).toMatchObject({ avoid_work: null });
+	sets.length = 0;
+	expect(await imported({ avoid_work: [] })).toMatchObject({ avoid_work: null });
 });
 
 it.each([
