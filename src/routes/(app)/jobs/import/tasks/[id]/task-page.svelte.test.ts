@@ -150,6 +150,35 @@ it.each([
 	expect(screen.getByRole('button', { name: label })).toBeTruthy();
 });
 
+it.each([true, false])(
+	'offers a schedule after new jobs, unless paused (active: %s)',
+	async (is_active) => {
+		const run = { id: 5, status: 'success', started_at: '2026-01-01', finished_at: '2026-01-01' };
+		show(true, 'success');
+		cleanup();
+		vi.stubGlobal('fetch', async () =>
+			Response.json({
+				status: 'success',
+				runStatus: 'success',
+				runs: [run],
+				logs: [],
+				items: [],
+				stats: { new: 2 },
+				devices: []
+			})
+		);
+		// A feed, which needs no connected device to start.
+		const over = {
+			is_active,
+			search_term: 'python',
+			job_platform: { name: 'Acme', fetch_mode: 'feed' }
+		};
+		render(Page, { props: { data: task(1, 'success', over) } });
+		await screen.findByText(/2 new/);
+		expect(!!screen.queryByRole('button', { name: 'Every week' })).toBe(is_active);
+	}
+);
+
 it('stops asking for the jobs and the log of a run that has ended', async () => {
 	vi.useRealTimers();
 	vi.useFakeTimers();
