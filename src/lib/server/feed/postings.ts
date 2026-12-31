@@ -4,7 +4,7 @@
  */
 import { dbDirect as db, sql } from '#lib/server/db/index.ts';
 import type { ats_postings } from '#lib/server/db/schema.ts';
-import type { ExperienceLevel } from '../ats/types.js';
+import { titleLevelWords } from '../job/title-level.js';
 import type { FeedCriteria, FeedPreferences } from './feed-query.js';
 import { searchWords } from './search-words.js';
 
@@ -47,23 +47,8 @@ function keywordSearch(terms: string) {
 	};
 }
 
-/**
- * Words that say a level in a title, for the feeds that have no field for it.
- * Only the clear ones: "lead" is also in "Lead Generation", and "staff" in
- * "Chief of Staff".
- */
-const LEVEL_WORDS: Partial<Record<ExperienceLevel, string>> = {
-	entry: 'junior or jr or intern or internship or trainee or apprentice or "working student"',
-	mid: 'medior or "mid level"',
-	senior: 'senior or sr'
-};
-/** With one of these a wanted level is in the title after all: "Senior / Lead Engineer". */
-const ALSO_LEVEL: Partial<Record<ExperienceLevel, string>> = {
-	...LEVEL_WORDS,
-	lead: 'lead or principal or staff or head',
-	executive: 'executive or director or chief or vp'
-};
-const NOT_A_LEVEL = '"senior living" or "senior care" or "senior home"';
+/** Any of these words or phrases, as a query. */
+const anyOf = (words: string[]) => asQuery(words.map((word) => `"${word}"`).join(' or '));
 
 /** The postings the match settings leave: see `withPreferences`. */
 function preferred(p: FeedPreferences) {
@@ -81,12 +66,9 @@ function preferred(p: FeedPreferences) {
 	}
 	const levels = p.experienceLevels;
 	if (levels.length) {
-		const others = (Object.keys(LEVEL_WORDS) as ExperienceLevel[])
-			.filter((level) => !levels.includes(level))
-			.map((level) => LEVEL_WORDS[level]!);
-		const wanted = [...levels.map((level) => ALSO_LEVEL[level]!), NOT_A_LEVEL];
+		const { others, keep } = titleLevelWords(levels);
 		const byTitle = others.length
-			? sql`(NOT ${TITLE} @@ ${asQuery(others.join(' or '))} OR ${TITLE} @@ ${asQuery(wanted.join(' or '))})`
+			? sql`(NOT ${TITLE} @@ ${anyOf(others)} OR ${TITLE} @@ ${anyOf(keep)})`
 			: sql`TRUE`;
 		where.push(
 			sql`(p.experience_level IN (${sqlList(levels)}) OR (p.experience_level IS NULL AND ${byTitle}))`
