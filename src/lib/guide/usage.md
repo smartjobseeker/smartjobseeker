@@ -19,6 +19,9 @@ are the same.
 - 1 cent for every 30 seconds of browser time
 - 3 cents more if it had to log in for you
 
+If a run fails, or can't read most of the jobs it opens, you pay only for the
+jobs it brought in.
+
 A run needs at least 15 cents left to start, though it usually costs less.
 
 **Matching.** Importing and matching 100 jobs from your own device comes to

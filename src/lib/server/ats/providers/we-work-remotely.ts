@@ -17,8 +17,9 @@ import type { AtsFetcher, AtsPosting, FetchResult } from '../types.js';
  * of them and is the whole board, and the sweep closes what it no longer
  * lists. The main feed is read too, for a category added after this list.
  *
- * The terms (read 2026-11-14) say nothing about feeds or automated
- * access and ask for no attribution; the text is its posters'. A promoted
+ * Their page about the feeds lets anyone use them, with links back to We Work
+ * Remotely (/remote-job-rss-feed, read 2026-12-31). The terms of their API are
+ * stricter and rule out a job search service, so keep to the feeds. A promoted
  * posting keeps its WWR page as `source_url`, which the job page links next to
  * the platform name, as for Remote OK. No logo.
  *
