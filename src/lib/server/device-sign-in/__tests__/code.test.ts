@@ -6,6 +6,7 @@ import { createHash, createHmac } from 'node:crypto';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { users } from '#lib/server/db/schema.ts';
 
 const insertApiKey = vi.fn();
 let owner: Record<string, unknown> | undefined;
@@ -14,8 +15,10 @@ let asked: SQL | undefined;
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		select: () => ({
-			from: () => ({
+			from: (table: unknown) => ({
 				where: (condition: SQL) => {
+					// The password's own lookup has a database test (code-db.test.ts).
+					if (table !== users) return { limit: async () => [] };
 					asked = condition;
 					return { limit: async () => (owner ? [owner] : []) };
 				}

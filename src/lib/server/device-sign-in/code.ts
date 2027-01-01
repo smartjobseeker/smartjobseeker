@@ -14,9 +14,9 @@
  */
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, isNotNull } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { users } from '#lib/server/db/schema.ts';
+import { accounts, users } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { accountBlock } from '#lib/server/auth/account-block.ts';
 import { TooManyDevices } from '#lib/server/auth/api-key.ts';
@@ -36,13 +36,18 @@ export interface DeviceCode {
 	challenge: string;
 	/** Becomes the device key, through `deviceKeyFor`. */
 	nonce: string;
+	/** When Allow was pressed, in ms. */
+	issued: number;
 }
 
 function hmac(payload: string): string {
 	return createHmac('sha256', getEnv('SJS_AUTH_SECRET')).update(payload).digest('base64url');
 }
 
-export function signDeviceCode(grant: Omit<DeviceCode, 'nonce'>, nowMs = Date.now()): string {
+export function signDeviceCode(
+	grant: Omit<DeviceCode, 'nonce' | 'issued'>,
+	nowMs = Date.now()
+): string {
 	// The name last, since it is the one field that may contain ':'.
 	const payload = [KIND, nowMs, grant.userId, randomUUID(), grant.challenge, grant.name].join(':');
 	return `${Buffer.from(payload).toString('base64url')}.${hmac(payload)}`;
@@ -64,7 +69,7 @@ export function verifyDeviceCode(code: string, nowMs = Date.now()): DeviceCode |
 	if (kind !== KIND || !userId || !nonce || !challenge || !name) return null;
 	if (!Number.isFinite(issued) || issued > nowMs || nowMs - issued > CODE_MAX_AGE_MS) return null;
 
-	return { userId, name, challenge, nonce };
+	return { userId, name, challenge, nonce, issued };
 }
 
 export type DeviceKeyResult =
@@ -98,6 +103,23 @@ export async function redeemDeviceCode(
 		.limit(1);
 	if (!owner || accountBlock(owner, false)) {
 		return { ok: false, status: 403, error: 'This account cannot connect a device right now.' };
+	}
+
+	// A code from before a new password was allowed by whoever had the old one,
+	// and is stored nowhere for the reset to end it.
+	const [passwordSince] = await db
+		.select({ id: accounts.id })
+		.from(accounts)
+		.where(
+			and(
+				eq(accounts.userId, grant.userId),
+				isNotNull(accounts.password),
+				gt(accounts.updatedAt, new Date(grant.issued))
+			)
+		)
+		.limit(1);
+	if (passwordSince) {
+		return { ok: false, status: 401, error: `This sign-in is not valid or has expired. ${AGAIN}` };
 	}
 
 	// Its owner pressed Allow in the app a moment ago, so there is nothing to confirm.

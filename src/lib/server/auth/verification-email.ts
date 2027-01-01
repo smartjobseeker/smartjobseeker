@@ -87,7 +87,7 @@ export function emailChangeNotice(
 			title: 'Your email address is being changed',
 			body: `<p>Someone signed in to your account asked to change its email address to <strong>${escapeHtml(user.email)}</strong>. The change happens when it is confirmed with the link sent to that address.</p>
         <p>If this was you, there is nothing to do here.</p>
-        <p>If it was not, sign in and change your password now, which signs every other device out, and then check the address under Settings.</p>`
+        <p>If it was not, sign in and change your password now, which signs every other browser out, and then check the address under Settings. My Devices and Connected Apps keep working with a new password: disconnect there what isn't yours.</p>`
 		}),
 		// Not one of the kinds that are counted per mailbox: the caller chooses how
 		// many changes there are, and the one that goes unannounced (SEC-014).
