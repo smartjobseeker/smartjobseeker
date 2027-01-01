@@ -7,13 +7,17 @@
  * operator hears of it at half the number and again when it is reached.
  *
  * `SJS_SIGNUPS_PER_DAY` sets the number. Confirmation links asked for again have
- * as many of their own, so the two come to at most twice that in mails.
+ * as many of their own, and so have password resets (20 at least). An account that confirms gets
+ * a welcome, and the operator a note, so a full day comes to five times the number
+ * in mails.
  */
 
 import { APIError } from 'better-auth/api';
 import { sendOpsNotice } from '#lib/server/ops/notify.ts';
 import {
 	confirmResendsRateLimiter,
+	RESETS_PER_DAY,
+	resetMailsRateLimiter,
 	SIGNUPS_PER_DAY,
 	signupNoticeRateLimiter,
 	signupsHalfwayRateLimiter,
@@ -21,6 +25,8 @@ import {
 } from '#lib/server/middleware/rate-limit.ts';
 
 const EVERYONE = 'all';
+
+type Send = () => Promise<{ skipped?: boolean } | object | undefined>;
 
 export const SIGNUPS_FULL_MESSAGE =
 	'We have had a lot of sign-ups today and take no more for the moment. Please try again in a few hours.';
@@ -45,32 +51,48 @@ export async function requireSignupPlace(): Promise<void> {
  * not sent, because its address had too many, leaves the room as it was: otherwise
  * asking again and again for one account would use it up for everybody.
  */
-export async function sendWithinResends(
-	send: () => Promise<{ skipped?: boolean } | object | undefined>
-): Promise<void> {
-	if (!(await confirmResendsRateLimiter.consumeKey(EVERYONE))) {
-		console.warn('[auth] No confirmation link sent again: the number for a day is used up');
-		return;
-	}
-	const sent = await send();
-	if (sent && 'skipped' in sent && sent.skipped) {
-		await confirmResendsRateLimiter.giveBack(EVERYONE);
-	}
+export async function sendWithinResends(send: Send): Promise<void> {
+	await sendWithin(confirmResendsRateLimiter, 'confirmation link sent again', send);
 }
 
-/** Once a day for each of the two. Never in the way of the sign-up itself. */
-async function tell(state: 'halfway' | 'full'): Promise<void> {
+/** The same for password resets. Anyone can ask for one for any address. */
+export async function sendWithinResets(send: Send): Promise<void> {
+	const sent = await sendWithin(resetMailsRateLimiter, 'password reset sent', send);
+	if (!sent) await tell('resets');
+}
+
+/** False when there was no room. */
+async function sendWithin(
+	limiter: typeof confirmResendsRateLimiter,
+	what: string,
+	send: Send
+): Promise<boolean> {
+	if (!(await limiter.consumeKey(EVERYONE))) {
+		console.warn(`[auth] No ${what}: the number for a day is used up`);
+		return false;
+	}
+	const sent = await send();
+	if (sent && 'skipped' in sent && sent.skipped) await limiter.giveBack(EVERYONE);
+	return true;
+}
+
+/** Once a day for each of them. Never in the way of the request itself. */
+async function tell(state: 'halfway' | 'full' | 'resets'): Promise<void> {
 	if (!(await signupNoticeRateLimiter.consumeKey(state))) return;
-	const notice =
-		state === 'full'
-			? {
-					subject: 'Sign-ups are full for today',
-					body: `The number for a day (${SIGNUPS_PER_DAY}, SJS_SIGNUPS_PER_DAY) is used up, so new sign-ups are refused until there is room again. It grows back over the day.\n\nIf these are real people, raise the number, as far as the mail plan allows. If they are not, close registration (SJS_REGISTRATION_OPEN=false).`
-				}
-			: {
-					subject: 'Many sign-ups today',
-					body: `More than half of the number for a day (${SIGNUPS_PER_DAY}, SJS_SIGNUPS_PER_DAY) is used. Past it, new sign-ups are refused.`
-				};
+	const notice = {
+		full: {
+			subject: 'Sign-ups are full for today',
+			body: `The number for a day (${SIGNUPS_PER_DAY}, SJS_SIGNUPS_PER_DAY) is used up, so new sign-ups are refused until there is room again. It grows back over the day.\n\nIf these are real people, raise the number, as far as the mail plan allows. If they are not, close registration (SJS_REGISTRATION_OPEN=false).`
+		},
+		halfway: {
+			subject: 'Many sign-ups today',
+			body: `More than half of the number for a day (${SIGNUPS_PER_DAY}, SJS_SIGNUPS_PER_DAY) is used. Past it, new sign-ups are refused.`
+		},
+		resets: {
+			subject: 'Password resets are full for today',
+			body: `The number for a day (${RESETS_PER_DAY}) is used up, so no password reset is mailed until there is room again. It grows back over the day. So many at once are hardly people who forgot theirs: Admin → Email shows whom they went to.`
+		}
+	}[state];
 	void sendOpsNotice(notice).catch((err) =>
 		console.error('[auth] Failed to tell of the number of sign-ups:', err)
 	);

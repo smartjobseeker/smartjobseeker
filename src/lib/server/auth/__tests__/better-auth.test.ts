@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	allow: vi.fn(),
 	allowTry: vi.fn(),
 	allowDomain: vi.fn(),
+	allowReset: vi.fn(),
 	/** Mailboxes that counted toward their domain today. */
 	counted: new Set<string>(),
 	allowMailbox: vi.fn(),
@@ -74,8 +75,10 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	signupMailboxRateLimiter: { consumeKey: mocks.allowMailbox },
 	signupOwnDomainsRateLimiter: { consumeKey: mocks.allowOwnDomains },
 	SIGNUPS_PER_DAY: 100,
+	RESETS_PER_DAY: 100,
 	signupsRateLimiter: { consumeKey: mocks.allowSignup },
 	confirmResendsRateLimiter: { consumeKey: async () => true, giveBack: async () => {} },
+	resetMailsRateLimiter: { consumeKey: mocks.allowReset, giveBack: async () => {} },
 	signupsHalfwayRateLimiter: { consumeKey: async () => true },
 	signupNoticeRateLimiter: { consumeKey: async () => false }
 }));
@@ -143,6 +146,7 @@ beforeEach(() => {
 	mocks.allow.mockReset().mockResolvedValue(true);
 	mocks.allowTry.mockReset().mockResolvedValue(true);
 	mocks.allowDomain.mockReset().mockResolvedValue(true);
+	mocks.allowReset.mockReset().mockResolvedValue(true);
 	mocks.counted.clear();
 	mocks.allowMailbox.mockReset().mockResolvedValue(true);
 	mocks.allowMove.mockReset().mockResolvedValue(true);
@@ -505,6 +509,18 @@ describe('resetting the password', () => {
 		expect(res.status).toBe(200);
 		expect(mocks.revokeKeys).toHaveBeenCalledWith(id);
 		expect(mocks.dropDevices).toHaveBeenCalledWith([7]);
+	});
+
+	it('mails nobody once the day had as many as it may, and does not say so', async () => {
+		await signUp('alex@acme.io');
+		mocks.sendEmail.mockClear();
+		mocks.allowReset.mockResolvedValue(false);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const res = await post('/request-password-reset', { email: 'alex@acme.io' });
+		expect(res.status).toBe(200);
+		await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
+		warn.mockRestore();
 	});
 });
 

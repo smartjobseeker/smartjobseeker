@@ -23,7 +23,7 @@ import { dropDevices, revokeKeys } from '#lib/server/account/revoke-keys.ts';
 import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
 import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
 import { confirmPath, tokenClaims } from '#lib/server/auth/confirm-link.ts';
-import { sendWithinResends } from '#lib/server/auth/signup-room.ts';
+import { sendWithinResends, sendWithinResets } from '#lib/server/auth/signup-room.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { CONFIRM_HEADER } from '#lib/confirm-address.ts';
 import {
@@ -391,9 +391,8 @@ export const auth = betterAuth({
 		// Straight to the page. better-auth's own link goes on to whatever page the
 		// request for the mail named, and anyone can send that (SEC-123).
 		sendResetPassword: async ({ user, token }) => {
-			await sendEmail(
-				passwordResetMail(user, appLink(`/reset-password?token=${encodeURIComponent(token)}`))
-			);
+			const link = appLink(`/reset-password?token=${encodeURIComponent(token)}`);
+			await sendWithinResets(() => sendEmail(passwordResetMail(user, link)));
 		}
 	},
 

@@ -404,6 +404,13 @@ export const inviteSignupRateLimiter = new RateLimiter({
 	refillRate: 1 / 600
 });
 
+/** Device invites one account makes: each link can make an account, and mail an address. */
+export const deviceInviteRateLimiter = new RateLimiter({
+	name: 'device_invite',
+	maxTokens: 10,
+	refillRate: 10 / 86400
+});
+
 /**
  * Contact requests, keyed on the sender's account. A request is made by email
  * address and its answer says whether that address has an account, which a
@@ -522,6 +529,17 @@ export const confirmResendsRateLimiter = new RateLimiter({
 	refillRate: SIGNUPS_PER_DAY / 86400
 });
 
+/**
+ * Password resets for the whole service, counted apart for the same reason. Never
+ * fewer than four addresses can use up, or one known address would stop everybody's.
+ */
+export const RESETS_PER_DAY = Math.max(20, SIGNUPS_PER_DAY);
+export const resetMailsRateLimiter = new RateLimiter({
+	name: 'reset_mails',
+	maxTokens: RESETS_PER_DAY,
+	refillRate: RESETS_PER_DAY / 86400
+});
+
 /** Half of the sign-ups, to tell the operator before sign-ups are refused. */
 export const signupsHalfwayRateLimiter = new RateLimiter({
 	name: 'signups_halfway',
@@ -543,8 +561,15 @@ export const signupNoticeRateLimiter = new RateLimiter({
  */
 export const confirmMailRateLimiter = new RateLimiter({
 	name: 'confirm_mail',
-	maxTokens: 10,
-	refillRate: 10 / 86400
+	maxTokens: 5,
+	refillRate: 5 / 86400
+});
+
+/** Password resets mailed to one address, for the same reason. */
+export const resetMailRateLimiter = new RateLimiter({
+	name: 'reset_mail',
+	maxTokens: 5,
+	refillRate: 5 / 86400
 });
 
 /**
