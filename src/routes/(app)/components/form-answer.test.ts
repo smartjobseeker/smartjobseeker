@@ -34,7 +34,10 @@ describe('applyInPlace', () => {
 	});
 
 	it('leaves the page as it is when the save never got there', async () => {
-		const lost: ActionResult = { type: 'error', error: { message: 'Failed to fetch' } };
+		const lost: ActionResult = {
+			type: 'error',
+			error: { status: 500, message: 'Failed to fetch' }
+		};
 		expect(await applyInPlace(lost)).toBe("That change couldn't be saved. Please try again.");
 		expect(await applyInPlace(lost, 'No PDF.')).toBe('No PDF.');
 		expect(calls).toEqual([]);
