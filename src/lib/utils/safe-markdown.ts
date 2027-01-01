@@ -5,8 +5,8 @@
  * `marked`'s default renderer passes raw HTML through verbatim, so feeding its
  * output straight into `{@html}` is an XSS sink. This module uses an isolated
  * `Marked` instance (so other `marked()` call sites are unaffected) that:
- *   - escapes any raw HTML tokens to inert text, and what `marked` takes for
- *     the inside of one (`safeText`),
+ *   - escapes any raw HTML tokens to inert text, but for a bare `<br>`
+ *     (`inertHtml`), and what `marked` takes for the inside of one (`safeText`),
  *   - allowlists URL schemes on links (http/https/mailto only), and
  *   - renders an image only when it is one of the app's own pictures: the
  *     reader's browser fetches an image signed in, and at once (SEC-068).
@@ -21,6 +21,16 @@ export function escapeHtml(value: unknown): string {
 		.replace(/</g, '&lt;')
 		.replace(/>/g, '&gt;')
 		.replace(/"/g, '&quot;');
+}
+
+/**
+ * Raw HTML (block and inline) as text, never live markup. A `<br>` with nothing
+ * else in it is a line break: a table cell can't have one any other way, and the
+ * text editor writes it there.
+ */
+export function inertHtml(token: { text?: string; raw?: string } | string): string {
+	const raw = typeof token === 'string' ? token : (token.raw ?? token.text ?? '');
+	return /^<br\s*\/?>$/i.test(raw.trim()) ? '<br>' : escapeHtml(raw);
 }
 
 /**
@@ -71,11 +81,7 @@ export function safeUrl(href: string | null | undefined): string | null {
 
 const md = new Marked({
 	renderer: {
-		// Raw HTML (block + inline) → escaped text, never live markup.
-		html(token: { text?: string; raw?: string } | string) {
-			const raw = typeof token === 'string' ? token : (token.raw ?? token.text ?? '');
-			return escapeHtml(raw);
-		},
+		html: inertHtml,
 		text: safeText,
 		link(token: Tokens.Link) {
 			const href = safeUrl(token.href);

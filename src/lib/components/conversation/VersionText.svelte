@@ -33,17 +33,4 @@
 	.version-text :global(li > :is(ul, ol)) {
 		margin-top: 0.5em;
 	}
-	.version-text :global(table) {
-		display: block;
-		max-width: 100%;
-		overflow-x: auto;
-		margin-bottom: 0.5em;
-		border-collapse: collapse;
-	}
-	.version-text :global(:is(th, td)) {
-		border: 1px solid var(--dash-border);
-		padding: 0.25rem 0.5rem;
-		text-align: left;
-		vertical-align: top;
-	}
 </style>

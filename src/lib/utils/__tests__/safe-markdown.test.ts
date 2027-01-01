@@ -28,12 +28,24 @@ describe('images in rendered text (SEC-068)', () => {
 	});
 });
 
-describe('text after a raw HTML tag (SEC-094)', () => {
-	const renderers = {
-		app: (md: string) => renderSafeMarkdown(md),
-		post: (md: string) => renderPostMarkdown(md, { indexable: false })
-	};
+const renderers = {
+	app: (md: string) => renderSafeMarkdown(md),
+	post: (md: string) => renderPostMarkdown(md, { indexable: false })
+};
 
+// The text editor writes one for a line break in a table cell.
+describe.each(Object.entries(renderers))('a <br> in the text, %s', (_, render) => {
+	it.each(['<br>', '<br/>', '<BR />'])('breaks the line at %s', (br) => {
+		expect(render(`one${br}two`)).toBe('<p>one<br>two</p>\n');
+		expect(render(`| A |\n| --- |\n| one${br}two |`)).toContain('<td>one<br>two</td>');
+	});
+
+	it.each(['<br onmouseover=alert(1)>', '<br><img src=/logout>'])('shows %s as text', (html) => {
+		expect(render(`one${html}two`)).not.toMatch(/<(?:br [^>]*|img[^>]*)>/);
+	});
+});
+
+describe('text after a raw HTML tag (SEC-094)', () => {
 	describe.each(Object.entries(renderers))('%s', (_, render) => {
 		it.each(['pre', 'code', 'kbd', 'script'])('stays text after an open <%s>', (tag) => {
 			const html = render(`a <${tag}> <img src=/logout onerror=alert(1) //`);
