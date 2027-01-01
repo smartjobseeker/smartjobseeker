@@ -40,7 +40,7 @@ export function failedAttemptCounter(
 ): ((attempt: FailedAttempt) => Promise<boolean>) | undefined {
 	if (!userId) return undefined;
 	return async ({ provider, model, usage }) => {
-		const credits = tokensToCost(usage.totalTokens, provider, model);
+		const credits = tokensToCost(usage, provider, model);
 		if (credits <= 0) return false;
 		try {
 			return await countFailedCredits(userId, credits, { background: isBackgroundWork() });

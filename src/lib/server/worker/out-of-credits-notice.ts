@@ -24,7 +24,7 @@ type NoticeBalance = Pick<
 	CreditBalance,
 	'used' | 'allowance' | 'extra' | 'period' | 'periodEnd' | 'usedToday' | 'dailyLimit' | 'dayEnd'
 > &
-	Partial<Pick<CreditBalance, 'failedPause'>>;
+	Partial<Pick<CreditBalance, 'failedPause' | 'freePlanPause'>>;
 
 export interface OutOfCreditsNotice {
 	/** Redis key marking this notice as sent, one per limit and period. */
@@ -55,6 +55,15 @@ export function outOfCreditsNotice(userId: string, balance: NoticeBalance): OutO
 	}
 
 	const planLeft = Math.max(0, balance.allowance - balance.used) + balance.extra;
+	if (balance.freePlanPause && planLeft > 0) {
+		return {
+			key: `credits-notice:${userId}:free-plan:${balance.dayEnd.toISOString().slice(0, 10)}`,
+			liftsAt: balance.dayEnd,
+			title: 'The free plan has used its AI for today',
+			message:
+				'Your saved searches and job matching are paused until 00:00 UTC. The limit is for all free accounts together, and your credits are untouched.'
+		};
+	}
 	const dayLeft =
 		balance.dailyLimit > 0
 			? Math.max(0, balance.dailyLimit - balance.usedToday)

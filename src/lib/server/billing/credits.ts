@@ -11,11 +11,15 @@
 // ---------------------------------------------------------------------------
 
 /**
- * Convert LLM token count to credit cost (1 credit per 10k tokens). Cloud
- * weighs the costlier models more; the stub charges nothing anyway.
+ * What a call's tokens cost in credits (1 credit per 10k tokens). Cloud weighs
+ * the costlier models and what they write more; the stub charges nothing anyway.
  */
-export function tokensToCost(totalTokens: number, _provider?: string, _model?: string): number {
-	return Math.ceil(totalTokens / 10000);
+export function tokensToCost(
+	usage: { inputTokens: number; totalTokens: number },
+	_provider?: string,
+	_model?: string
+): number {
+	return Math.ceil(usage.totalTokens / 10000);
 }
 
 /** Calculate scraping credit cost */
@@ -63,6 +67,8 @@ export interface CreditBalance {
 	 * background work, whose `available` it sets to 0.
 	 */
 	failedPause: FailedPause;
+	/** The free plan's share of the day's AI budget is used up, and this account is on it. */
+	freePlanPause: boolean;
 }
 
 export type FailedPause = 'all' | 'background' | null;
@@ -99,7 +105,8 @@ export async function getBalance(
 		dailyLimit: 0,
 		dayEnd: periodEnd,
 		failedToday: 0,
-		failedPause: null
+		failedPause: null,
+		freePlanPause: false
 	};
 }
 

@@ -214,9 +214,7 @@ async function recordChargedCall(
 		model: activeModel
 	};
 	const creditsCost =
-		usage && opts.charge !== false
-			? tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model)
-			: 0;
+		usage && opts.charge !== false ? tokensToCost(usage, ranOn.provider, ranOn.model) : 0;
 
 	await db
 		.update(ai_chats)
