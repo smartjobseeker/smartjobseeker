@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
 	allow: vi.fn(),
 	allowTry: vi.fn(),
 	allowDomain: vi.fn(),
+	/** Mailboxes that counted toward their domain today. */
+	counted: new Set<string>(),
 	allowMailbox: vi.fn(),
 	allowMove: vi.fn()
 }));
@@ -45,6 +47,11 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	emailChangeRateLimiter: { consumeKey: mocks.allow },
 	passwordTryRateLimiter: { consumeKey: mocks.allowTry },
 	signupDomainRateLimiter: { consumeKey: mocks.allowDomain },
+	signupDomainMailboxRateLimiter: {
+		consumeKey: async (mailbox: string) =>
+			!mocks.counted.has(mailbox) && !!mocks.counted.add(mailbox),
+		giveBack: async (mailbox: string) => void mocks.counted.delete(mailbox)
+	},
 	domainMoveRateLimiter: { consumeKey: mocks.allowMove },
 	signupMailboxRateLimiter: { consumeKey: mocks.allowMailbox }
 }));
@@ -112,6 +119,7 @@ beforeEach(() => {
 	mocks.allow.mockReset().mockResolvedValue(true);
 	mocks.allowTry.mockReset().mockResolvedValue(true);
 	mocks.allowDomain.mockReset().mockResolvedValue(true);
+	mocks.counted.clear();
 	mocks.allowMailbox.mockReset().mockResolvedValue(true);
 	mocks.allowMove.mockReset().mockResolvedValue(true);
 });
@@ -428,6 +436,27 @@ describe('the link that changes the address', () => {
 		expect(res.status).toBe(302);
 		expect(res.headers.get('location')).toBe(`${page}&error=INVALID_TOKEN`);
 		expect(mocks.store.users[0].email).toBe('one@another.io');
+	});
+
+	it('counts a mailbox for the domain once a day, however often accounts move to it', async () => {
+		const cookie = await signedIn();
+		await follow(await linkFor(cookie, 'one@another.io'));
+		await follow(await linkFor(await signedIn('one@another.io'), 'back@acme.io'));
+		mocks.allowDomain.mockClear();
+
+		const again = await linkFor(await signedIn('back@acme.io'), 'one+2@another.io');
+		expect((await follow(again)).status).toBe(200);
+		expect(mocks.allowDomain).not.toHaveBeenCalled();
+	});
+
+	it('does not let a mailbox in that was refused before', async () => {
+		const cookie = await signedIn();
+		mocks.allowDomain.mockResolvedValue(false);
+		const link = await linkFor(cookie, 'one@another.io');
+		expect((await follow(link)).status).toBe(401);
+		expect((await follow(link)).status).toBe(401);
+		expect(mocks.allowDomain).toHaveBeenCalledTimes(2);
+		expect(mocks.store.users[0].email).toBe('alex@acme.io');
 	});
 
 	it('is worth nothing once the password was changed after it', async () => {

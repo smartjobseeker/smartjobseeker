@@ -92,6 +92,11 @@ class RateLimiter {
 		return shared ?? this.tryConsumeKey(key, tokens);
 	}
 
+	/** Put back a token that `consumeKey` took for something that did not happen. */
+	async giveBack(key: string): Promise<void> {
+		await this.consumeKey(key, -1);
+	}
+
 	/**
 	 * Try to consume a token from the in-memory bucket
 	 */
@@ -380,6 +385,17 @@ export const signupDomainRateLimiter = new RateLimiter({
 	name: 'signup_domain',
 	maxTokens: 10,
 	refillRate: 10 / 86400
+});
+
+/**
+ * A mailbox that counted toward its domain, keyed on it: once a day is enough.
+ * Otherwise one person with a mailbox there uses up the domain's number by
+ * moving accounts in and out of it (SEC-088).
+ */
+export const signupDomainMailboxRateLimiter = new RateLimiter({
+	name: 'signup_domain_mailbox',
+	maxTokens: 1,
+	refillRate: 1 / 86400
 });
 
 /**
