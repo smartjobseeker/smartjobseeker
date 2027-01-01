@@ -158,6 +158,10 @@ export function guardUserFields(body: Record<string, unknown> | null | undefined
 			message: `Please use a name of at most ${MAX_NAME_CHARS} characters.`
 		});
 	}
+	// Postgres takes no zero byte, and a line break has no place in a name.
+	if (typeof name === 'string' && /\p{Cc}/u.test(name)) {
+		throw new APIError('BAD_REQUEST', { message: 'That name has a character we cannot use.' });
+	}
 	if (typeof email === 'string' && addressTooLong(email)) {
 		throw new APIError('BAD_REQUEST', { message: ADDRESS_TOO_LONG });
 	}
@@ -176,11 +180,12 @@ async function domainHasRoom(address: string): Promise<boolean> {
 	const mailbox = mailboxOf(address);
 	if (!(await signupDomainMailboxRateLimiter.consumeKey(mailbox))) return true;
 	// The domain's own number first: a crowded one takes nothing from the others.
-	const room =
-		(await signupDomainRateLimiter.consumeKey(domain)) &&
-		(await signupOwnDomainsRateLimiter.consumeKey('all'));
-	if (!room) await signupDomainMailboxRateLimiter.giveBack(mailbox);
-	return room;
+	if (await signupDomainRateLimiter.consumeKey(domain)) {
+		if (await signupOwnDomainsRateLimiter.consumeKey('all')) return true;
+		await signupDomainRateLimiter.giveBack(domain);
+	}
+	await signupDomainMailboxRateLimiter.giveBack(mailbox);
+	return false;
 }
 
 /**

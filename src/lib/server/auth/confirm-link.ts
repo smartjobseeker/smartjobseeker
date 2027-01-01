@@ -36,9 +36,9 @@ export function tokenClaims(token: unknown): Record<string, unknown> | null {
  */
 export function confirmPath(token: string, callbackURL?: string | null): string {
 	if (tokenClaims(token)?.updateTo) return `/settings?confirm-email=${encodeURIComponent(token)}`;
-	const wanted = safeRedirectPath(
-		new URL(callbackURL || '/', 'http://localhost').searchParams.get('redirect')
-	);
+	const base = 'http://localhost';
+	const target = callbackURL && URL.canParse(callbackURL, base) ? callbackURL : '/';
+	const wanted = safeRedirectPath(new URL(target, base).searchParams.get('redirect'));
 	return (
 		`/login?confirm=${encodeURIComponent(token)}` +
 		(wanted ? `&redirect=${encodeURIComponent(wanted)}` : '')

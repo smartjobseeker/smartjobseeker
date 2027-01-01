@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 	allowMove: vi.fn(),
 	allowSignup: vi.fn(),
 	allowOwnDomains: vi.fn(),
+	returnDomain: vi.fn(),
 	/** Who sent the device invite the last account was made with. */
 	inviter: null as string | null,
 	inviterIsAdmin: false,
@@ -63,7 +64,7 @@ vi.mock('#lib/server/legal/texts.ts', () => ({ termsVersion: () => mocks.terms }
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	emailChangeRateLimiter: { consumeKey: mocks.allow },
 	passwordTryRateLimiter: { consumeKey: mocks.allowTry },
-	signupDomainRateLimiter: { consumeKey: mocks.allowDomain },
+	signupDomainRateLimiter: { consumeKey: mocks.allowDomain, giveBack: mocks.returnDomain },
 	signupDomainMailboxRateLimiter: {
 		consumeKey: async (mailbox: string) =>
 			!mocks.counted.has(mailbox) && !!mocks.counted.add(mailbox),
@@ -146,6 +147,7 @@ beforeEach(() => {
 	mocks.allowMailbox.mockReset().mockResolvedValue(true);
 	mocks.allowMove.mockReset().mockResolvedValue(true);
 	mocks.allowSignup.mockReset().mockResolvedValue(true);
+	mocks.returnDomain.mockClear();
 	mocks.allowOwnDomains.mockReset().mockResolvedValue(true);
 	mocks.inviter = null;
 	mocks.inviterIsAdmin = false;
@@ -475,6 +477,13 @@ describe('what somebody types about themselves', () => {
 		expect(user('alex@acme.io')!.name).toBe('Al');
 		expect((await post('/update-user', { name: long }, { cookie })).status).toBe(400);
 	});
+
+	// Postgres refuses a zero byte after the limits were counted, and a line break
+	// in a name ends up in mails.
+	it.each(['Alex\0', 'Alex\nMorgan'])('takes no control character in a name: %j', async (name) => {
+		expect((await withName('sam@acme.io', name)).status).toBe(400);
+		expect(mocks.allowMailbox).not.toHaveBeenCalled();
+	});
 });
 
 describe('resetting the password', () => {
@@ -533,6 +542,14 @@ describe('the number of accounts a mail domain has for a day', () => {
 		expect(mocks.sendEmail.mock.calls[1][0].html).toContain('waiting for your approval');
 	});
 
+	it('gives a domain its place back when all of them together are full', async () => {
+		await signUp('alex@acme.io');
+		const token = await mailedToken('verification', 'alex@acme.io');
+		mocks.allowOwnDomains.mockResolvedValue(false);
+		await confirmBy('alex@acme.io', token);
+		expect(mocks.returnDomain.mock.calls).toEqual([['acme.io']]);
+	});
+
 	it('takes no approval from an admin', async () => {
 		await signUp('alex@acme.io');
 		const token = await mailedToken('verification', 'alex@acme.io');
@@ -583,8 +600,12 @@ describe('the link that changes the address', () => {
 		expect(opened.headers.get('location')).toBe(`/settings?confirm-email=${link}`);
 		expect(mocks.store.users[0].email).toBe('alex@acme.io');
 
+		mocks.sendEmail.mockClear();
 		expect((await applyChange(link, cookie)).status).toBe(200);
 		expect(mocks.store.users[0].email).toBe('new@acme.io');
+		// What a new account gets is not for one that moves.
+		await new Promise((done) => setTimeout(done, 20));
+		expect(mocks.sendEmail.mock.calls.filter(([mail]) => mail.type === 'welcome')).toEqual([]);
 	});
 
 	it('is worth nothing once another account has the mailbox', async () => {

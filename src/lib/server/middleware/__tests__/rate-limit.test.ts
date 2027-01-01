@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // No Redis here: the limits then count in memory.
 vi.mock('../redis-rate-limit', () => ({ consumeTokenBucket: async () => null }));
 
-import { aiRateLimiter } from '../rate-limit';
+import { aiRateLimiter, signupsPerDay } from '../rate-limit';
 
 describe('aiRateLimiter', () => {
 	beforeEach(() => {
@@ -77,4 +77,10 @@ it('counts an IPv6 caller by its network, and an IPv4 one by its address', async
 	expect(await aiRateLimiter.consumeKey('2001:db8:1:3::1')).toBe(true);
 	expect(await aiRateLimiter.consumeKey('203.0.113.7', 15)).toBe(true);
 	expect(await aiRateLimiter.consumeKey('203.0.113.8')).toBe(true);
+});
+
+it('takes a number of sign-ups for a day, and never reads a zero as no limit', () => {
+	expect(signupsPerDay('25')).toBe(25);
+	expect(signupsPerDay('0')).toBe(1);
+	expect(signupsPerDay('many')).toBe(100);
 });

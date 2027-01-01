@@ -329,12 +329,13 @@ export const slugChangeRateLimiter = new RateLimiter({
 
 /**
  * Look-ups at GitHub, keyed on the account. GitHub counts them all as this
- * server's: sixty an hour without `SJS_GITHUB_TOKEN`, and each asks for two.
+ * server's: sixty an hour without `SJS_GITHUB_TOKEN`, five thousand with it, and each
+ * asks for two. Filling in a profile takes two look-ups a project.
  */
 export const repoLookupRateLimiter = new RateLimiter({
 	name: 'repo_lookup',
-	maxTokens: 10,
-	refillRate: 10 / 3600
+	maxTokens: 30,
+	refillRate: 30 / 3600
 });
 
 /**
@@ -353,6 +354,13 @@ export const pageReportRateLimiter = new RateLimiter({
 	name: 'page_report',
 	maxTokens: 5,
 	refillRate: 10 / 86400
+});
+
+/** Reports of the pages of one profile. Past a few an admin knows. */
+export const reportedProfileRateLimiter = new RateLimiter({
+	name: 'reported_profile',
+	maxTokens: 5,
+	refillRate: 5 / 86400
 });
 
 /**
@@ -482,11 +490,14 @@ export const signupOwnDomainsRateLimiter = new RateLimiter({
 	refillRate: 30 / 86400
 });
 
+/** Sign-ups for a day out of a setting: at least one, and 100 when it holds no number. */
+export function signupsPerDay(setting: string): number {
+	const wanted = parseInt(setting, 10);
+	return Number.isNaN(wanted) ? 100 : Math.max(1, wanted);
+}
+
 /** Sign-ups the whole service takes in a day (`auth/signup-room.ts`). */
-export const SIGNUPS_PER_DAY = Math.max(
-	1,
-	parseInt(String(getEnv('SJS_SIGNUPS_PER_DAY', '100')), 10) || 100
-);
+export const SIGNUPS_PER_DAY = signupsPerDay(String(getEnv('SJS_SIGNUPS_PER_DAY', '100')));
 export const signupsRateLimiter = new RateLimiter({
 	name: 'signups',
 	maxTokens: SIGNUPS_PER_DAY,

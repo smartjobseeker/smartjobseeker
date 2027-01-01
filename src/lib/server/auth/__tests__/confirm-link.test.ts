@@ -33,7 +33,12 @@ describe('confirmPath', () => {
 
 	it('never goes where the request for the mail pointed', async () => {
 		const token = await signJWT(claims, SECRET);
-		for (const target of ['/p/somebody', 'https://example.org/', '/x?redirect=//example.org']) {
+		for (const target of [
+			'/p/somebody',
+			'https://example.org/',
+			'/x?redirect=//example.org',
+			'http://'
+		]) {
 			expect(confirmPath(token, target)).toBe(`/login?confirm=${token}`);
 		}
 	});
