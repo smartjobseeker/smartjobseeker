@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const callTool = vi.fn();
 const checkMcpAllowance = vi.fn();
 const recordMcpCall = vi.fn();
+const budget = vi.hoisted(() => ({ left: true }));
 
 vi.mock('#lib/server/mcp/keys.ts', () => ({
 	verifyMcpKey: async () => ({
@@ -42,9 +43,9 @@ vi.mock('#lib/server/mcp/tools.ts', () => ({
 
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	mcpRateLimiter: { consumeKey: async () => true, retryAfterSeconds: () => 1 },
-	writeBudgetLimiter: { consumeKey: async () => true, retryAfterSeconds: () => 1 },
+	writeBudgetLimiter: { consumeKey: async () => budget.left, retryAfterSeconds: () => 1 },
 	mcpAccountRateLimiter: { consumeKey: async () => true, retryAfterSeconds: () => 1 },
-	createRateLimitResponse: vi.fn()
+	createRateLimitResponse: () => Response.json({ error: 'later' }, { status: 429 })
 }));
 
 const { POST } = await import('../+server');
@@ -73,6 +74,14 @@ beforeEach(() => {
 	recordMcpCall.mockReset().mockResolvedValue(undefined);
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+// SEC-107: what an app sends is counted with what its person types.
+it('takes nothing from an app once the account has sent too much', async () => {
+	budget.left = false;
+	expect(await call()).toEqual({ error: 'later' });
+	expect(callTool).not.toHaveBeenCalled();
+	budget.left = true;
 });
 
 describe('counting', () => {
