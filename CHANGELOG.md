@@ -5,6 +5,56 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+72 commits since v0.77.0.
+
+## [0.77.1] - 2026-12-31
+
+### Added
+
+- Job import searches several job boards at once, showing how many jobs each one has, with the boards grouped by what they need and the often-failing ones marked.
+- Job import starts a search with the usual keywords and shows how many jobs have the search term in the title.
+- Job import reads a job's level from its title and from the label a site prints on its card.
+- Job feeds add Himalayas and Jobicy, and check that a job is still open before importing it.
+- Job feeds find other wordings of a job title and put title matches first.
+- Jobs can be marked as kinds of work you don't want, and matching lowers those jobs. Each account has a daily limit on these checks.
+- AI Instructions get their own page, which shows what to put there, with every field open and a note on what each instruction is used for.
+- Positioning steers which lines a tailored CV prints.
+- Account Settings has separate tabs for profiles and for terms and privacy.
+- Admins can approve a message to everyone before it goes out, and a test of one asks first.
+- Admins get a prepared message about older profile texts on the admin page.
+
+### Changed
+
+- Job feeds keep a search within your match settings and look further when it finds little.
+- Job feeds leave out remote jobs that are only open to other countries.
+- Job feeds read a search the way its form says it, and preview only within a limit.
+- Job import flags a run that could not read most jobs, tells the operator, and skips closed postings.
+- A run that could not read most jobs is charged only for the jobs it kept.
+- Job import leaves a job closed when its title or the site's list gives a level outside your preferences.
+- Directives are now called AI Instructions.
+- Matches by Email are laid out like Job Preferences and ask before they go out.
+
+### Fixed
+
+- A job stays open while another site still lists it.
+- A feed keeps what it gave before it failed, and stores long or unusual postings.
+- Unwanted-work checks run only for accounts that may spend, and retry after an hour.
+- A search's import of a paused task no longer offers a schedule.
+- Job import remembers the number a list uses to link to a job.
+- A run counts as unread only when it brought in no job.
+- Application dates use your local day, not the UTC day, when they begin before it.
+- A document without a language is treated as English.
+- Wording written during a tailoring run is kept, as is text on a translated document.
+- Resume output says "present" in the language you chose.
+- Header menus close on Escape.
+- Approving a message to everyone takes the text on the page with it.
+- Terms version is read without loading the database.
+- A dependency update fixes six advisories in minimatch.
+
+### Removed
+
+- AI Instructions for domains that no page shows any more.
+
 ## [0.77.0] - 2026-12-31
 
 135 commits since v0.76.0.

@@ -31,6 +31,7 @@ import {
 	chooseFieldVariants,
 	variantDecisions
 } from '#lib/server/profile/tailor-field-variants.ts';
+import { directivesText } from '#lib/server/ai-chat/directives.ts';
 import { createAndGenerateAiChat } from '#lib/server/ai-chat/utils.ts';
 import { COMPACT_COLUMNS } from '#lib/server/jobs/compact-description.ts';
 import { defaultBaseSlug, upsertTailoredVersion, persistDecisions } from './tailor-version/store';
@@ -143,6 +144,14 @@ export async function tailorVersionForApplication(opts: {
 		opts.template !== undefined ? opts.template : (application.cv_template_sent ?? null);
 	const locale = opts.locale !== undefined ? opts.locale : (application.cv_locale_sent ?? null);
 
+	const began = await db.query.profile_versions.findFirst({
+		where: and(
+			eq(profile_versions.profile_id, profileId),
+			eq(profile_versions.application_id, applicationId)
+		),
+		columns: { id: true }
+	});
+
 	const profile = await getProfileByIdentifier(profileId);
 	if (!profile) throw new Error('Profile not found.');
 
@@ -162,7 +171,9 @@ export async function tailorVersionForApplication(opts: {
 		job,
 		docType,
 		baseSlug: effectiveBase,
-		sections: await documentSectionsFor(profileId, template)
+		sections: await documentSectionsFor(profileId, template),
+		// '' on a failed read: a document made without it beats none.
+		positioning: await directivesText(profileId, 'documents')
 	});
 	const { ranker, budgetChars, targetPages, query } = prepared;
 
@@ -242,7 +253,8 @@ export async function tailorVersionForApplication(opts: {
 		applicationId,
 		baseSlug: effectiveBase,
 		jobTitle: text(job.title),
-		company: text(job.company)
+		company: text(job.company),
+		began: began?.id ?? null
 	});
 	await persistDecisions(versionId, decisions);
 

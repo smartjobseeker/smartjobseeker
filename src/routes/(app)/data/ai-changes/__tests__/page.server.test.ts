@@ -91,7 +91,7 @@ vi.mock('#lib/server/mcp/entities.ts', () => {
 vi.mock('#lib/server/mcp/tools.ts', () => {
 	const pages: Record<string, { name: string; path: string }> = {
 		add_application: { name: 'Applications', path: '/applications' },
-		edit_directives: { name: 'Directives', path: '/data/directives' },
+		edit_directives: { name: 'AI Instructions', path: '/data/directives' },
 		edit_profile: { name: 'About You', path: '/profile/about' }
 	};
 	return { listPageFor: (capability: string) => pages[capability] ?? null };
@@ -329,7 +329,7 @@ describe('where the changes feed links', () => {
 	});
 
 	it('sends a directives change to its page', async () => {
-		state.entries = [entry('edit_directives', { id: 12, label: 'your directives' })];
+		state.entries = [entry('edit_directives', { id: 12, label: 'your AI instructions' })];
 
 		expect((await links()).entries).toEqual(['/data/directives']);
 	});

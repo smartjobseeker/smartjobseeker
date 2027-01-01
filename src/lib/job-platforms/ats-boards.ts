@@ -32,6 +32,10 @@ export function atsCareersUrl(provider: string, slug: string): string | null {
 			return 'https://remoteok.com/';
 		case 'we-work-remotely':
 			return 'https://weworkremotely.com/';
+		case 'himalayas':
+			return 'https://himalayas.app/jobs';
+		case 'jobicy':
+			return 'https://jobicy.com/jobs';
 		default:
 			return null;
 	}

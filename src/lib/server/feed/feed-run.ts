@@ -31,6 +31,8 @@ import {
 	withoutListedPeopleIn,
 	withoutListedPeopleInFields
 } from '#lib/server/jobs/listed-people.ts';
+import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
+import { readReach } from '#lib/server/job/preference-fit-store.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { chargeCredits } from '#lib/server/billing/credits.ts';
 import { spendBlock } from '#lib/server/ai-chat/utils.ts';
@@ -48,18 +50,18 @@ import {
 import {
 	markItemCompleted,
 	markItemError,
+	markItemSkipped,
 	markRemainingItemsSkipped
 } from '#lib/server/import-runs/run-items.ts';
 import { stoppedByItsOwner, stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
+import { recordFilterOutcome } from '#lib/server/import-runs/filter-outcome.ts';
 import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
 import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
+import { assertStillOpen, PostingClosedError } from '#lib/server/ats/still-open.ts';
 import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
-import {
-	describeCriteria,
-	feedCriteriaFrom,
-	postingToJobData,
-	type FeedCriteria
-} from './feed-query.js';
+import { describeCriteria, feedCriteriaFrom, postingToJobData, withReach } from './feed-query.js';
+import { findJobs } from './find-jobs.js';
+import type { Hit } from './postings.js';
 
 export interface FeedRunResult {
 	jobsProcessed: number;
@@ -67,70 +69,6 @@ export interface FeedRunResult {
 
 /** A feed run's base price; one more per newly linked job. No browser, so no time term. */
 export const FEED_IMPORT_BASE_CREDITS = 2;
-
-type Hit = typeof ats_postings.$inferSelect;
-
-function sqlList(values: string[]) {
-	return sql.join(
-		values.map((v) => sql`${v}`),
-		sql`, `
-	);
-}
-
-/**
- * The corpus query. Typed columns filter exactly; the keywords go through
- * `websearch_to_tsquery('simple', …)`, the same config the tsvector was built
- * with. A set country filter also admits remote postings from anywhere when
- * the task said "remote". `skip_existing` leaves out postings this profile
- * already has as a job.
- */
-export async function queryPostings(
-	c: FeedCriteria,
-	profileId: number,
-	skipExisting: boolean,
-	provider: string
-): Promise<Hit[]> {
-	// The task's platform is one ATS (its `job_platforms.key` is the provider),
-	// so a task on Greenhouse searches Greenhouse boards, as its name says.
-	const where = [sql`b.provider = ${provider}`, sql`p.closed_at IS NULL`];
-	if (c.terms) where.push(sql`p.tsv @@ websearch_to_tsquery('simple', ${c.terms})`);
-	// A null typed column is "the provider did not say", not a mismatch: Ashby
-	// and Lever carry no seniority, Greenhouse no workplace. Unknown passes
-	// here; the extraction on promotion fills the field and the match-time
-	// eligibility check enforces it, the way a dropped filter is backstopped
-	// for a browser-imported job. The first trial run excluded every Ashby posting on
-	// a seniority filter nothing could have satisfied.
-	const typed = (col: ReturnType<typeof sql>, values: string[]) =>
-		sql`(${col} IS NULL OR ${col} IN (${sqlList(values)}))`;
-	if (c.workLocations.length) where.push(typed(sql`p.work_location`, c.workLocations));
-	if (c.employmentTypes.length) where.push(typed(sql`p.employment_type`, c.employmentTypes));
-	if (c.hoursCommitments.length) where.push(typed(sql`p.hours_commitment`, c.hoursCommitments));
-	if (c.experienceLevels.length) where.push(typed(sql`p.experience_level`, c.experienceLevels));
-	if (c.sinceDays) where.push(sql`p.published_at > now() - make_interval(days => ${c.sinceDays})`);
-	if (c.countries.length) {
-		const wanted = sql`ARRAY[${sqlList(c.countries)}]::text[]`;
-		// A region ("Remote - EMEA") counts for a remote or unstated posting,
-		// not for an office somewhere in it (2026-11-15).
-		const inCountries = sql`(p.country_codes && ${wanted} OR (p.region_countries && ${wanted} AND (p.work_location = 'remote' OR p.work_location IS NULL)))`;
-		where.push(
-			c.remoteAnywhere ? sql`(${inCountries} OR p.work_location = 'remote')` : inCountries
-		);
-	}
-	if (skipExisting) {
-		where.push(
-			sql`(p.job_id IS NULL OR NOT EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = p.job_id AND ji.profile_id = ${profileId}))`
-		);
-	}
-	const rank = c.terms
-		? sql`ts_rank(p.tsv, websearch_to_tsquery('simple', ${c.terms})) DESC,`
-		: sql``;
-	const result = await db.execute(
-		sql`SELECT p.* FROM ats_postings p JOIN ats_boards b ON b.id = p.board_id
-		    WHERE ${sql.join(where, sql` AND `)}
-		    ORDER BY ${rank} p.published_at DESC NULLS LAST, p.id DESC LIMIT ${c.limit}`
-	);
-	return result.rows as Hit[];
-}
 
 async function loadTask(searchTaskId: number) {
 	const task = await db.query.search_tasks.findFirst({
@@ -221,6 +159,8 @@ export async function promote(
 		return { jobId: hit.job_id, created: false, linked: linked.length > 0 };
 	}
 
+	await assertStillOpen(hit);
+
 	// The feed's posting was checked against the list of people who asked to
 	// be taken out of postings when it was stored. Checked again here, text and
 	// title, company and location, before a model reads them: the list can have
@@ -297,7 +237,7 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 		const profileId = task.profile_id;
 		userId = task.profile!.user_id!;
 		const platformId = task.job_platform!.id;
-		const criteria = feedCriteriaFrom(task);
+		const criteria = withReach(feedCriteriaFrom(task), await readReach(profileId));
 		log.info(`Feed search on ${task.job_platform!.name}: ${describeCriteria(criteria)}`, {
 			audience: 'user'
 		});
@@ -308,13 +248,22 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 			);
 		}
 
-		const hits = await queryPostings(
-			criteria,
+		const run = await db.query.search_task_runs.findFirst({
+			where: eq(search_task_runs.id, ctx.runId),
+			columns: { triggered_by: true }
+		});
+		const { hits, notes } = await findJobs(criteria, {
 			profileId,
-			task.skip_existing,
-			task.job_platform!.key
-		);
+			provider: task.job_platform!.key,
+			skipExisting: task.skip_existing,
+			settings: await readMatchPreferences(profileId),
+			mayLoosen: run?.triggered_by === 'user'
+		});
 		log.info(`${hits.length} matching postings in the corpus`, { audience: 'user' });
+		for (const note of notes) log.info(note, { audience: 'user' });
+		if (notes.length) {
+			await recordFilterOutcome(ctx.runId, { applied: [], missed: [], notes });
+		}
 		if (hits.length) {
 			await db.insert(search_task_run_items).values(
 				hits.map((h, i) => ({
@@ -345,6 +294,13 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 				);
 			} catch (err) {
 				if (err instanceof JobCancelledError) throw err;
+				if (err instanceof PostingClosedError) {
+					await markItemSkipped(ctx.runId, position, err.message, hit.source_url);
+					log.info(`Skipped: ${hit.title} at ${hit.company_name ?? '?'} has closed`, {
+						audience: 'user'
+					});
+					continue;
+				}
 				failed++;
 				const message = err instanceof Error ? err.message : String(err);
 				await markItemError(ctx.runId, position, message.slice(0, 500), hit.source_url);

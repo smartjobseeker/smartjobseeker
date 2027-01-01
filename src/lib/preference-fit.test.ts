@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	AVOIDED_WORK_FIT,
+	avoidedWorkPart,
 	combinePreferences,
 	inReadingOrder,
 	payPart,
@@ -31,6 +33,42 @@ describe('payPart', () => {
 
 	it('is unknown without a ratio', () => {
 		expect(payPart(null, 10).fit).toBeNull();
+	});
+});
+
+describe('avoidedWorkPart', () => {
+	it('names the kinds the job is, from the cutoff on', () => {
+		expect(avoidedWorkPart(['Defence', 'Sales'], { Defence: 0.5, Sales: 0.49 })).toEqual({
+			key: 'kind_of_work',
+			fit: AVOIDED_WORK_FIT,
+			note: 'Defence'
+		});
+		expect(avoidedWorkPart(['Defence', 'Sales'], { Defence: 0.9, Sales: 0.8 }).note).toBe(
+			'Defence, Sales'
+		);
+	});
+
+	it('fits when it is none of them, and ignores the answer of a kind since removed', () => {
+		expect(avoidedWorkPart(['Sales'], { Sales: 0.1, Defence: 0.9 })).toEqual({
+			key: 'kind_of_work',
+			fit: 1,
+			note: null
+		});
+	});
+
+	it('is open until every kind was asked, and costs nothing meanwhile', () => {
+		const some: (Record<string, number> | null)[] = [null, {}, { Sales: 0.1 }];
+		for (const answers of some) {
+			const open = avoidedWorkPart(['Sales', 'Defence'], answers);
+			expect(open.fit).toBeNull();
+			expect(combinePreferences([part('location', 1), open])).toBe(100);
+		}
+		// One hit settles it, whatever the rest turns out to be.
+		expect(avoidedWorkPart(['Sales', 'Defence'], { Sales: 0.9 }).fit).toBe(AVOIDED_WORK_FIT);
+	});
+
+	it('takes a kind for a word, not for something every object has', () => {
+		expect(avoidedWorkPart(['constructor'], {}).fit).toBeNull();
 	});
 });
 

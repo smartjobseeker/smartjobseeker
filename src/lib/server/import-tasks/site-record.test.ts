@@ -33,6 +33,14 @@ describe('verdictFor', () => {
 		expect(verdictFor([runs(4, 'partial', { foundJobs: false })]).verdict).toBe('no_recent_runs');
 	});
 
+	it('counts a run that could not read most jobs as failed, whatever it found', () => {
+		const unread = { failureKind: 'jobs_unreadable' };
+		expect(verdictFor([runs(4, 'partial', unread)]).verdict).toBe('not_working');
+		expect(verdictFor([runs(4, 'partial', { ...unread, foundJobs: false })]).verdict).toBe(
+			'not_working'
+		);
+	});
+
 	it('leaves out what was not the site’s doing', () => {
 		for (const failureKind of ['device_unavailable', 'browser_disconnected', 'infrastructure']) {
 			const record = verdictFor([runs(4, 'success'), runs(30, 'error', { failureKind })]);

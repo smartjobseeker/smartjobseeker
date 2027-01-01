@@ -1,10 +1,11 @@
 /**
  * Saving a tailored version and the decisions behind it.
  */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import {
 	applications,
+	profile_field_variants,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_versions,
@@ -12,7 +13,8 @@ import {
 } from '#lib/server/db/schema.ts';
 import { holdVersions } from '#lib/server/profile/anonymity.ts';
 import { removeNamedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
-import { tailoredSlugFor } from '#lib/version-overrides.ts';
+import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
+import { variantTargetKey } from '#lib/field-variants.ts';
 import { withAnonymous } from '#lib/resume-anonymity.ts';
 import type { Decision } from '#lib/tailoring.ts';
 
@@ -46,7 +48,13 @@ interface TailoredVersion {
 	baseSlug: string;
 	jobTitle: string;
 	company: string;
+	/** The version the application had when a run began, null for none. A run that
+	 *  finds it gone by the end makes no other. */
+	began?: number | null;
 }
+
+/** What a run ends with when its version is not the application's any more. */
+const VERSION_GONE = 'This version was deleted, or kept as a general one, during tailoring.';
 
 /**
  * Create the application's version, or reuse the one it already has.
@@ -86,6 +94,8 @@ async function writeTailoredVersion(opts: TailoredVersion): Promise<number> {
 		columns: { id: true },
 		with: { extension_links: { columns: { extended_id: true } } }
 	});
+
+	if (opts.began && existing?.id !== opts.began) throw new Error(VERSION_GONE);
 
 	if (existing) {
 		// Regenerating against a different library version has to move the
@@ -141,34 +151,91 @@ async function writeTailoredVersion(opts: TailoredVersion): Promise<number> {
 	return created.id;
 }
 
-/** Replace this feature's own rows; never touch one the applicant made. */
-export async function persistDecisions(versionId: number, decisions: Decision[]): Promise<void> {
-	const mine = await db.query.profile_version_overrides.findMany({
-		where: eq(profile_version_overrides.version_id, versionId),
-		columns: { id: true, entity_type: true, entity_id: true, source: true }
-	});
-	const userOwned = new Set(
-		mine.filter((r) => r.source === 'user').map((r) => `${r.entity_type}:${r.entity_id}`)
-	);
+/**
+ * Replace this feature's own rows; never touch one the applicant made.
+ *
+ * The page can be changed while a run is going, so what the applicant decided is
+ * read here again, with the version held, and not taken from when the run began.
+ * A version deleted or moved to the library meanwhile is not the run's any more.
+ */
+export function persistDecisions(versionId: number, decisions: Decision[]): Promise<void> {
+	return inDirectTransaction(async () => {
+		const [version] = await db
+			.select({ applicationId: profile_versions.application_id })
+			.from(profile_versions)
+			.where(eq(profile_versions.id, versionId))
+			// Not `update`: that also holds up the foreign key of a row the applicant
+			// adds, and the two could then wait for each other.
+			.for('no key update');
+		if (!version?.applicationId) {
+			throw new Error(VERSION_GONE);
+		}
 
-	for (const row of mine) {
-		if (row.source === 'user') continue;
-		await db.delete(profile_version_overrides).where(eq(profile_version_overrides.id, row.id));
-	}
-
-	const now = new Date();
-	for (const decision of decisions) {
-		if (userOwned.has(`${decision.entityType}:${decision.entityId}`)) continue;
-		await db.insert(profile_version_overrides).values({
-			version_id: versionId,
-			entity_type: decision.entityType,
-			entity_id: decision.entityId,
-			action: decision.action,
-			sort: decision.sort,
-			reason: decision.reason,
-			source: 'ai',
-			date_created: now,
-			date_updated: now
+		// By what the row is now: one the applicant changed since is theirs.
+		await db
+			.delete(profile_version_overrides)
+			.where(
+				and(
+					eq(profile_version_overrides.version_id, versionId),
+					sql`${profile_version_overrides.source} IS DISTINCT FROM 'user'`
+				)
+			);
+		const theirs = await db.query.profile_version_overrides.findMany({
+			where: eq(profile_version_overrides.version_id, versionId),
+			columns: { entity_type: true, entity_id: true }
 		});
-	}
+		const decided = new Set(theirs.map((r) => `${r.entity_type}:${r.entity_id}`));
+		const reworded = await fieldsOf(
+			theirs.filter((r) => r.entity_type === OVERRIDE_ENTITIES.fieldVariant).map((r) => r.entity_id)
+		);
+		const picks = reworded.size
+			? await fieldsOf(
+					decisions
+						.filter((d) => d.entityType === OVERRIDE_ENTITIES.fieldVariant)
+						.map((d) => d.entityId)
+				)
+			: new Map<number, string>();
+		const rewordedFields = new Set(reworded.values());
+
+		const now = new Date();
+		for (const decision of decisions) {
+			if (decided.has(`${decision.entityType}:${decision.entityId}`)) continue;
+			// A wording they chose for a field settles the field, not only that wording.
+			if (
+				decision.entityType === OVERRIDE_ENTITIES.fieldVariant &&
+				rewordedFields.has(picks.get(decision.entityId) ?? '')
+			) {
+				continue;
+			}
+			await db
+				.insert(profile_version_overrides)
+				.values({
+					version_id: versionId,
+					entity_type: decision.entityType,
+					entity_id: decision.entityId,
+					action: decision.action,
+					sort: decision.sort,
+					reason: decision.reason,
+					source: 'ai',
+					date_created: now,
+					date_updated: now
+				})
+				.onConflictDoNothing();
+		}
+	});
+}
+
+/** The field each of these wordings is for, by its id. */
+async function fieldsOf(variantIds: number[]): Promise<Map<number, string>> {
+	if (variantIds.length === 0) return new Map();
+	const rows = await db
+		.select({
+			id: profile_field_variants.id,
+			entity: profile_field_variants.entity_type,
+			entityId: profile_field_variants.entity_id,
+			field: profile_field_variants.field
+		})
+		.from(profile_field_variants)
+		.where(inArray(profile_field_variants.id, variantIds));
+	return new Map(rows.map((r) => [r.id, variantTargetKey(r.entity, r.entityId, r.field)]));
 }

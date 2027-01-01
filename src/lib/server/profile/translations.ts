@@ -11,7 +11,7 @@
  */
 
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
 	education,
 	languages,
@@ -376,6 +376,58 @@ export async function storeTranslation(
 	return before?.value ?? null;
 }
 
+/** One wording's text in another language. */
+export interface WordingTranslation {
+	locale: string;
+	value: string;
+}
+
+/**
+ * The translations of these wordings, by wording. For what copies or exports
+ * the text written for one version: it can be written in any language.
+ */
+export async function translationsOfWordings(
+	variantIds: number[]
+): Promise<Map<number, WordingTranslation[]>> {
+	const byId = new Map<number, WordingTranslation[]>();
+	if (variantIds.length === 0) return byId;
+	const rows = await db
+		.select({
+			id: profile_translations.entity_id,
+			locale: profile_translations.locale,
+			value: profile_translations.value
+		})
+		.from(profile_translations)
+		.where(
+			and(
+				eq(profile_translations.entity_type, 'profile_field_variant'),
+				inArray(profile_translations.entity_id, variantIds)
+			)
+		)
+		.orderBy(asc(profile_translations.id));
+	for (const { id, ...text } of rows) byId.set(id, [...(byId.get(id) ?? []), text]);
+	return byId;
+}
+
+/** A wording's translations as rows, for the wording a copy or an import made of it. */
+export function wordingTranslationRows(
+	profileId: number,
+	variantId: number,
+	texts: WordingTranslation[]
+): (typeof profile_translations.$inferInsert)[] {
+	const now = new Date();
+	return texts.map(({ locale, value }) => ({
+		profile_id: profileId,
+		entity_type: 'profile_field_variant',
+		entity_id: variantId,
+		field: 'value',
+		locale,
+		value,
+		date_created: now,
+		date_updated: now
+	}));
+}
+
 /**
  * Batch variant of {@link isEntityOwned}: the set of owned entity ids per type
  * for a profile (one query per entity type, independent of how many rows are being saved).
@@ -561,7 +613,8 @@ export function collectTranslatable(profile: TreeNode | null | undefined): Trans
 	forEachTextField(profile, ({ entity, id, field, context }) =>
 		contextOf.set(translationKey(entity, id, field), context)
 	);
-	// Not the text written for one job: it is in the language that document is in.
+	// Not the text written for one job: it is written in one language, and only
+	// changed on that job's document.
 	const allVariants = childrenOf(profile, 'field_variants').filter((v) => !v.version_id);
 	const listed = allVariants
 		.filter((v) => v.id !== undefined)

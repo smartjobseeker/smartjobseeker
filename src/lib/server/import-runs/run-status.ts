@@ -30,7 +30,8 @@ export interface StatusUpdate {
 	last_run_jobs_found?: number;
 	last_run?: Date;
 	/**
-	 * Machine-readable cause, set on every `error` status. The same branch that
+	 * Machine-readable cause, set on every `error` status, and on a `partial` one
+	 * that could not read most jobs (`jobs_unreadable`). The same branch that
 	 * picks the sentence picks the kind, so the two can't drift — which is the
 	 * point: `status_message` is prose meant to be reworded, and everything that
 	 * needs to *act* on a failure reads this instead.
@@ -106,13 +107,14 @@ export async function updateRunStatus(ctx: RunContext, statusUpdate: StatusUpdat
 	// Platform signals: when a run reaches a terminal state, count it against
 	// its platform. "success" with any outcome → success; "partial" → success
 	// only if jobs were found (otherwise the partial result was a noisy crash);
-	// "error" → failure. Best-effort — a failed update here mustn't break the run.
+	// "error" → failure, and so is a run that could not read most jobs. Best-effort — a failed update here mustn't break the run.
 	const platformId = Number(ctx.platformId);
 	const isTerminal = ['success', 'partial', 'error'].includes(statusUpdate.status);
 	if (isTerminal && Number.isFinite(platformId) && platformId > 0) {
 		const jobsFound = statusUpdate.last_run_jobs_found ?? 0;
 		const isSuccess =
-			statusUpdate.status === 'success' || (statusUpdate.status === 'partial' && jobsFound > 0);
+			statusUpdate.failure_kind !== 'jobs_unreadable' &&
+			(statusUpdate.status === 'success' || (statusUpdate.status === 'partial' && jobsFound > 0));
 		try {
 			if (isSuccess) {
 				await dbDirect
@@ -203,14 +205,26 @@ export async function shouldAbortRun(runId: number, signal?: AbortSignal): Promi
 
 /**
  * The status of a run that finished: how many jobs it brought in, how many
- * failed, and how many it skipped because the profile already had them.
+ * failed, how many it skipped because the profile already had them, and how
+ * many it left out because they are of a level the profile doesn't want.
  */
 export function importOutcomeStatus(
 	jobsFound: number,
 	jobsFailed: number = 0,
-	skippedJobs: number = 0
+	skippedJobs: number = 0,
+	otherLevelJobs: number = 0
 ): StatusUpdate {
 	if (jobsFound === 0) {
+		if (otherLevelJobs > 0 && jobsFailed === 0) {
+			return {
+				status: 'success',
+				status_message:
+					`Nothing new: ${otherLevelJobs} left out for their level` +
+					(skippedJobs > 0 ? `, ${skippedJobs} already imported` : ''),
+				last_run_jobs_found: 0,
+				last_run: new Date()
+			};
+		}
 		// All jobs already imported — this is a successful run, not a partial failure
 		if (skippedJobs > 0) {
 			return {

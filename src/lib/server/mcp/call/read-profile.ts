@@ -100,7 +100,7 @@ async function directivesForAgents(
 			`Standing directives — every one the applicant has recorded, in their words, for ` +
 			`anything written or proposed for them:\n${lines.join('\n')}` +
 			(silent.length > 0 ? `\nNothing recorded on: ${silent.join(', ')}.` : '') +
-			`\nChanging one is edit_directives, which the applicant approves.`,
+			`\nThe app calls these their AI Instructions. Changing one is edit_directives, which the applicant approves.`,
 		data: live.map((d) => ({
 			topic: d.topic,
 			label: topicLabel(d.topic),

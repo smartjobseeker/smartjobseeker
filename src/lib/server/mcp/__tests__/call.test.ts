@@ -615,7 +615,7 @@ describe('standing directives on list_profile_sections', () => {
 			"- Writing style: Don't ever open a cover letter with 'I am excited to'. (stated 2026-09-23)"
 		);
 		expect(text).toContain('every one the applicant has recorded');
-		expect(text).toContain('Nothing recorded on: domains, positioning, personal details');
+		expect(text).toContain('Nothing recorded on: positioning, personal details');
 		expect(text).toContain('edit_directives');
 	});
 
@@ -625,8 +625,8 @@ describe('standing directives on list_profile_sections', () => {
 		directiveRows = [
 			{
 				id: 1,
-				topic: 'domains',
-				statement: 'No defence work.',
+				topic: 'working_with_you',
+				statement: 'Keep your answers short.',
 				appliesTo: ['chat'],
 				statedAt: new Date('2026-09-23T07:00:00Z'),
 				source: 'chat'

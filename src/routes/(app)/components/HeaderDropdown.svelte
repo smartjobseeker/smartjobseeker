@@ -15,6 +15,7 @@
 
 	let { trigger, children, width = 'w-64', onopen, label }: Props = $props();
 	let isOpen = $state(false);
+	let button: HTMLButtonElement;
 
 	// Close on navigation
 	$effect(() => {
@@ -40,10 +41,24 @@
 		isOpen = false;
 		overlayState.onclose = null;
 	}
+
+	function closeOnEscape(event: KeyboardEvent) {
+		if (!isOpen || event.key !== 'Escape' || event.defaultPrevented) return;
+		close();
+		button.focus();
+	}
 </script>
 
+<svelte:window onkeydown={closeOnEscape} />
+
 <div class="relative">
-	<button type="button" onclick={toggle} aria-label={label} aria-expanded={isOpen}>
+	<button
+		bind:this={button}
+		type="button"
+		onclick={toggle}
+		aria-label={label}
+		aria-expanded={isOpen}
+	>
 		{@render trigger({ isOpen })}
 	</button>
 

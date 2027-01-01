@@ -18,9 +18,11 @@
  * postings state no pay, and a real misfit has to cost far more than silence.
  */
 
+import { AVOID_WORK_CUTOFF } from '#lib/avoid-work.ts';
 import { payFloor } from '#lib/salary/pay-fit.ts';
 
-export type PreferenceKey = 'pay' | 'location' | 'work_mode' | 'job_type' | 'level';
+export type PreferenceKey =
+	'pay' | 'location' | 'work_mode' | 'job_type' | 'level' | 'kind_of_work';
 
 export interface PreferencePart {
 	key: PreferenceKey;
@@ -28,8 +30,8 @@ export interface PreferencePart {
 	fit: number | null;
 	/**
 	 * Why, in a few words ("Pays 29% of your ask"); null when there is nothing to
-	 * add. A location's note names the place itself, so it stands alone; the
-	 * others go beside the job's own value.
+	 * add. A location's note names the place itself, and a kind of work's the
+	 * kinds it is, so those stand alone; the others go beside the job's own value.
 	 */
 	note: string | null;
 }
@@ -39,7 +41,8 @@ export const PREFERENCE_LABELS: Record<PreferenceKey, string> = {
 	location: 'Location',
 	work_mode: 'Work mode',
 	job_type: 'Job type',
-	level: 'Level'
+	level: 'Level',
+	kind_of_work: 'Kind of work'
 };
 
 /** What a part the posting does not state leaves of the total: pay is the one worth knowing most. */
@@ -48,7 +51,9 @@ export const UNKNOWN_FIT: Record<PreferenceKey, number> = {
 	location: 0.95,
 	work_mode: 0.95,
 	job_type: 0.98,
-	level: 0.98
+	level: 0.98,
+	// Not a posting that keeps quiet: a job nobody has asked about yet.
+	kind_of_work: 1
 };
 
 /** The least a job with a score keeps, so a bad fit sinks it and never empties it. */
@@ -81,6 +86,37 @@ export const LOCATION_FIT = {
 
 /** A work mode, job type or level they did not ask for. */
 export const MISS_FIT = 0.4;
+
+/**
+ * A kind of work they said they don't want. As bad as a job abroad they would
+ * have to move for: below anything they might take, and still in the list.
+ */
+export const AVOIDED_WORK_FIT = 0.2;
+
+/**
+ * The job against the kinds of work they don't want. `answers` is how likely it
+ * is each (`job_matches.avoid_work`); a kind without one was not asked yet, which
+ * leaves the part open unless another kind already settles it.
+ */
+export function avoidedWorkPart(
+	kinds: readonly string[],
+	answers: Readonly<Record<string, number>> | null
+): PreferencePart {
+	const known = kinds.map((kind) => ({
+		kind,
+		p: answers && Object.hasOwn(answers, kind) ? answers[kind] : undefined
+	}));
+	const hits = known.filter(({ p }) => p !== undefined && p >= AVOID_WORK_CUTOFF);
+	if (hits.length > 0) {
+		return {
+			key: 'kind_of_work',
+			fit: AVOIDED_WORK_FIT,
+			note: hits.map(({ kind }) => kind).join(', ')
+		};
+	}
+	const open = known.some(({ p }) => p === undefined);
+	return { key: 'kind_of_work', fit: open ? null : 1, note: null };
+}
 
 /** Pay against the ask: `ratio` is `job_matches.pay_ratio`. */
 export function payPart(ratio: number | null, tolerancePct: number): PreferencePart {

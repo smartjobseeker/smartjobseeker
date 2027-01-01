@@ -444,6 +444,8 @@
 	const offerSchedule = $derived(
 		!scheduleOfferClosed &&
 			!data.isDemo &&
+			// A paused task runs on no schedule, so one saved here would never start it.
+			!!searchTask.is_active &&
 			!searchTask.schedule_interval_hours &&
 			blockers.length === 0 &&
 			!runUnderWay &&

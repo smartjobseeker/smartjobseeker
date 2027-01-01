@@ -9,6 +9,8 @@ import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { createQuickTask } from '#lib/server/import-tasks/quick-task.ts';
 import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
+import { suggestedSearch } from '#lib/server/import-tasks/search-preview.ts';
+import { siteRecords } from '#lib/server/import-tasks/site-record.ts';
 import { sitesOffered } from '#lib/server/import-tasks/sites-offered.ts';
 import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { isDemoAccount } from '#lib/server/utils/api-helpers.ts';
@@ -81,7 +83,9 @@ export const load: PageServerLoad = async ({ parent }) => {
 	// Platforms the add-task form will offer. A site needs no `search_page_url`
 	// to be here: a curated-listing site's landing page *is* the job list, and the
 	// scraper falls back to `url` for it.
-	const importablePlatforms = (await sitesOffered(user.id, profileId)).map(
+	const offered = await sitesOffered(user.id, profileId);
+	const records = await siteRecords(offered.map((site) => site.id));
+	const importablePlatforms = offered.map(
 		({ id, key, name, url, search_page_url, login_page_url, sign_in_first, fetch_mode }) => ({
 			id,
 			key,
@@ -90,7 +94,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 			search_page_url,
 			login_page_url,
 			sign_in_first,
-			fetch_mode
+			fetch_mode,
+			often_fails: records.get(id)?.verdict === 'not_working'
 		})
 	);
 
@@ -104,6 +109,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		defaultBrowserProvider: config.defaultBrowserProvider,
 		apiKeyDevices,
 		importablePlatforms,
+		suggestedSearch: await suggestedSearch(profileId),
 		isDemo: isDemoAccount(user)
 	};
 };
@@ -120,20 +126,33 @@ export const actions: Actions = {
 			return fail(400, { error: 'No profile selected' });
 		}
 
-		// A site from the list by its id, or one by its address. What to search for
-		// is worked out from the profile (quick-task.ts).
+		// Sites from the list by their id, or one by its address. The places and
+		// filters are worked out from the match settings (quick-task.ts).
 		const formData = await request.formData();
 		const address = ((formData.get('address') as string) || '').trim();
-		const platformId = parseInt((formData.get('platform_id') as string) || '');
-		if (!address && isNaN(platformId)) return fail(400, { error: 'Pick a job board first.' });
+		const keywords = ((formData.get('keywords') as string) || '').trim() || null;
+		const platformIds = [...new Set(formData.getAll('platform_id').map(Number))].filter(
+			(id) => Number.isInteger(id) && id > 0
+		);
+		if (!address && platformIds.length === 0) {
+			return fail(400, { error: 'Pick a job board first.' });
+		}
 
-		const outcome = await createQuickTask(address ? { address } : { platformId }, {
-			user,
-			profileId
-		});
-		if (!outcome.ok) return fail(outcome.status, { error: outcome.error });
+		const sites = address ? [{ address }] : platformIds.map((platformId) => ({ platformId }));
+		const taskIds: number[] = [];
+		for (const site of sites) {
+			const outcome = await createQuickTask(site, keywords, { user, profileId });
+			// The ones made before it stay, and are in the list.
+			if (!outcome.ok) {
+				const error = taskIds.length
+					? `Only ${taskIds.length} of ${sites.length} imports were added. ${outcome.error}`
+					: outcome.error;
+				return fail(outcome.status, { error });
+			}
+			taskIds.push(outcome.taskId);
+		}
 
-		return { success: true, taskId: outcome.taskId };
+		return { success: true, taskIds };
 	},
 
 	delete: async ({ request, locals, cookies }) => {

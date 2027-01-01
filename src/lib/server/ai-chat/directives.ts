@@ -31,6 +31,11 @@
  * the right place named (Rule 1 in the plan). A rule that only lived in the
  * prompt would hold until the model had a bad day.
  *
+ * There was a fifth topic, "Domains", for the kinds of work they will or won't
+ * take on. It reached the chat alone, and people wrote it to change which jobs
+ * they saw, so since 2026-12-31 that is "Work you don't want" in Job Preferences
+ * (`match_config.avoid_work`) and part of `job_search` here.
+ *
  * ## load / format / text
  *
  * The split every context source here follows (see generation-context.ts):
@@ -46,15 +51,16 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profile_directives } from '#lib/server/db/schema.ts';
 
 /** Who reads a directive. The generator says which it is; nothing infers it. */
-export type DirectiveConsumer = 'chat' | 'letters' | 'answers';
+export type DirectiveConsumer = 'chat' | 'letters' | 'answers' | 'documents';
 
-export const DIRECTIVE_CONSUMERS: DirectiveConsumer[] = ['chat', 'letters', 'answers'];
+export const DIRECTIVE_CONSUMERS: DirectiveConsumer[] = ['chat', 'letters', 'answers', 'documents'];
 
 /** For the page, which names where a directive is used. */
 export const CONSUMER_LABELS: Record<DirectiveConsumer, string> = {
-	chat: 'the assistant',
-	letters: 'cover letters and interview cheat sheets',
-	answers: 'application answers'
+	chat: 'Assistant',
+	letters: 'Letters & cheat sheets',
+	answers: 'Answers',
+	documents: 'CVs'
 };
 
 export interface DirectiveTopicDef {
@@ -63,7 +69,7 @@ export interface DirectiveTopicDef {
 	/** What belongs under it, in one clause — the model files by this. */
 	what: string;
 	/**
-	 * The same, as the Directives page says it to the person it is about. `what`
+	 * The same, as the AI Instructions page says it to the person it is about. `what`
 	 * speaks of them to the model ("how to present them"), and shown as it was
 	 * it read as the app talking about someone else.
 	 */
@@ -77,22 +83,21 @@ export interface DirectiveTopicDef {
 	 * is one more thing for a model to get wrong on a card nobody reads twice.
 	 * Stored on the row all the same, so it can widen per row later without a
 	 * migration. The matcher is in none of them: see Rule 4 in the plan.
+	 *
+	 * `documents` is the review that picks a tailored CV's lines, and only
+	 * positioning reaches it. That review keeps or drops lines and writes none,
+	 * so a writing rule has nothing to act on there, and "never my age" would be
+	 * shown as kept on a document this cannot take it off.
 	 */
 	appliesTo: DirectiveConsumer[];
 }
 
 export const DIRECTIVE_TOPICS = {
-	domains: {
-		label: 'Domains',
-		what: 'industries, sectors and kinds of work they will or will not take on',
-		shown: 'Industries, sectors and kinds of work you will or will not take on.',
-		appliesTo: ['chat']
-	},
 	positioning: {
 		label: 'Positioning',
 		what: 'how to present them: what to lead with, what to play up or down',
 		shown: 'How to present you: what to lead with, what to play up or down.',
-		appliesTo: ['chat', 'letters', 'answers']
+		appliesTo: ['chat', 'letters', 'answers', 'documents']
 	},
 	writing_style: {
 		label: 'Writing style',
@@ -126,16 +131,17 @@ export const COLUMN_BACKED_TOPICS = {
 	salary: {
 		label: 'Rate or salary',
 		refusal:
-			'A rate is not a directive: it is the salary and freelance rate on their Salary ' +
+			'A rate is not an AI instruction: it is the salary and freelance rate on their Salary ' +
 			'Prep page (/applications/salary), which every salary answer is worked out from. ' +
 			'Tell them to set it there — stored here it would be a second copy that nothing uses.'
 	},
 	job_search: {
 		label: 'Which jobs they want',
 		refusal:
-			'Which jobs they want — work types, seniority, remote or on-site, places — ' +
-			'is set in their Job Preferences: propose edit_match_config instead. ' +
-			'Stored here it would sit beside that config and drift from it.'
+			'Which jobs they want — work types, seniority, remote or on-site, places, and kinds ' +
+			"of work they don't want — is set in their Job Preferences (/jobs/import/config): " +
+			'propose edit_match_config, or send them there when you cannot. ' +
+			'Stored here it would change no job they see.'
 	}
 } as const;
 
@@ -154,7 +160,7 @@ export function isColumnBackedTopic(topic: string): topic is ColumnBackedTopic {
  *
  * A directive is a sentence or two in their words, not an essay: the whole
  * block ships on every turn, and a topic's statement is replaced whole, so a
- * long one is also a long thing to lose by accident. Five topics at this length
+ * long one is also a long thing to lose by accident. Four topics at this length
  * is what `DIRECTIVES_CEILING_CHARS` is sized against.
  */
 export const MAX_STATEMENT_CHARS = 500;
@@ -294,15 +300,15 @@ const KEPT_ONLY_HERE =
 	'have not proposed.';
 
 const CUT_NOTE =
-	'Some statements above were shortened to fit. The full text is on their Directives ' +
-	'page (/data/directives); if one matters to what they are asking, say it was cut.';
+	'Some statements above were shortened to fit. The full text is on their AI ' +
+	'Instructions page (/data/directives); if one matters to what they are asking, say it was cut.';
 
 function formatForChat(directives: Directive[], ceiling: number): string {
 	if (directives.length === 0) {
 		return [
 			CHAT_HEADING,
 			'',
-			'Nothing: they have not recorded a standing directive on any topic yet. Asked what ' +
+			'Nothing: they have not recorded a standing instruction on any topic yet. Asked what ' +
 				'they have told you, that is the answer. What you can read in their profile is your ' +
 				'inference, not something they said — keep the two apart.',
 			'',
@@ -319,7 +325,7 @@ function formatForChat(directives: Directive[], ceiling: number): string {
 		[
 			CHAT_HEADING,
 			'',
-			'Every standing directive they have recorded, one per topic. Nothing was left out ' +
+			'Every standing instruction they have recorded, one per topic. Nothing was left out ' +
 				'for space, so this is the whole list:',
 			'',
 			...lines,
@@ -327,8 +333,7 @@ function formatForChat(directives: Directive[], ceiling: number): string {
 			'',
 			'Follow these in everything you write and propose for them without being reminded, ' +
 				'and say so when a request would break one. They limit what you produce, not what ' +
-				'you may discuss: a domain they avoid is still a job you can talk about when they ' +
-				'bring one up.',
+				'you may discuss.',
 			'',
 			'Asked what they have told you, this list is the whole answer. Anything you add from ' +
 				'their profile is your reading of it, not something they said — say which is which.',
@@ -373,6 +378,37 @@ function formatForWriter(directives: Directive[], ceiling: number): string {
 }
 
 /**
+ * The block for the review that picks a tailored CV's lines. It judges lines
+ * and writes none, so it needs to know what following one means for a verdict.
+ *
+ * Opens with a line break, and is nothing at all when there is nothing: the
+ * review prompt then reads as if the slot were not there, which is the prompt
+ * the tailoring golden set measures.
+ */
+function formatForDocuments(directives: Directive[], ceiling: number): string {
+	if (directives.length === 0) return '';
+
+	const frame = (lines: string[]) =>
+		[
+			'',
+			'How the applicant asked to be presented, in their own words:',
+			'',
+			...lines,
+			'',
+			'Follow it in your verdicts. A line showing what they want to lead with or play up is ' +
+				'a KEEP, and a MUST before other lines when it also helps for this job. A line that is ' +
+				'mainly about what they want played down is a DROP, unless it is the only one showing a ' +
+				'skill this job requires. It says nothing about the other lines: judge those as you ' +
+				'would without it. Where it decides a verdict, say in the reason that they asked for it.',
+			''
+		].join('\n');
+
+	const line = (d: Directive) => `- ${d.statement}`;
+	const fitted = fitStatements(directives, frame([]).length + directives.length * 20, ceiling);
+	return frame(fitted.directives.map(line));
+}
+
+/**
  * The block for one consumer. Pure: data in, prompt text out.
  *
  * Filters on the rows' own `applies_to`, not on the topic's default, because
@@ -384,9 +420,9 @@ export function formatDirectives(
 	ceiling = DIRECTIVES_CEILING_CHARS
 ): string {
 	const applicable = directives.filter((d) => d.appliesTo.includes(consumer));
-	return consumer === 'chat'
-		? formatForChat(applicable, ceiling)
-		: formatForWriter(applicable, ceiling);
+	if (consumer === 'chat') return formatForChat(applicable, ceiling);
+	if (consumer === 'documents') return formatForDocuments(applicable, ceiling);
+	return formatForWriter(applicable, ceiling);
 }
 
 /**
@@ -395,7 +431,7 @@ export function formatDirectives(
  */
 export const DIRECTIVES_UNREADABLE =
 	`${CHAT_HEADING}\n\n` +
-	'Their standing directives could not be read this turn. They may have some: never tell ' +
+	'Their standing instructions could not be read this turn. They may have some: never tell ' +
 	'them they have none, and follow anything they state in this conversation.';
 
 export async function directivesText(

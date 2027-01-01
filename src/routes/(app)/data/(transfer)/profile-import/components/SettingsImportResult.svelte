@@ -16,13 +16,13 @@
 			summary.emailDigestUpdated && 'Matches by email updated',
 			summary.salaryUpdated && 'Salary expectations updated',
 			summary.directivesImported > 0 &&
-				`${plural(summary.directivesImported, 'directive')} imported`
+				`${plural(summary.directivesImported, 'AI instruction')} imported`
 		].filter((line) => line !== false)
 	);
 	const skipped = $derived(
 		[
 			summary.directivesSkipped.length > 0 &&
-				`Skipped directives on topics this app doesn't have: ${summary.directivesSkipped.join(', ')}`,
+				`Skipped AI instructions on topics this app doesn't have: ${summary.directivesSkipped.join(', ')}`,
 			summary.tasksSkippedUnknownPlatform.length > 0 &&
 				`Skipped ${plural(summary.tasksSkippedUnknownPlatform.length, 'import task')} for sites that aren't available here: ${summary.tasksSkippedUnknownPlatform.join(', ')}`,
 			summary.tasksSkippedUrl.length > 0 &&

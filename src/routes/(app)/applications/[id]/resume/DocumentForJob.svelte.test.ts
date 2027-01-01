@@ -225,19 +225,22 @@ describe('what the page leads with', () => {
 					key: 'profile:1:title',
 					label: 'Professional Title',
 					context: null,
-					options: [{ id: 5, onlyHere: true }],
+					options: [{ id: 5, onlyHere: true, languages: ['en', 'de'] }],
 					pickedId: 5
 				} as unknown as WordingState
 			],
 			availableLocales: [
 				{ code: 'en', label: 'English', nativeLabel: 'English' },
-				{ code: 'nl', label: 'Dutch', nativeLabel: 'Nederlands' }
+				{ code: 'nl', label: 'Dutch', nativeLabel: 'Nederlands' },
+				{ code: 'de', label: 'German', nativeLabel: 'Deutsch' }
 			]
 		});
 		await fireEvent.click(options());
 		expect(screen.queryByText(/won't be translated/)).toBeNull();
 		await fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'nl' } });
 		expect(screen.getByText(/won't be translated: Professional Title/)).toBeTruthy();
+		await fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'de' } });
+		expect(screen.queryByText(/won't be translated/)).toBeNull();
 	});
 
 	test('a general version that goes out instead, and the way back', () => {

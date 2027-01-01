@@ -5,9 +5,10 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { beat, misses, waiting } = vi.hoisted(() => ({
+const { beat, misses, notRead, waiting } = vi.hoisted(() => ({
 	beat: vi.fn(),
 	misses: vi.fn(),
+	notRead: vi.fn(),
 	waiting: vi.fn()
 }));
 
@@ -16,6 +17,7 @@ vi.mock('#lib/server/llm/spend-limit.ts', () => ({ spentTodayUsd: async () => 0 
 vi.mock('#lib/server/llm/provider-refusals.ts', () => ({ recentProviderRefusals: async () => [] }));
 vi.mock('#lib/server/job/matcher-state.ts', () => ({ matcherLastBeatAgeMs: beat }));
 vi.mock('#lib/server/import-runs/filter-outcome.ts', () => ({ readFilterMisses: misses }));
+vi.mock('#lib/server/import-runs/unread-jobs.ts', () => ({ readSitesNotRead: notRead }));
 
 const queue = { getJobCountByTypes: async () => 0, getJobs: async () => [] };
 vi.mock('#lib/server/queue/scraper-queue.ts', () => ({
@@ -44,11 +46,19 @@ beforeEach(() => {
 	vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 	beat.mockReset().mockResolvedValue(0);
 	misses.mockReset().mockResolvedValue([]);
+	notRead.mockReset().mockResolvedValue([]);
 	waiting.mockReset().mockResolvedValue(0);
 });
 
 it.each([
 	['the missed filters', misses, [miss], [], 'filters-missed:9'],
+	[
+		'the sites that are not read',
+		notRead,
+		[{ platformId: 9, platformName: 'Acme Jobs', inARow: 2 }],
+		[],
+		'jobs-unread:9'
+	],
 	['the matcher heartbeat', beat, 60 * 60_000, 0, 'matcher-silent'],
 	['a queue', waiting, 500, 0, 'queue-depth:scraper-desktop']
 ])('keeps an alert over a failed read of %s', async (_name, read, wrong, fine, key) => {

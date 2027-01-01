@@ -238,7 +238,10 @@ export async function chooseFieldVariants(opts: {
 	// summary" for one the applicant never named, as their editor calls it.
 	const listed = await listFieldVariants(profileId);
 	if (listed.length === 0) return [];
-	const variants = listed.map((v) => ({ ...v, label: wordingName(v, listed) }));
+	// One written in another language only has nothing in English to compare.
+	const variants = listed
+		.filter((v) => v.value.trim())
+		.map((v) => ({ ...v, label: wordingName(v, listed) }));
 	const byTarget = groupVariantsByTarget(variants);
 
 	// Only targets that actually have a choice to make. A variant for a field

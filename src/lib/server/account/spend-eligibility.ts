@@ -40,7 +40,7 @@
  * user's matching silently. Callers log `reason`; nothing here fails open.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles, users } from '#lib/server/db/schema.ts';
 
@@ -112,6 +112,25 @@ export async function getSpendEligibility(
 		return { allowed: false, reason: 'idle' };
 	}
 	return { allowed: true };
+}
+
+/**
+ * The rule of `getSpendEligibility` as a condition on `users u`, for work that is
+ * picked from many accounts in one query. A change to one is a change to both;
+ * the avoided-work test holds them to the same answers.
+ */
+export function mayCauseSpend(options: SpendEligibilityOptions = {}): SQL {
+	const used = sql`(
+		coalesce(u.last_seen_at, u."createdAt") IS NULL
+		OR coalesce(u.last_seen_at, u."createdAt") >= now() - make_interval(days => ${IDLE_AFTER_DAYS})
+		OR EXISTS (SELECT 1 FROM profiles d WHERE d.user_id = u.id AND d.email_digest_enabled)
+	)`;
+	return sql`(
+		u.is_demo_template OR (
+			u.is_approved AND u.deletion_requested_at IS NULL AND u.suspended_at IS NULL
+			AND ${options.background ? used : sql`TRUE`}
+		)
+	)`;
 }
 
 /**

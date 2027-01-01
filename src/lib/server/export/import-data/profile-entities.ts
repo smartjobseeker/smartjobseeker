@@ -423,7 +423,8 @@ export async function importProfileEntities(
 	// row could have wordings says `work_experience_index` for a role's, and
 	// nothing for the profile's.
 	for (const [variantIndex, v] of (p.field_variants ?? []).entries()) {
-		if (!v?.field || !v?.value) continue;
+		// An empty value is one written in another language only.
+		if (!v?.field || typeof v.value !== 'string') continue;
 		const target =
 			v.target ??
 			(typeof v.work_experience_index === 'number'

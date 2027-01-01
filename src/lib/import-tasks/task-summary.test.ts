@@ -44,10 +44,10 @@ describe('searchSummary', () => {
 		);
 	});
 
-	it('says that a feed takes remote jobs from anywhere', () => {
+	it('says that a feed takes remote jobs open worldwide', () => {
 		expect(
 			searchSummary({ search_location: 'Germany, remote' }, { isFeed: true, usesPlace: true })
-		).toBe('Germany · Remote from any country');
+		).toBe('Germany · Remote worldwide');
 	});
 });
 

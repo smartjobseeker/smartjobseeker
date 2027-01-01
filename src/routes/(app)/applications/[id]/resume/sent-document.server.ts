@@ -1,9 +1,9 @@
 /**
  * The document going out with this application: its template, its language and its PDF.
  */
-import { dbDirect as db } from '#lib/server/db/index.ts';
+import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { and, eq } from 'drizzle-orm';
-import { applications, profile_translations } from '#lib/server/db/schema.ts';
+import { applications, profile_translations, profile_versions } from '#lib/server/db/schema.ts';
 import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 import { BASE_LOCALE, isKnownLocale } from '#lib/resume-translations.ts';
@@ -26,6 +26,72 @@ async function sentAs(profileId: number, appId: number): Promise<SentAs> {
 		columns: { cv_template_sent: true, cv_locale_sent: true }
 	});
 	return { template: row?.cv_template_sent ?? null, locale: row?.cv_locale_sent ?? null };
+}
+
+const SENT = {
+	cv_version_sent: true,
+	cv_type_sent: true,
+	cv_template_sent: true,
+	cv_locale_sent: true
+} as const;
+
+type SentRecord = Pick<typeof applications.$inferSelect, keyof typeof SENT>;
+
+/** Which document an application records as going out, and in what form. */
+export async function readSentRecord(
+	profileId: number,
+	appId: number
+): Promise<SentRecord | undefined> {
+	return db.query.applications.findFirst({
+		where: and(eq(applications.id, appId), eq(applications.profile_id, profileId)),
+		columns: SENT
+	});
+}
+
+/**
+ * Record the version a tailoring run made as the document going out.
+ *
+ * A run lasts up to a minute, and the applicant can change the record meanwhile:
+ * another template or language, another version, or this one deleted. So each
+ * part is written only where it still says what it said before the run.
+ */
+export async function recordTailored(
+	profileId: number,
+	appId: number,
+	before: SentRecord | undefined,
+	made: SentRecord
+): Promise<void> {
+	await inDirectTransaction(async () => {
+		const own = and(eq(applications.id, appId), eq(applications.profile_id, profileId));
+		const [now] = await db
+			.select({
+				cv_version_sent: applications.cv_version_sent,
+				cv_type_sent: applications.cv_type_sent,
+				cv_template_sent: applications.cv_template_sent,
+				cv_locale_sent: applications.cv_locale_sent
+			})
+			.from(applications)
+			.where(own)
+			.for('update');
+		const version = await db.query.profile_versions.findFirst({
+			where: and(
+				eq(profile_versions.application_id, appId),
+				eq(profile_versions.slug, made.cv_version_sent ?? '')
+			),
+			columns: { id: true }
+		});
+		if (!now || !version) return;
+
+		const keys = Object.keys(SENT) as (keyof SentRecord)[];
+		const unchanged = keys.filter((key) => now[key] === (before?.[key] ?? null));
+		await db
+			.update(applications)
+			.set({
+				...Object.fromEntries(unchanged.map((key) => [key, made[key]])),
+				date_updated: new Date()
+			})
+			.where(own);
+	});
 }
 
 /**
@@ -75,17 +141,16 @@ export async function recordedPdfLeaks(
  * Rendered in the template and language THIS application records, because a
  * stored export is keyed by both: refreshing the default-template English pair
  * for an application sending the branded Dutch one leaves the document it
- * actually links to untouched. Callers that just changed those columns pass the
- * new values in `as` — reading them back here would race their own update.
+ * actually links to untouched. Read from the record, so a caller that changes
+ * it does that first.
  */
 export function refreshPdfs(
 	profileId: number,
 	appId: number,
-	slug: string | null | undefined,
-	as?: SentAs
+	slug: string | null | undefined
 ): void {
 	if (!slug) return;
-	Promise.resolve(as ?? sentAs(profileId, appId))
+	sentAs(profileId, appId)
 		.then(({ template, locale }) => generateVersionPdfs(profileId, slug, template, locale))
 		.catch((err) => console.error('[tailor-version] PDF refresh failed for', slug, err));
 }

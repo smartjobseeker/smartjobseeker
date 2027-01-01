@@ -11,6 +11,8 @@
  *   "withdrawalWaiver": { "version": "<version>", "text": "<sentence>" },
  *   "specialCategories": { "version": "<version>", "text": "<sentence>" } }`
  * - `terms.md`, `privacy.md`: the pages, as markdown.
+ * - `notices/`: messages to everyone, and the pages that wait for them
+ *   (`notices.ts`).
  *
  * A version is the date the text last changed in substance; bump it when
  * people should agree again. Signup and the invite forms refuse any version
@@ -23,9 +25,7 @@
  * text is live without a restart.
  */
 
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { getEnv } from '#lib/tools/get-env.ts';
+import { legalDir, readOptional } from './dir.ts';
 
 export interface LegalMeta {
 	/** True while the texts are placeholders; the pages say so at the top. */
@@ -41,19 +41,6 @@ export interface LegalMeta {
 }
 
 export type LegalPage = 'terms' | 'privacy';
-
-function legalDir(): string {
-	return getEnv('SJS_LEGAL_DIR', '') || resolve(process.cwd(), 'legal');
-}
-
-function readOptional(name: string): string | null {
-	try {
-		return readFileSync(join(legalDir(), name), 'utf8');
-	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
-		throw e;
-	}
-}
 
 /**
  * The versions, or null when this instance publishes no terms. A file that is
@@ -88,9 +75,9 @@ export function termsVersion(): string | null {
 	return readLegalMeta()?.terms ?? null;
 }
 
-/** One page's markdown, or null when this instance does not publish it. */
-export function readLegalPage(page: LegalPage): string | null {
-	return readOptional(`${page}.md`);
+/** Only a page needs the database; whoever asks for a version loads without it. */
+async function pageInForce(page: LegalPage): Promise<string | null> {
+	return (await import('./notices.ts')).pageInForce(page);
 }
 
 /**
@@ -100,7 +87,7 @@ export function readLegalPage(page: LegalPage): string | null {
 export async function loadLegalPage(
 	page: LegalPage
 ): Promise<{ html: string; draft: boolean } | null> {
-	const markdown = readLegalPage(page);
+	const markdown = await pageInForce(page);
 	if (markdown === null) return null;
 	const { marked } = await import('marked');
 	// The operator's own text, not user input, so its HTML renders as written,
@@ -121,7 +108,7 @@ export async function loadLegalPage(
  * bought under, not only a link to a page that may change.
  */
 export async function loadLegalSection(page: LegalPage, heading: string): Promise<string | null> {
-	const markdown = readLegalPage(page);
+	const markdown = await pageInForce(page);
 	if (markdown === null) return null;
 	const lines = markdown.split('\n');
 	const start = lines.findIndex(

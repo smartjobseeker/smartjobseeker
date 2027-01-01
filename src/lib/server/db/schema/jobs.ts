@@ -25,6 +25,7 @@ import type { SalaryMode } from '../../../salary/settings';
 import type { PreferredPlace } from '../../../data/places';
 import type { JobRequirement, RequirementMiss } from '../../../job-requirements';
 import type { PreferencePart } from '../../../preference-fit';
+import type { AvoidWorkAnswers } from '../../../avoid-work';
 import { profiles } from './profile';
 import { ai_chats } from './assistant';
 import { files } from './files';
@@ -83,6 +84,12 @@ export const match_config = pgTable(
 		 * abroad. Off, the picks rank such a job out of reach.
 		 */
 		remote_abroad: boolean().default(false).notNull(),
+		/**
+		 * Kinds of work they don't want ("Defence", "Sales"), a word or two each
+		 * (`#lib/avoid-work.ts`). A job that is one scores lower through
+		 * `job_matches.preference_fit`; it is never filtered out. Null for none.
+		 */
+		avoid_work: jsonb().$type<string[]>(),
 		/**
 		 * What the picks read off the profile and these settings (titles, skill
 		 * phrases, levels, places, work mode, job types), hashed, as of the last
@@ -236,17 +243,25 @@ export const job_matches = pgTable(
 		score_uncapped: integer(),
 		/**
 		 * How well the job fits what the applicant wants, 10 to 100: pay, place,
-		 * work mode, job type and level (`#lib/preference-fit.ts`). Null when the
-		 * profile has no preference set. `preference_parts`
+		 * work mode, job type, level and kind of work (`#lib/preference-fit.ts`).
+		 * Null when the profile has no preference set. `preference_parts`
 		 * is what it is made of, for the page to show.
 		 *
-		 * Worked out in code, never by a model, and kept current by
+		 * Worked out in code, never by a model (the kind of work reads the answers
+		 * in `avoid_work`), and kept current by
 		 * `refreshPreferenceFit` (server/job/preference-fit-store.ts): when a match
 		 * is written, when the preferences or the asks change, and by the worker
 		 * every few hours.
 		 */
 		preference_fit: integer(),
 		preference_parts: jsonb().$type<PreferencePart[]>(),
+		/**
+		 * How likely the job is each kind of work in `match_config.avoid_work`, as
+		 * Jev answered (job/avoid-work-store.ts). Kept per kind, so that adding one
+		 * asks only about that one and removing one asks nothing. Emptied when the
+		 * job is scored again, since the posting may have changed.
+		 */
+		avoid_work: jsonb().$type<AvoidWorkAnswers>(),
 		/**
 		 * The number a list shows and sorts on: `score` (how well the profile fits
 		 * the job) times `preference_fit` (how well the job fits the applicant).
@@ -625,7 +640,7 @@ export const ats_boards = pgTable(
 	{
 		id: serial().primaryKey().notNull(),
 		/** `greenhouse` | `lever` | `ashby` | `recruitee` | `remoteok` |
-		 *  `we-work-remotely`; the key into the provider registry in cloud's
+		 *  `we-work-remotely` | `himalayas` | `jobicy`; the key into the provider registry in cloud's
 		 *  `src/lib/server/ats/`, and for a job board its `job_platforms.key`. */
 		provider: varchar({ length: 32 }).notNull(),
 		/** The company's slug in the provider's URL scheme

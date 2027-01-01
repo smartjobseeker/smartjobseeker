@@ -30,7 +30,11 @@
 	} = $props();
 
 	const { tf, tz } = $derived(time);
-	const filtersNote = $derived(missedFiltersNote(run.filter_outcome));
+	const filtersNote = $derived(
+		[missedFiltersNote(run.filter_outcome), ...(run.filter_outcome?.notes ?? [])]
+			.filter(Boolean)
+			.join(' ')
+	);
 
 	/** The settings the run went with, which may not be the task's any more. */
 	const ranWith = $derived.by(() => {

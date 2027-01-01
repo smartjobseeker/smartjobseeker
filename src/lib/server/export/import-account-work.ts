@@ -29,6 +29,7 @@ import {
 	people,
 	post_versions,
 	profile_field_variants,
+	profile_translations,
 	profile_version_extensions,
 	profile_version_overrides,
 	profile_version_skill_words,
@@ -37,6 +38,8 @@ import {
 	story_versions
 } from '#lib/server/db/schema.ts';
 import { isVariantField } from '#lib/field-variants.ts';
+import { isKnownLocale } from '#lib/resume-translations.ts';
+import { wordingTranslationRows } from '#lib/server/profile/translations.ts';
 import { uploadFile } from '#lib/server/files.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 import {
@@ -227,14 +230,26 @@ async function importTailoredVersions(
 
 		for (const text of listOf(version.texts)) {
 			if (!text || typeof text !== 'object') continue;
-			const { target, decision } = text as Record<string, unknown>;
+			const { target, decision, translations } = text as Record<string, unknown>;
+			const translated = listOf(translations).flatMap((raw) => {
+				const { locale, value } = (raw ?? {}) as Record<string, unknown>;
+				return typeof locale === 'string' &&
+					isKnownLocale(locale) &&
+					typeof value === 'string' &&
+					value.trim()
+					? [{ locale, value }]
+					: [];
+			});
 			const row = entityAtPosition(target, ctx.created);
 			const fields = restored(profile_field_variants, VERSION_TEXT_COLUMNS, text);
-			if (!row || !fields.value || !isVariantField(row.entity_type, fields.field)) continue;
+			if (!row || !isVariantField(row.entity_type, fields.field)) continue;
+			// Without English text when the field had none and it was written in another language.
+			if (!fields.value && translated.length === 0) continue;
 			const [written] = await dbDirect
 				.insert(profile_field_variants)
 				.values({
 					label: 'For one job',
+					value: '',
 					...fields,
 					profile_id: ctx.profileId,
 					version_id: created.id,
@@ -244,6 +259,12 @@ async function importTailoredVersions(
 					date_updated: new Date()
 				} as typeof profile_field_variants.$inferInsert)
 				.returning({ id: profile_field_variants.id });
+			if (translated.length > 0) {
+				await dbDirect
+					.insert(profile_translations)
+					.values(wordingTranslationRows(ctx.profileId, written.id, translated))
+					.onConflictDoNothing();
+			}
 			await decide(
 				{ entity_type: OVERRIDE_ENTITIES.fieldVariant, entity_id: written.id },
 				decision

@@ -17,10 +17,15 @@ const mocks = vi.hoisted(() => ({
 	spendBlock: vi.fn(),
 	shouldAbort: vi.fn(),
 	byOwner: true,
+	triggeredBy: 'user',
+	find: vi.fn(),
 	updateRunStatus: vi.fn(),
 	itemCompleted: vi.fn(),
 	itemError: vi.fn(),
-	restSkipped: vi.fn()
+	itemSkipped: vi.fn(),
+	stillOpen: vi.fn(),
+	restSkipped: vi.fn(),
+	notes: vi.fn()
 }));
 
 vi.mock('#lib/server/db/index.ts', async () => {
@@ -33,8 +38,10 @@ vi.mock('#lib/server/db/index.ts', async () => {
 		profile: { id: 101, user_id: 'user-1' }
 	};
 	const dbDirect = {
-		query: { search_tasks: { findFirst: async () => task } },
-		execute: async () => ({ rows: mocks.hits }),
+		query: {
+			search_tasks: { findFirst: async () => task },
+			search_task_runs: { findFirst: async () => ({ triggered_by: mocks.triggeredBy }) }
+		},
 		insert: () => ({ values: async () => {} }),
 		update: () => ({ set: () => ({ where: async () => {} }) })
 	};
@@ -54,10 +61,17 @@ vi.mock('#lib/server/jobs/listed-people.ts', () => ({
 vi.mock('#lib/server/job/match-trigger.ts', () => ({ triggerMatchForImport: vi.fn() }));
 vi.mock('#lib/server/billing/credits.ts', () => ({ chargeCredits: mocks.charge }));
 vi.mock('#lib/server/ai-chat/utils.ts', () => ({ spendBlock: mocks.spendBlock }));
+vi.mock('#lib/server/ats/still-open.ts', () => ({
+	assertStillOpen: mocks.stillOpen,
+	PostingClosedError: class PostingClosedError extends Error {
+		message = 'Closed on the site since';
+	}
+}));
 vi.mock('#lib/server/jobs/upsert-job.ts', () => ({ upsertJob: mocks.upsertJob }));
 vi.mock('#lib/server/import-runs/run-items.ts', () => ({
 	markItemCompleted: mocks.itemCompleted,
 	markItemError: mocks.itemError,
+	markItemSkipped: mocks.itemSkipped,
 	markRemainingItemsSkipped: mocks.restSkipped
 }));
 vi.mock('#lib/server/import-runs/run-logger.ts', () => ({
@@ -69,7 +83,17 @@ vi.mock('#lib/server/import-runs/run-status.ts', async (original) => ({
 	shouldAbortRun: mocks.shouldAbort,
 	updateRunStatus: mocks.updateRunStatus
 }));
+vi.mock('#lib/server/job/preference-fit-store.ts', () => ({ readReach: async () => ({}) }));
+vi.mock('#lib/server/job/match-preferences.ts', () => ({ readMatchPreferences: async () => ({}) }));
+vi.mock('#lib/server/import-runs/filter-outcome.ts', () => ({ recordFilterOutcome: mocks.notes }));
+vi.mock('../find-jobs.js', () => ({
+	findJobs: async (_criteria: unknown, options: unknown) => {
+		mocks.find(options);
+		return { hits: mocks.hits, notes: ['Left out 2 jobs.'] };
+	}
+}));
 vi.mock('../feed-query.js', () => ({
+	withReach: (criteria: unknown) => criteria,
 	feedCriteriaFrom: () => ({
 		terms: null,
 		workLocations: [],
@@ -84,6 +108,7 @@ vi.mock('../feed-query.js', () => ({
 	postingToJobData: () => ({})
 }));
 
+import { PostingClosedError } from '#lib/server/ats/still-open.ts';
 import { FEED_IMPORT_BASE_CREDITS, runFeedImport } from '../feed-run';
 
 const ctx = { searchTaskId: 7, runId: 40, platformId: '3' };
@@ -107,6 +132,48 @@ beforeEach(() => {
 	mocks.upsertJob.mockResolvedValue({ id: 900, created: true });
 	mocks.spendBlock.mockReset().mockResolvedValue(null);
 	mocks.shouldAbort.mockReset().mockResolvedValue(false);
+});
+
+describe('looking further than the filters', () => {
+	it.each([
+		['user', true],
+		['schedule', false]
+	])('is for a run a person started: %s', async (triggeredBy, mayLoosen) => {
+		mocks.triggeredBy = triggeredBy;
+		await runFeedImport(ctx);
+		mocks.triggeredBy = 'user';
+		expect(mocks.find).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ profileId: 101, provider: 'greenhouse', mayLoosen })
+		);
+	});
+});
+
+describe('what the search did besides', () => {
+	it('is kept with the run', async () => {
+		await runFeedImport(ctx);
+		expect(mocks.notes).toHaveBeenCalledExactlyOnceWith(40, {
+			applied: [],
+			missed: [],
+			notes: ['Left out 2 jobs.']
+		});
+	});
+});
+
+describe('a posting that closed on the site since the sweep', () => {
+	it('is skipped before a model reads it, and is not a failure', async () => {
+		mocks.stillOpen.mockRejectedValueOnce(new PostingClosedError());
+		await expect(runFeedImport(ctx)).resolves.toEqual({ jobsProcessed: 2 });
+
+		expect(mocks.parse).toHaveBeenCalledTimes(2);
+		expect(mocks.itemSkipped).toHaveBeenCalledExactlyOnceWith(
+			40,
+			1,
+			'Closed on the site since',
+			'https://example.com/1'
+		);
+		expect(mocks.itemError).not.toHaveBeenCalled();
+		expect(lastStatus()).toMatchObject({ status: 'success', last_run_jobs_found: 2 });
+	});
 });
 
 describe('a posting the model cannot read', () => {

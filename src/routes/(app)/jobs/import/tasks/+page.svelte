@@ -26,6 +26,8 @@
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
 	import { connectedSharedDevices } from './shared-devices.ts';
 	import SearchTaskCounts from '../../../components/SearchTaskCounts.svelte';
+	import { signsInFirst } from '#lib/import-tasks/sign-in.ts';
+	import StartAdded from '../components/StartAdded.svelte';
 	import SimplifiedAddTaskForm from '../components/SimplifiedAddTaskForm.svelte';
 	import ImportTaskBlockerBadge from '../components/ImportTaskBlockerBadge.svelte';
 	import AuthBlockNotice from '../components/AuthBlockNotice.svelte';
@@ -38,6 +40,8 @@
 
 	let searchTasks = $derived(data.searchTasks);
 	let showAddForm = $state(false);
+	/** The imports added together just now, to start in one go. */
+	let justAdded = $state<number[]>([]);
 
 	// Sort options (initialized from server-persisted preference, then the
 	// user's own until the next visit)
@@ -228,6 +232,11 @@
 		});
 	}
 
+	function openAddForm() {
+		justAdded = [];
+		showAddForm = true;
+	}
+
 	function resetAddForm() {
 		showAddForm = false;
 	}
@@ -375,7 +384,7 @@
 			<div class="ml-auto flex items-center gap-2">
 				<button
 					type="button"
-					onclick={() => (showAddForm = true)}
+					onclick={openAddForm}
 					class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-3 py-1.5 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 				>
 					<FontAwesomeIcon icon={faPlus} class="h-3 w-3" />
@@ -394,10 +403,24 @@
 	<!-- Add Form -->
 	{#if showAddForm}
 		<SimplifiedAddTaskForm
+			profileId={data.profileId}
 			platforms={data.importablePlatforms}
 			tasks={searchTasks}
+			suggested={data.suggestedSearch}
 			allowCustom={!data.isDemo}
 			onCancel={resetAddForm}
+			onAdded={(taskIds) => {
+				showAddForm = false;
+				justAdded = taskIds;
+			}}
+		/>
+	{/if}
+
+	{#if !showAddForm && justAdded.length > 0}
+		<StartAdded
+			tasks={searchTasks.filter((s) => justAdded.includes(s.id))}
+			isReady={(s) => blockersFor(s).length === 0 && !signsInFirst(s.job_platform)}
+			onDone={() => (justAdded = [])}
 		/>
 	{/if}
 
@@ -411,13 +434,13 @@
 			</div>
 			<h3 class="mb-2 text-lg font-medium text-[var(--dash-text)]">No search tasks yet</h3>
 			<p class="mb-6 max-w-sm text-center text-[var(--dash-text-secondary)]">
-				Pick a job board and the search to run on it.
+				Say what you're looking for, and pick the job boards to search.
 			</p>
 
 			<div class="flex flex-col gap-2 sm:flex-row">
 				<button
 					type="button"
-					onclick={() => (showAddForm = true)}
+					onclick={openAddForm}
 					class="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-white transition-colors hover:bg-[var(--dash-primary-hover)]"
 				>
 					<FontAwesomeIcon icon={faPlus} class="h-4 w-4" />

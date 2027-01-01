@@ -664,7 +664,7 @@ export const search_tasks = pgTable(
 		// task one place (its board has one location box), a feed task any
 		// number. Null until picked or backfilled.
 		search_places: jsonb().$type<PreferredPlace[]>(),
-		// A feed task's "remote postings from any country too", next to its
+		// A feed task's "remote jobs open worldwide too", next to its
 		// places. Replaces the word "remote" in `search_location`, which the
 		// feed run still reads for older tasks and imported settings.
 		search_remote_anywhere: boolean().default(false).notNull(),

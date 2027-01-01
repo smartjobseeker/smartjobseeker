@@ -49,6 +49,7 @@ import {
 	story_versions
 } from '#lib/server/db/schema.ts';
 import { getFile } from '#lib/server/files.ts';
+import { translationsOfWordings } from '#lib/server/profile/translations.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 import {
 	APPLICATION_COLUMNS,
@@ -218,6 +219,7 @@ async function tailoredVersions(
 			.from(profile_field_variants)
 			.where(eq(profile_field_variants.version_id, version.id))
 			.orderBy(asc(profile_field_variants.id));
+		const translated = await translationsOfWordings(written.map((text) => text.id));
 		const texts = written.flatMap((text): ExportedVersionText[] => {
 			const target = entityPosition(text.entity_type, text.entity_id, positions);
 			if (!target) return [];
@@ -228,6 +230,7 @@ async function tailoredVersions(
 				{
 					target,
 					...carried(text, VERSION_TEXT_COLUMNS),
+					...(translated.has(text.id) ? { translations: translated.get(text.id) } : {}),
 					...(decision ? { decision: carried(decision, VERSION_DECISION_COLUMNS) } : {})
 				}
 			];

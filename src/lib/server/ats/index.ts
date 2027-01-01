@@ -1,5 +1,7 @@
 import { ashby } from './providers/ashby.js';
 import { greenhouse } from './providers/greenhouse.js';
+import { himalayas } from './providers/himalayas.js';
+import { jobicy } from './providers/jobicy.js';
 import { lever } from './providers/lever.js';
 import { recruitee } from './providers/recruitee.js';
 import { remoteok } from './providers/remoteok.js';
@@ -16,7 +18,9 @@ export const FETCHERS: Record<AtsProvider, AtsFetcher> = {
 	ashby,
 	recruitee,
 	remoteok,
-	'we-work-remotely': weWorkRemotely
+	'we-work-remotely': weWorkRemotely,
+	himalayas,
+	jobicy
 };
 
 /**
@@ -33,7 +37,9 @@ export const PROVIDER_DELAY_MS: Record<AtsProvider, number> = {
 	// One request per sweep: the whole feed is one board.
 	remoteok: 1000,
 	// One board too; its feeds are fetched a second apart inside the fetch.
-	'we-work-remotely': 1000
+	'we-work-remotely': 1000,
+	himalayas: 1000,
+	jobicy: 1000
 };
 
 export function fetcherFor(provider: string): AtsFetcher {

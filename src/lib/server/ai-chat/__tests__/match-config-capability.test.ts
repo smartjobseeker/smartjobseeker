@@ -6,7 +6,7 @@
  *
  *  - a value outside the form's own option list matches NO job and errors
  *    nowhere downstream, so it has to be refused here;
- *  - the four lists are replaced whole, which is only safe while the contract
+ *  - the lists are replaced whole, which is only safe while the contract
  *    says so and `writesOneState` keeps a re-stated list from being narrowed
  *    away as "unchanged";
  *  - the field names are prefixed, because `job_types` and `work_location`
@@ -38,7 +38,8 @@ const stored = {
 	places: [] as PreferredPlace[],
 	remote_only: false,
 	hide_below_ask: false,
-	below_ask_tolerance_pct: 10
+	below_ask_tolerance_pct: 10,
+	avoid_work: ['Sales'] as string[]
 };
 
 vi.mock('#lib/server/job/match-preferences.ts', async (importOriginal) => {
@@ -61,6 +62,9 @@ vi.mock('#lib/server/places.ts', () => ({
 	}))
 }));
 
+const judge = { can: true };
+vi.mock('#lib/server/job/avoid-work-store.ts', () => ({ canJudgeWork: () => judge.can }));
+
 let ownedRow: unknown = { id: 7 };
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: { query: { match_config: { findFirst: () => Promise.resolve(ownedRow) } } },
@@ -74,6 +78,7 @@ const ACTOR = { profileId: 3, isStaff: false };
 const TARGET = { id: 7, label: 'your Job Preferences' };
 
 beforeEach(() => {
+	judge.can = true;
 	written.length = 0;
 	ownedRow = { id: 7 };
 	stored.places = [];
@@ -220,6 +225,40 @@ describe('revert', () => {
 
 	it('refuses when nothing was recorded', async () => {
 		await expect(def.revert?.(TARGET, {}, ACTOR)).rejects.toThrow();
+	});
+});
+
+describe("work they don't want", () => {
+	const FIELD = 'match.avoid_work';
+
+	it('shows the list and replaces it whole', async () => {
+		expect((await def.current(TARGET, ACTOR))[FIELD]).toEqual(['Sales']);
+		await def.apply(TARGET, { [FIELD]: ['Sales', 'Defence'] }, {}, ACTOR);
+		expect(written).toEqual([{ profileId: 3, values: { avoid_work: ['Sales', 'Defence'] } }]);
+	});
+
+	it('leaves it alone when it was not sent, and empties it on an empty list', async () => {
+		await def.apply(TARGET, { 'match.remote_only': true }, {}, ACTOR);
+		expect(written).toEqual([{ profileId: 3, values: { remote_only: true } }]);
+		await def.apply(TARGET, { [FIELD]: [] }, {}, ACTOR);
+		expect(written[1]).toEqual({ profileId: 3, values: { avoid_work: [] } });
+	});
+
+	it('refuses a sentence, and more kinds than are asked about', () => {
+		expect(def.validate({ [FIELD]: ['Defence', 'defence '] }, {})).toEqual({ ok: true });
+		expect(def.validate({ [FIELD]: ['x'.repeat(61)] }, {}).ok).toBe(false);
+		const eleven = Array.from({ length: 11 }, (_, i) => `Kind ${i}`);
+		expect(def.validate({ [FIELD]: eleven }, {}).ok).toBe(false);
+	});
+
+	it('refuses it where nothing can check a job, but still empties it', () => {
+		judge.can = false;
+		expect(def.validate({ [FIELD]: ['Defence'] }, {}).ok).toBe(false);
+		expect(def.validate({ [FIELD]: [] }, {})).toEqual({ ok: true });
+	});
+
+	it('never promises that such a job is hidden', () => {
+		expect(def.contract).toContain('It is not hidden');
 	});
 });
 

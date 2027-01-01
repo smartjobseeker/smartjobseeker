@@ -15,6 +15,7 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { profiles } from '#lib/server/db/schema.ts';
+import { changeIsLive } from '#lib/server/legal/notices.ts';
 import { TRANSLATION_LOCALES } from '#lib/resume-translations.ts';
 import { isBasicInfoColumn, PROFILE_ROW } from './basic-info';
 import { recordChangeQuietly, type RecordedChange } from './change-log';
@@ -82,12 +83,16 @@ export function profileRowEdits(
 	].filter((change) => Object.keys(change.fields).length > 0);
 }
 
-/** Record a save of the profile row. `before` is the row as it was. */
+/**
+ * Record a save of the profile row. `before` is the row as it was. Not before
+ * people were told that these texts are kept (`legal/notices.ts`).
+ */
 export async function recordProfileRowEdit(
 	profileId: number,
 	written: Record<string, unknown>,
 	before: Record<string, unknown>
 ): Promise<void> {
+	if (!(await changeIsLive('field-history'))) return;
 	for (const change of profileRowEdits(profileId, written, before)) {
 		await recordChangeQuietly(change);
 	}

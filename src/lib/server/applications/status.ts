@@ -60,7 +60,7 @@ import {
 	type NextStep,
 	type StatusFacts
 } from '#lib/application-status.ts';
-import { today } from '#lib/application-records.ts';
+import { latestToday, today } from '#lib/application-records.ts';
 
 /**
  * The statuses anything may set.
@@ -427,7 +427,7 @@ export async function writeApplicationStatus(
 }
 
 /** Why this cannot be the day they applied, or null when it can. */
-export function appliedDateError(on: unknown, now: string = today()): string | null {
+export function appliedDateError(on: unknown, now: string = latestToday()): string | null {
 	const day = typeof on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(on) ? new Date(on) : null;
 	// A day that is not there, February 30, comes back as another one or none.
 	if (!day || isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== on) {

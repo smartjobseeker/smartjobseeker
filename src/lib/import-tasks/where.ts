@@ -1,6 +1,6 @@
 /**
  * Where an import task searches, out of the three columns that hold it: the
- * picked places, a text, and "remote from any country".
+ * picked places, a text, and "remote jobs open worldwide".
  *
  * A browser task has one place, or a text typed into the site's own location
  * box. A feed task has any number of places; a text on one is from before the

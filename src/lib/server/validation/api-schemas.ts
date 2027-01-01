@@ -1,3 +1,4 @@
+import { avoidWorkProblem, cleanAvoidWork } from '#lib/avoid-work.ts';
 import { z } from 'zod';
 import { FEATURED_RESULT_MAX, FEATURED_SUMMARY_MAX } from '#lib/featured-card.ts';
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
@@ -219,6 +220,16 @@ export const preferredPlaceSchema = placeSchema.extend({
 	radius_km: z.number().int().min(1).max(500).nullable().optional()
 });
 
+/** Kinds of work, cleaned before they are counted. */
+export const avoidWorkSchema = z
+	.array(z.string())
+	.max(100)
+	.transform(cleanAvoidWork)
+	.superRefine((list, ctx) => {
+		const problem = avoidWorkProblem(list);
+		if (problem) ctx.addIssue({ code: 'custom', message: problem });
+	});
+
 export const jobPreferencesSchema = z.object({
 	profile_id: positiveInt(),
 	job_types: z.array(z.string()).min(1, 'Please select at least one job type'),
@@ -231,7 +242,8 @@ export const jobPreferencesSchema = z.object({
 	below_ask_tolerance_pct: z.number().int().min(0).max(MAX_BELOW_ASK_TOLERANCE_PCT).optional(),
 	corpus_picks_enabled: z.boolean().optional(),
 	corpus_picks_per_day: z.number().int().min(1).max(MAX_CORPUS_PICKS_PER_DAY).optional(),
-	remote_abroad: z.boolean().optional()
+	remote_abroad: z.boolean().optional(),
+	avoid_work: avoidWorkSchema.optional().nullable()
 });
 
 export const jobPreferencesPatchSchema = z.object({
@@ -249,7 +261,8 @@ export const jobPreferencesPatchSchema = z.object({
 	below_ask_tolerance_pct: z.number().int().min(0).max(MAX_BELOW_ASK_TOLERANCE_PCT).optional(),
 	corpus_picks_enabled: z.boolean().optional(),
 	corpus_picks_per_day: z.number().int().min(1).max(MAX_CORPUS_PICKS_PER_DAY).optional(),
-	remote_abroad: z.boolean().optional()
+	remote_abroad: z.boolean().optional(),
+	avoid_work: avoidWorkSchema.optional().nullable()
 });
 
 // Platform create

@@ -21,8 +21,8 @@ vi.mock('#lib/server/ai-chat/directives.ts', async (importOriginal) => {
 		loadDirectives: vi.fn(async () => [
 			{
 				id: 1,
-				topic: 'domains',
-				statement: 'No defence work.',
+				topic: 'working_with_you',
+				statement: 'Keep your answers short.',
 				appliesTo: ['chat'],
 				statedAt: new Date('2026-09-22T10:00:00Z'),
 				source: 'chat'
@@ -68,7 +68,11 @@ describe('export', () => {
 	it('carries the live directives with the date they were stated', async () => {
 		const data = await buildSettingsExport(3, { ...NOTHING_ELSE, includeDirectives: true });
 		expect(data.directives).toEqual([
-			{ topic: 'domains', statement: 'No defence work.', stated_at: '2026-09-22T10:00:00.000Z' }
+			{
+				topic: 'working_with_you',
+				statement: 'Keep your answers short.',
+				stated_at: '2026-09-22T10:00:00.000Z'
+			}
 		]);
 	});
 
@@ -84,7 +88,11 @@ describe('import', () => {
 		exported_at: '2026-09-23T00:00:00Z',
 		scope: 'settings' as const,
 		directives: [
-			{ topic: 'domains', statement: 'No defence work.', stated_at: '2026-09-22T10:00:00Z' },
+			{
+				topic: 'working_with_you',
+				statement: 'Keep your answers short.',
+				stated_at: '2026-09-22T10:00:00Z'
+			},
 			{ topic: 'moods', statement: 'Be cheerful.', stated_at: '2026-09-22T10:00:00Z' },
 			{ topic: 'writing_style', statement: '   ', stated_at: '2026-09-22T10:00:00Z' },
 			{ topic: 'positioning', statement: 'x'.repeat(900), stated_at: 'not a date' }
@@ -99,7 +107,7 @@ describe('import', () => {
 
 		expect(writes[0]).toEqual({
 			profileId: 3,
-			patch: { domains: 'No defence work.' },
+			patch: { working_with_you: 'Keep your answers short.' },
 			source: 'import',
 			opts: { statedAt: new Date('2026-09-22T10:00:00Z'), tx: TX }
 		});

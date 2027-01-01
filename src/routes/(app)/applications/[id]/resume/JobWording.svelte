@@ -25,6 +25,7 @@
 		root,
 		docType,
 		baseSlug,
+		locale,
 		onclose
 	}: {
 		wording: WordingState;
@@ -37,6 +38,8 @@
 		docType: DocType;
 		/** What to build on, if a change here is what creates the version. */
 		baseSlug: string;
+		/** The language the document is in, and so what is typed. */
+		locale: string;
 		onclose: () => void;
 	} = $props();
 
@@ -210,6 +213,7 @@
 		<input type="hidden" name="text" value={pick === 'new' ? draft : ''} />
 		<input type="hidden" name="doc_type" value={docType} />
 		<input type="hidden" name="base_slug" value={baseSlug} />
+		<input type="hidden" name="locale" value={locale} />
 
 		{#if asking !== null}
 			{@const choice = asking}

@@ -8,6 +8,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	serial,
 	text,
 	timestamp,
@@ -15,6 +16,7 @@ import {
 	varchar
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { users } from './accounts';
 import { profiles } from './profile';
 import { search_task_runs } from './scraping';
 
@@ -114,8 +116,69 @@ export const sent_emails = pgTable(
 	]
 );
 
+/**
+ * What an admin did with a prepared message to everyone (`legal/notices.ts`,
+ * which reads the message itself from the deployment's files). No row: nobody
+ * has touched it yet.
+ */
+export const service_notices = pgTable('service_notices', {
+	/** The name of its directory. */
+	key: varchar({ length: 100 }).primaryKey().notNull(),
+	// The text as the admin left it. Fixed once it is approved.
+	subject: varchar({ length: 200 }).notNull(),
+	text: text().notNull(),
+	app_title: varchar({ length: 200 }).notNull(),
+	app_message: text().notNull(),
+	date_updated: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
+		.default(sql`CURRENT_TIMESTAMP`)
+		.notNull(),
+	approved_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+	approved_by: text(),
+	/** When what waited for the message was switched on. */
+	live_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+	live_by: text()
+});
+
+/**
+ * Who a message to everyone reached. Not read from `sent_emails`, which forgets
+ * after 30 days: a later run would mail everybody again.
+ */
+export const service_notice_deliveries = pgTable(
+	'service_notice_deliveries',
+	{
+		notice_key: varchar({ length: 100 }).notNull(),
+		user_id: text().notNull(),
+		/** Set while a mail is on its way, so two runs don't both send it. */
+		claimed_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+		mailed_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+		notified_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+		error: text()
+	},
+	(table) => [
+		primaryKey({
+			columns: [table.notice_key, table.user_id],
+			name: 'service_notice_deliveries_pkey'
+		}),
+		index('idx_service_notice_deliveries_user').using('btree', table.user_id.asc().nullsLast()),
+		foreignKey({
+			columns: [table.notice_key],
+			foreignColumns: [service_notices.key],
+			name: 'service_notice_deliveries_notice_fkey'
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [table.user_id],
+			foreignColumns: [users.id],
+			name: 'service_notice_deliveries_user_fkey'
+		}).onDelete('cascade')
+	]
+);
+
 export type VerificationEmailAddresses = typeof verification_email_addresses.$inferSelect;
 
 export type InboundEmails = typeof inbound_emails.$inferSelect;
 
 export type SentEmails = typeof sent_emails.$inferSelect;
+
+export type ServiceNotices = typeof service_notices.$inferSelect;
+
+export type ServiceNoticeDeliveries = typeof service_notice_deliveries.$inferSelect;

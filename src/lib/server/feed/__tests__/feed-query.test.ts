@@ -3,8 +3,17 @@
  * corpus posting plus the model's extraction to the `jobData` upsertJob takes.
  */
 import { describe, expect, it } from 'vitest';
+import { normalizeJobType } from '#lib/data/job-normalize.ts';
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
-import { describeCriteria, feedCriteriaFrom, parseWhere, postingToJobData } from '../feed-query.js';
+import {
+	describeCriteria,
+	feedCriteriaFrom,
+	loosened,
+	parseWhere,
+	postingToJobData,
+	withPreferences,
+	withReach
+} from '../feed-query.js';
 
 describe('feedCriteriaFrom', () => {
 	it('reads keywords, the typed filters and the where text; "any" and a full set mean no filter', () => {
@@ -145,6 +154,35 @@ describe('feedCriteriaFrom', () => {
 	});
 });
 
+describe('withReach', () => {
+	const task = (search_location: string | null) =>
+		feedCriteriaFrom({ search_term: null, search_location, search_filters: null, max_jobs: null });
+	const home = { countries: ['NL'], remoteAbroad: false };
+
+	it('looks where the profile can work when the task names no place', () => {
+		const c = withReach(task(null), home);
+		expect(c).toMatchObject({ countries: ['NL'], remoteAnywhere: true, remoteAbroad: false });
+		expect(describeCriteria(c)).toBe('every posting, in NL or remote worldwide, up to 25');
+	});
+
+	it('leaves the places of a task alone', () => {
+		expect(withReach(task('Germany'), home)).toMatchObject({
+			countries: ['DE'],
+			remoteAnywhere: false
+		});
+	});
+
+	it('takes remote jobs for other countries when the preferences ask for them', () => {
+		const c = withReach(task('Germany, remote'), { ...home, remoteAbroad: true });
+		expect(describeCriteria(c)).toBe('every posting, in DE or remote anywhere, up to 25');
+	});
+
+	it('searches everywhere for a profile that says nowhere', () => {
+		const nowhere = { countries: [], remoteAbroad: false };
+		expect(withReach(task(null), nowhere).countries).toEqual([]);
+	});
+});
+
 describe('postingToJobData', () => {
 	const posting = {
 		title: 'Senior Full Stack Engineer',
@@ -212,6 +250,20 @@ describe('postingToJobData', () => {
 		expect(data.source_html_stripped).toBe(posting.content_text);
 	});
 
+	it.each([
+		['fulltime', 'contract', ['full_time', 'contract']],
+		['parttime', 'permanent', ['part_time']],
+		[null, 'contract', ['contract']],
+		['fulltime', null, ['full_time']],
+		[null, null, null]
+	])('stores the hours and the kind of contract: %s, %s', (hours, employment, stored) => {
+		const { job_type } = postingToJobData(
+			{ ...posting, hours_commitment: hours, employment_type: employment },
+			null
+		);
+		expect(normalizeJobType(job_type)).toEqual(stored);
+	});
+
 	it('stands on the posting alone when the model gave nothing', () => {
 		const data = postingToJobData(
 			{
@@ -229,5 +281,61 @@ describe('postingToJobData', () => {
 		expect(data.experience_levels).toBeNull();
 		expect(data.remote).toBeNull();
 		expect(data.status).toBe('hiring');
+	});
+});
+
+describe('withPreferences', () => {
+	const criteria = feedCriteriaFrom({
+		search_term: null,
+		search_location: null,
+		search_filters: null,
+		max_jobs: null
+	});
+
+	it('reads the match settings as a feed knows them', () => {
+		expect(
+			withPreferences(criteria, {
+				work_location: ['Remote', 'Hybrid'],
+				job_types: ['Full-time', 'Contract', 'Freelance'],
+				experience_levels: ['Senior', 'Lead']
+			}).preferences
+		).toEqual({
+			workLocations: ['remote', 'hybrid'],
+			hoursCommitments: ['fulltime'],
+			employmentTypes: ['contract', 'temporary'],
+			experienceLevels: ['senior', 'lead']
+		});
+	});
+});
+
+describe('loosened', () => {
+	const steps = (search_filters: Record<string, string | string[]>) =>
+		loosened(
+			feedCriteriaFrom({ search_term: 'x', search_location: null, search_filters, max_jobs: null })
+		);
+
+	it('drops the date limit first, then the level and job type too', () => {
+		const found = steps({
+			time_posted: 'week',
+			experience_level: ['lead'],
+			employment_type: ['contract'],
+			work_location: ['remote']
+		});
+		expect(found.map((step) => step.without)).toEqual([
+			'date limit',
+			'date limit, level, and job type'
+		]);
+		expect(found[0].criteria).toMatchObject({ sinceDays: null, experienceLevels: ['lead'] });
+		expect(found[1].criteria).toMatchObject({
+			terms: 'x',
+			workLocations: ['remote'],
+			experienceLevels: [],
+			employmentTypes: []
+		});
+	});
+
+	it('has nothing to drop without filters like those', () => {
+		expect(steps({ work_location: ['remote'] })).toEqual([]);
+		expect(steps({ experience_level: ['lead'] }).map((step) => step.without)).toEqual(['level']);
 	});
 });

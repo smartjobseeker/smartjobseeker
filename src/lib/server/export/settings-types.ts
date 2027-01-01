@@ -58,6 +58,8 @@ export interface ExportedMatchConfig {
 	corpus_picks_per_day?: number;
 	/** Absent in files exported before it existed. */
 	remote_abroad?: boolean;
+	/** Kinds of work they don't want. Absent in files exported before 2026-12-31. */
+	avoid_work?: unknown;
 }
 
 export interface ExportedEmailDigest {

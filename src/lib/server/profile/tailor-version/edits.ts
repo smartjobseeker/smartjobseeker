@@ -12,9 +12,12 @@ import {
 import { getProfileByIdentifier } from '#lib/server/profile/default.ts';
 import { OVERRIDE_ENTITIES, tailoredSlugFor } from '#lib/version-overrides.ts';
 import {
+	FIELD_VARIANT_ENTITY,
+	FIELD_VARIANT_VALUE,
 	isPrintedVariantField,
 	variantFieldLabel,
 	variantsForTarget,
+	variantTargetKey,
 	type VariantEntity
 } from '#lib/field-variants.ts';
 import {
@@ -22,10 +25,18 @@ import {
 	deleteVersionText,
 	isVariantOwned,
 	listFieldVariants,
+	loadFieldVariants,
 	rewriteVersionText,
 	ownFieldText,
-	setVersionWording
+	setVersionWording,
+	wordingIn,
+	wordingTranslations,
+	type WordingTranslations
 } from '#lib/server/profile/field-variants.ts';
+import { getResumeTemplate } from '#lib/server/profile/resume-templates.ts';
+import { storeTranslation } from '#lib/server/profile/translations.ts';
+import { templateForStorage } from '#lib/resume-templates.ts';
+import { BASE_LOCALE, isKnownLocale } from '#lib/resume-translations.ts';
 import {
 	chainToggles,
 	CONTACT_FIELDS,
@@ -275,6 +286,11 @@ export async function setContactForApplication(opts: {
  * Text that is already one of the field's wordings picks that one rather than
  * adding a copy, and text that is the profile's own value picks nothing: the
  * list should not grow a second entry for a title typed twice.
+ *
+ * Text written on a translated document is that language's, and is stored as the
+ * translation of this job's wording. Its English text is what the document said
+ * before, and so are its other translations: in another language the document
+ * goes on saying what it said.
  */
 export async function setWordingForApplication(opts: {
 	profileId: number;
@@ -286,6 +302,8 @@ export async function setWordingForApplication(opts: {
 	field: string;
 	/** An existing wording's id, null for the profile's own value, or text written for this job. */
 	choice: number | null | { text: string };
+	/** The language of the document it was written on; none is English. */
+	locale?: string | null;
 }): Promise<{ versionSlug: string; created: boolean }> {
 	const { profileId, applicationId, baseSlug, entity, entityId, field, choice } = opts;
 	// A field no document prints has nothing for a document to say differently.
@@ -307,6 +325,7 @@ export async function setWordingForApplication(opts: {
 	// sends its line breaks as CRLF.
 	const plain = (value: string) => value.replace(/\r\n?/g, '\n').trim();
 	const written = choice !== null && typeof choice === 'object' ? plain(choice.text) : null;
+	const locale = opts.locale && isKnownLocale(opts.locale) ? opts.locale : BASE_LOCALE;
 	if (written === '') throw new Error('Write the wording first.');
 	const existingVersion = await db.query.profile_versions.findFirst({
 		where: and(
@@ -339,18 +358,49 @@ export async function setWordingForApplication(opts: {
 		}));
 	const versionSlug = existingVersion?.slug ?? tailoredSlugFor(applicationId);
 
+	const translate = (id: number, language: string, text: string) =>
+		storeTranslation(
+			profileId,
+			{ entity: FIELD_VARIANT_ENTITY, id, field: FIELD_VARIANT_VALUE, locale: language },
+			text
+		);
 	/** The text written for this job before, which is rewritten rather than added to. */
 	const mine = options.find((v) => v.version_id === versionId);
 	let variantId: number | null;
 	let reason = `you chose this ${what} for this job`;
 	if (written === null) {
 		variantId = typeof choice === 'number' ? choice : null;
-	} else if (plain(own) === written) {
-		variantId = null;
 	} else {
-		variantId =
-			options.find((v) => v !== mine && plain(v.value) === written)?.id ?? mine?.id ?? null;
-		if (variantId === null) {
+		const ownText = { id: null, value: own };
+		const texts =
+			mine || locale !== BASE_LOCALE
+				? await wordingTranslations(
+						profileId,
+						{ entity, entityId, field },
+						options.map((v) => v.id)
+					)
+				: (new Map() as WordingTranslations);
+		const says = (text: { id: number | null; value: string }, language: string) =>
+			plain(wordingIn(texts, text, language));
+		// Picking another text drops this job's, so not while that says something
+		// of its own in another language.
+		const elsewhere = mine
+			? [BASE_LOCALE, ...(texts.get(mine.id)?.keys() ?? [])].filter((l) => l !== locale)
+			: [];
+		const same = [ownText, ...options.filter((v) => v !== mine)].find(
+			(text) =>
+				says(text, locale) === written &&
+				elsewhere.every((l) => mine && says(text, l) === says(mine, l))
+		);
+		variantId = same ? same.id : (mine?.id ?? null);
+		if (!same && !mine) {
+			let before: { id: number | null; value: string } = ownText;
+			if (locale !== BASE_LOCALE) {
+				const slug = templateForStorage(application.cv_template_sent);
+				const template = slug ? await getResumeTemplate(profileId, slug) : null;
+				const printed = await loadFieldVariants(profileId, versionId, undefined, template?.id);
+				before = printed.picked.get(variantTargetKey(entity, entityId, field)) ?? ownText;
+			}
 			const created = await createFieldVariant({
 				profileId,
 				entity,
@@ -361,13 +411,20 @@ export async function setWordingForApplication(opts: {
 					text(application.job?.title).trim() ||
 					'For one job'
 				).slice(0, 255),
-				value: written,
+				value: locale === BASE_LOCALE ? written : before.value,
 				versionId
 			});
 			variantId = created.id;
+			if (locale !== BASE_LOCALE) {
+				for (const [language, text] of texts.get(before.id) ?? []) {
+					if (language !== locale) await translate(created.id, language, text);
+				}
+				await translate(created.id, locale, written);
+			}
 			reason = `you wrote this ${what} for this job`;
-		} else if (variantId === mine?.id) {
-			await rewriteVersionText(variantId, written);
+		} else if (!same && mine) {
+			if (locale === BASE_LOCALE) await rewriteVersionText(mine.id, written);
+			else await translate(mine.id, locale, written);
 			reason = `you wrote this ${what} for this job`;
 		}
 	}

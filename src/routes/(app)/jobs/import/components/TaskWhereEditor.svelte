@@ -3,8 +3,8 @@
 	 * An import task's "where" on its page (planning/STRUCTURED-LOCATIONS.md,
 	 * Phase 3), auto-saved as one PATCH: places, text and the remote flag.
 	 *
-	 * A feed task picks any number of places, plus "remote postings from any
-	 * country too". A text typed before the picker shows as its parts, still
+	 * A feed task picks any number of places, plus "remote jobs open
+	 * worldwide too". A text typed before the picker shows as its parts, still
 	 * read as countries, to pick again and remove; the word "remote" in it
 	 * becomes the checkbox on the first save. A browser task picks one place
 	 * for the site's location box (its board has one), or keeps a text as
@@ -118,12 +118,12 @@
 				class="h-4 w-4 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 			/>
 			<span class="text-sm text-[var(--dash-text-secondary)]">
-				Also remote postings from any country
+				Also remote jobs open worldwide
 			</span>
 		</label>
 		<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-			A city or a province counts as its country, a region as all of its countries. Empty means
-			every country.
+			A city or a province counts as its country, a region as all of its countries. Empty means the
+			places in your Job Preferences, or your own country.
 		</p>
 	{:else}
 		<PlacePicker

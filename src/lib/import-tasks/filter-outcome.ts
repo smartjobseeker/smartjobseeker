@@ -9,6 +9,8 @@ import {
 export interface FilterOutcome {
 	applied: string[];
 	missed: string[];
+	/** What a feed search did besides, in sentences for the user (`feed/find-jobs.ts`). */
+	notes?: string[];
 }
 
 const split = (selection: string) => {

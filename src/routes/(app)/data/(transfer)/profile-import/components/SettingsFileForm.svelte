@@ -30,7 +30,7 @@
 			{ name: 'applySalary', label: 'Salary expectations', present: !!contents.salary },
 			{
 				name: 'applyDirectives',
-				label: `${directiveCount} directive${directiveCount === 1 ? '' : 's'}`,
+				label: `${directiveCount} AI instruction${directiveCount === 1 ? '' : 's'}`,
 				present: directiveCount > 0
 			}
 		].filter((p) => p.present)

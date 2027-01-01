@@ -10,13 +10,27 @@ remote, hybrid or on-site, locations and experience levels. A job is only scored
 if it fits those and shares at least one skill with your profile, which is why
 some jobs in your list have no score. Pick your locations from the list.
 
+Searches on the boards that work right away use them too: a job that clearly
+doesn't fit isn't imported, so you don't pay for it. If you start one yourself and
+it finds fewer than 5 jobs, it looks again without that import's own date limit,
+then without its level and job type. The run says when it did.
+
+On the other boards, a job isn't opened or imported when its title, or the site's
+own list, names a level you don't want: "Junior" when you picked Senior. The run
+lists it with the reason.
+
+Under **Work you don't want** you name kinds of work to stay away from, a word or
+two each: "Sales", "Defence", "Recruitment agencies". Jobs like that move down
+your list and their score says why. They are never hidden, since a job can be
+taken for something it isn't.
+
 ## What the score is made of
 
 A job's score has two halves. Click the score to see them:
 
 - **Profile**: how well your profile shows you fit the job.
 - **Preferences**: how well the job fits what you want. It looks at pay,
-  location, work mode, job type and level.
+  location, work mode, job type, level and the kinds of work you don't want.
 
 The score is one times the other, so a job that suits your skills but pays half
 of what you ask ends up low. What a posting doesn't say costs a little, so a job
@@ -25,7 +39,8 @@ preferences or your ask, and every score follows at once.
 
 A remote job listed for another country loses a little on location, since some
 of those only hire there. If you do work for companies abroad, turn on **Include
-remote jobs listed for other countries** in Job Preferences.
+remote jobs listed for other countries** in Job Preferences. Searches on
+employer career sites and remote job boards leave those jobs out until you do.
 
 ## Jobs found for you
 

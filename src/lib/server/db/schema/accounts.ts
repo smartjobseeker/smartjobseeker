@@ -104,7 +104,7 @@ export const users = pgTable('users', {
 	// our own analytics (Umami's identify call in the root layout). Null means
 	// no consent, which is the default: without it the visits are anonymous
 	// statistics and nothing ties them to a person. Set and cleared from
-	// /data/privacy; the link itself is removed from Umami after 30 days
+	// /settings/legal; the link itself is removed from Umami after 30 days
 	// (sjs-ops umami/prune.sh), so withdrawing is also forgetting.
 	analytics_consented_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 	// Two-step sign-in is on: after the password, signing in asks for a code

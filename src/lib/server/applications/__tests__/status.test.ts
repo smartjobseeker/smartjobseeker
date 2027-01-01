@@ -653,6 +653,16 @@ describe('the day they applied', () => {
 		}
 	});
 
+	it('can be today for somebody whose day began before the UTC one', () => {
+		vi.useFakeTimers({ now: new Date('2026-12-30T23:30:00Z') });
+		try {
+			expect(appliedDateError('2026-12-31')).toBeNull();
+			expect(appliedDateError('2027-01-01')).toMatch(/future/);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('is put right with the texts that went out that day, and no timeline row', async () => {
 		expect(await writeAppliedDate(APP, PROFILE, '2026-07-28')).toBe(true);
 		expect(written()?.application_sent_date).toBe('2026-07-28');

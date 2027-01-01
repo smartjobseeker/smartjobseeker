@@ -52,6 +52,17 @@ describe('evaluateSignals', () => {
 		expect(evaluateSignals(s, t, now).map((a) => a.key)).toEqual(['job-failing:ATS sweep']);
 	});
 
+	it('tells about a site whose jobs could not be read twice in a row', () => {
+		const s = quiet();
+		s.sitesNotRead = [
+			{ platformId: 9, platformName: 'Acme Jobs', inARow: 2 },
+			{ platformId: 10, platformName: 'Other Jobs', inARow: 1 }
+		];
+		const alerts = evaluateSignals(s, t);
+		expect(alerts.map((a) => a.key)).toEqual(['jobs-unread:9']);
+		expect(alerts[0].summary).toContain('Acme Jobs');
+	});
+
 	it('tells about a site that keeps missing a filter, once per site', () => {
 		const miss = (selection: string, inARow: number, over = {}) => ({
 			platformId: 9,

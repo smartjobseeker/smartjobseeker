@@ -137,6 +137,29 @@ describe('PUT /api/job-preferences', () => {
 		);
 	});
 
+	it("cleans the kinds of work they don't want, and refuses what is not one", async () => {
+		const send = (avoid_work: unknown) => {
+			const body = { profile_id: 1, job_types: ['full-time'], work_location: ['remote'] };
+			return PUT(createEvent({ ...body, avoid_work }));
+		};
+		const owned = () => {
+			mockProfilesFindFirst.mockResolvedValueOnce({ id: 1 });
+			mockConfigFindFirst.mockResolvedValueOnce({ id: 42 });
+		};
+		owned();
+		await send([' Defence ', 'defence', '', 'Door  to door sales']);
+		expect(mockUpdateSet).toHaveBeenLastCalledWith(
+			expect.objectContaining({ avoid_work: ['Defence', 'Door to door sales'] })
+		);
+		owned();
+		await send([]);
+		expect(mockUpdateSet).toHaveBeenLastCalledWith(expect.objectContaining({ avoid_work: null }));
+		await expect(send(['x'.repeat(61)])).rejects.toMatchObject({ status: 400 });
+		await expect(send(Array.from({ length: 11 }, (_, i) => `Kind ${i}`))).rejects.toMatchObject({
+			status: 400
+		});
+	});
+
 	it('updates existing config', async () => {
 		mockProfilesFindFirst.mockResolvedValueOnce({ id: 1 });
 		mockConfigFindFirst.mockResolvedValueOnce({ id: 42 });

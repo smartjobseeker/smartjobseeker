@@ -53,7 +53,8 @@ export interface RunTally {
  *
  * A `partial` run that found jobs worked: it usually means one filter could not
  * be set. One that found none is left out, since "nothing new" and "could not
- * read the page" both end that way.
+ * read the page" both end that way. One that could not read most jobs failed,
+ * whatever it found.
  */
 export function verdictFor(tallies: RunTally[]): SiteRecord {
 	let worked = 0;
@@ -61,7 +62,8 @@ export function verdictFor(tallies: RunTally[]): SiteRecord {
 	let atSignIn = 0;
 
 	for (const { status, failureKind, foundJobs, runs } of tallies) {
-		if (status === 'success' || (status === 'partial' && foundJobs)) worked += runs;
+		if (failureKind === 'jobs_unreadable') failed += runs;
+		else if (status === 'success' || (status === 'partial' && foundJobs)) worked += runs;
 		else if (status === 'error') {
 			const kind = toFailureKind(failureKind);
 			if (kind && NOT_THE_SITE.includes(kind)) continue;

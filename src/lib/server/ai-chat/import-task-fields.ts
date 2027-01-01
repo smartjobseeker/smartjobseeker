@@ -36,7 +36,7 @@ export const LABELS: Record<string, string> = {
 	[SITE]: 'Job site',
 	[KEYWORDS]: 'Keywords',
 	[PLACES]: 'Where',
-	[REMOTE]: 'Remote from any country',
+	[REMOTE]: 'Remote jobs open worldwide',
 	[MAX_JOBS]: 'Most jobs per run',
 	[NOTE]: 'Note',
 	[PAUSED]: 'Paused',

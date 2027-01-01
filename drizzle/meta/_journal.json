@@ -1254,6 +1254,41 @@
       "when": 1798673186158,
       "tag": "0178_digest_minimum_for_total_score",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798724409079,
+      "tag": "0179_service_notices",
+      "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1798730317378,
+      "tag": "0180_positioning_on_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1798730490987,
+      "tag": "0181_avoid_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1798740467510,
+      "tag": "0182_himalayas_and_jobicy_feeds",
+      "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1798758030713,
+      "tag": "0183_retire_domains_instructions",
+      "breakpoints": true
     }
   ]
 }

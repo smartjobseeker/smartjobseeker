@@ -23,6 +23,7 @@
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { match_config } from '#lib/server/db/schema.ts';
+import { cleanAvoidWork } from '#lib/avoid-work.ts';
 import { refreshPreferenceFitQuietly } from './preference-fit-store.ts';
 import type { PreferredPlace } from '#lib/data/places.ts';
 
@@ -49,6 +50,8 @@ export interface MatchPreferenceValues {
 	corpus_picks_enabled?: boolean;
 	corpus_picks_per_day?: number;
 	remote_abroad?: boolean;
+	/** Kinds of work they don't want (`#lib/avoid-work.ts`). */
+	avoid_work?: string[] | null;
 }
 
 /** What a read gives back: every column, with the list ones never null. */
@@ -65,6 +68,7 @@ export interface MatchPreferences {
 	corpus_picks_enabled: boolean;
 	corpus_picks_per_day: number;
 	remote_abroad: boolean;
+	avoid_work: string[];
 }
 
 function shape(row: typeof match_config.$inferSelect): MatchPreferences {
@@ -80,7 +84,8 @@ function shape(row: typeof match_config.$inferSelect): MatchPreferences {
 		below_ask_tolerance_pct: row.below_ask_tolerance_pct,
 		corpus_picks_enabled: row.corpus_picks_enabled,
 		corpus_picks_per_day: row.corpus_picks_per_day,
-		remote_abroad: row.remote_abroad
+		remote_abroad: row.remote_abroad,
+		avoid_work: row.avoid_work ?? []
 	};
 }
 
@@ -137,6 +142,10 @@ export async function writeMatchPreferences(
 		if (values[key] === undefined) continue;
 		const list = values[key];
 		data[key] = list && list.length > 0 ? list : null;
+	}
+	if (values.avoid_work !== undefined) {
+		const kinds = cleanAvoidWork(values.avoid_work ?? []);
+		data.avoid_work = kinds.length > 0 ? kinds : null;
 	}
 	for (const key of [
 		'remote_only',

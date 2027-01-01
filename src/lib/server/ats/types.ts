@@ -12,12 +12,19 @@
  */
 
 /**
- * The four tracking systems, and two job boards with a public feed, read the
- * same way: Remote OK and We Work Remotely. A board's provider name is its
+ * The four tracking systems, and four job boards with a public feed, read the
+ * same way: Remote OK, We Work Remotely, Himalayas and Jobicy. A board's provider name is its
  * `job_platforms.key`, which is how a feed task finds its postings.
  */
 export type AtsProvider =
-	'greenhouse' | 'lever' | 'ashby' | 'recruitee' | 'remoteok' | 'we-work-remotely';
+	| 'greenhouse'
+	| 'lever'
+	| 'ashby'
+	| 'recruitee'
+	| 'remoteok'
+	| 'we-work-remotely'
+	| 'himalayas'
+	| 'jobicy';
 
 export const ATS_PROVIDERS: readonly AtsProvider[] = [
 	'greenhouse',
@@ -25,7 +32,9 @@ export const ATS_PROVIDERS: readonly AtsProvider[] = [
 	'ashby',
 	'recruitee',
 	'remoteok',
-	'we-work-remotely'
+	'we-work-remotely',
+	'himalayas',
+	'jobicy'
 ];
 
 /** The search-filter vocabulary (oss `job-platforms/search-filters.ts`). */
@@ -113,6 +122,12 @@ export class AtsHttpError extends Error {
 	}
 }
 
+/** What a site said about postings. One it could not tell about is in neither list. */
+export interface PostingCheck {
+	open: string[];
+	closed: string[];
+}
+
 export interface AtsFetcher {
 	readonly provider: AtsProvider;
 	/** The endpoint for a company's board. */
@@ -121,4 +136,11 @@ export interface AtsFetcher {
 	careersUrl(slug: string): string;
 	/** Fetch and normalize one board. Throws `AtsHttpError` on a non-OK answer other than 404. */
 	fetchBoard(slug: string): Promise<FetchResult>;
+	/**
+	 * Ask the site about postings by id, where its list cannot say what closed.
+	 * Stops early, with what it has, when told to slow down.
+	 */
+	checkPostings?(externalIds: string[]): Promise<PostingCheck>;
+	/** Which open postings a sweep asks about, of those the fetch did not list. */
+	readonly nightlyChecks?: { of: 'all' | 'promoted'; max: number };
 }

@@ -218,6 +218,16 @@ export const aiRateLimiter = new RateLimiter({
 });
 
 /**
+ * What a new import would find, counted over every stored posting while someone
+ * types. Keyed on the account. Loose for a person, who types with pauses.
+ */
+export const searchPreviewRateLimiter = new RateLimiter({
+	name: 'search_preview',
+	maxTokens: 30,
+	refillRate: 0.5
+});
+
+/**
  * Every MCP call, keyed on the key id by the endpoint rather than on IP — an
  * agent and its user share an address, and a bucket per address would let one
  * runaway client starve every other on the same machine.

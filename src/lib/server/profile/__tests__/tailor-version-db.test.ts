@@ -170,6 +170,8 @@ vi.mock('#lib/server/profile/field-variants.ts', async (importOriginal) => ({
 	listFieldVariants: (...args: unknown[]) => mockListVariants(...args),
 	createFieldVariant: (...args: unknown[]) => mockCreateVariant(...args),
 	setVersionWording: (...args: unknown[]) => mockSetVersionWording(...args),
+	// Languages are tested against a database in tailor-while-editing-db.test.ts.
+	wordingTranslations: async () => new Map(),
 	rewriteVersionText: (...args: unknown[]) => mockRewriteText(...args),
 	deleteVersionText: (...args: unknown[]) => mockDeleteText(...args)
 }));

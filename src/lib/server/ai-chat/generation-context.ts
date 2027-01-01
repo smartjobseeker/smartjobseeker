@@ -782,7 +782,7 @@ const SOURCE_LABELS: Record<ContextSource, string> = {
 	activity_manifest: 'the index of everything on record',
 	profile_edits: 'the index of what they can change and where',
 	abilities: 'the list of what you can do and what only the app can do',
-	directives: 'the standing directives they have given you',
+	directives: 'the standing instructions they have given you',
 	application_activity: 'the history recorded on this application',
 	application_pipeline: "the applicant's other applications",
 	projects: "the applicant's projects",

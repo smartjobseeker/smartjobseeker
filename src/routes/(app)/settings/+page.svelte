@@ -3,35 +3,18 @@
 	import type { PageData } from './$types';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { page } from '$app/state';
-	import { enhance } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import {
-		faCheck,
-		faCog,
-		faEye,
-		faEyeSlash,
-		faFileContract,
-		faPencil
-	} from '@fortawesome/free-solid-svg-icons';
-	import { resolve } from '$app/paths';
+	import { faCheck, faEye, faEyeSlash, faPencil } from '@fortawesome/free-solid-svg-icons';
 	import { authClient } from '#lib/auth-client.ts';
 	import Card from '../components/Card.svelte';
 	import TwoStepSignIn from './TwoStepSignIn.svelte';
-	import ConfirmModal from '../profile/components/ConfirmModal.svelte';
-	import SectionHeader from '../profile/components/SectionHeader.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import { formatTzLabel, TIMEZONE_OPTIONS, unlistedTimezone } from '#lib/timezone.ts';
-	import { defaultTimeFormat, formatDate, isHour12, resolveTimeFormat } from '#lib/format-date.ts';
+	import { defaultTimeFormat, isHour12, resolveTimeFormat } from '#lib/format-date.ts';
 
 	let { data }: { data: PageData } = $props();
-
-	// The consent to sensitive details: ticking or unticking it asks first.
-	const consentGiven = $derived(!!data.specialCategories?.givenAt);
-	let confirmingConsent = $state(false);
-	let consentError = $state('');
-	let consentForm = $state<HTMLFormElement>();
 
 	// Email
 	let email = $state(page.data.user.email);
@@ -224,8 +207,6 @@
 <svelte:head>
 	<title>Account Settings - Smart Job Seeker</title>
 </svelte:head>
-
-<SectionHeader title="Account Settings" icon={faCog} />
 
 <div class="space-y-6" use:armOn={displayField.arm}>
 	<Card padding="lg">
@@ -574,115 +555,4 @@
 			</div>
 		</Card>
 	</div>
-
-	<!-- Legal: the only place after signup that links the terms. The privacy
-	     policy is also linked from Data & Settings → Privacy, next to the one
-	     choice it governs; the terms belong to the account, so they live here. -->
-	{#if data.legal}
-		<Card padding="lg">
-			<div class="flex items-start gap-3">
-				<FontAwesomeIcon
-					icon={faFileContract}
-					class="mt-0.5 h-5 w-5 flex-shrink-0 text-[var(--dash-text-muted)]"
-				/>
-				<div class="space-y-1">
-					<p class="text-sm font-medium text-[var(--dash-text)]">
-						<a
-							href={resolve('terms')}
-							target="_blank"
-							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline"
-						>
-							Terms of service
-						</a>
-						<span class="text-[var(--dash-text-muted)]"> · </span>
-						<a
-							href={resolve('privacy')}
-							target="_blank"
-							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline"
-						>
-							Privacy policy
-						</a>
-					</p>
-					{#if data.legal.acceptedAt}
-						<p class="text-xs text-[var(--dash-text-muted)]">
-							You accepted the terms on {formatDate(data.legal.acceptedAt, {
-								timezone: timezone || null
-							})} (version {data.legal.acceptedVersion ?? data.legal.currentVersion}).
-							{#if data.legal.acceptedVersion && data.legal.acceptedVersion !== data.legal.currentVersion}
-								They have changed since; the current version is {data.legal.currentVersion}.
-							{/if}
-						</p>
-					{/if}
-					{#if data.specialCategories}
-						<div class="mt-3 space-y-2 border-t border-[var(--dash-border)] pt-3">
-							<p class="text-sm font-medium text-[var(--dash-text)]">
-								Sensitive details in your documents
-							</p>
-							<form
-								bind:this={consentForm}
-								method="POST"
-								action={consentGiven ? '?/withdrawSpecialCategories' : '?/giveSpecialCategories'}
-								use:enhance={() => {
-									consentError = '';
-									return async ({ result, update }) => {
-										if (result.type === 'success') await update({ reset: false });
-										else consentError = 'That could not be saved. Please try again.';
-									};
-								}}
-							>
-								<label
-									class="flex items-start gap-2 text-xs text-[var(--dash-text-secondary)] {data
-										.secondFactor?.viewedByAdmin
-										? 'opacity-60'
-										: 'cursor-pointer'}"
-								>
-									<!-- A click only asks: the box changes once the dialog is confirmed. -->
-									<input
-										type="checkbox"
-										checked={consentGiven}
-										disabled={data.secondFactor?.viewedByAdmin}
-										onclick={(e) => {
-											e.preventDefault();
-											confirmingConsent = true;
-										}}
-										class="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-[var(--dash-border-input)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-									/>
-									<span>{data.specialCategories.text}</span>
-								</label>
-							</form>
-							{#if consentError}
-								<p class="text-xs text-[var(--dash-error)]">{consentError}</p>
-							{/if}
-							<p class="text-xs text-[var(--dash-text-muted)]">
-								{#if data.specialCategories.givenAt}
-									You agreed on {formatDate(data.specialCategories.givenAt, {
-										timezone: timezone || null
-									})}.
-								{:else}
-									Needed before you can upload a CV or a document.
-								{/if}
-							</p>
-						</div>
-					{/if}
-				</div>
-			</div>
-		</Card>
-	{/if}
 </div>
-
-<ConfirmModal
-	isOpen={confirmingConsent}
-	title={consentGiven ? 'Withdraw your consent?' : 'Give your consent?'}
-	message={consentGiven
-		? 'You will be asked again before your next CV or document upload. What you already uploaded stays until you delete it.'
-		: 'You agree that SJS keeps the sensitive details in your CV and documents and has AI services read them, as the text beside the box says.'}
-	confirmLabel={consentGiven ? 'Withdraw' : 'I agree'}
-	variant={consentGiven ? 'destructive' : 'primary'}
-	onCancel={() => (confirmingConsent = false)}
-	onConfirm={() => {
-		confirmingConsent = false;
-		consentForm?.requestSubmit();
-	}}
-/>

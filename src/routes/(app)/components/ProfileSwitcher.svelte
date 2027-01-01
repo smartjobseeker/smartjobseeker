@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCheck, faChevronDown, faPlus, faUser } from '@fortawesome/free-solid-svg-icons';
+	import { faCheck, faChevronDown, faCog, faPlus, faUser } from '@fortawesome/free-solid-svg-icons';
 	import type { ProfileSummary } from '#lib/server/profile/user-profiles.ts';
 	import HeaderDropdown from './HeaderDropdown.svelte';
 
@@ -77,6 +77,14 @@
 			>
 				<FontAwesomeIcon icon={faPlus} class="h-3 w-3" />
 				<span>Create New Profile</span>
+			</a>
+			<a
+				href={resolve('settings/profiles')}
+				onclick={() => dropdown.close()}
+				class="flex w-full items-center gap-2 px-3 py-2 text-left text-[var(--dash-primary)] transition-colors hover:bg-[var(--dash-bg)]"
+			>
+				<FontAwesomeIcon icon={faCog} class="h-3 w-3" />
+				<span>Manage Profiles</span>
 			</a>
 		</div>
 	</div>

@@ -45,6 +45,8 @@ describeDb('sites offered', () => {
 		await client.query(
 			`INSERT INTO profiles (id, user_id, title) VALUES (${PROFILE}, 'owner', 'Backend Developer')`
 		);
+		// The migrations add sites of their own.
+		await client.query('DELETE FROM job_platforms');
 		await client.query(
 			`INSERT INTO job_platforms (id, key, name, url, status, fetch_mode, created_by_user_id) VALUES
 			 (${FEED}, 'feed', 'Feed Board', 'https://feed.example.com', 'published', 'feed', NULL),
