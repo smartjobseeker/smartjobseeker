@@ -5,6 +5,7 @@
  * - the total follows both halves, since the database works it out;
  * - the job list ranks and filters on the total, not on the profile's half;
  * - a changed preference reorders the list by itself;
+ * - an address is found on the map, and its distance counts;
  * - 0 stays the sign of "not a match", so a bad fit never makes one.
  *
  * Needs a Postgres server it may create a database on, read from
@@ -153,5 +154,39 @@ describeDb('the preference fit of a match', () => {
 			fit: 0.85,
 			note: 'Remote, but listed for Zürich Metropolitan Area, Switzerland'
 		});
+	});
+
+	it('measures the distance to the town of an address', async () => {
+		// A town only: the picker never offers it, so nothing but this lookup finds it.
+		await client.query(
+			`INSERT INTO places (id, kind, name, label, country_code, countries, lat, lon, population, names, tsv)
+			 VALUES (2, 'town', 'Zwolle', 'Zwolle, Overijssel, Netherlands', 'NL', '{NL}', 52.51, 6.09, 0, '{zwolle}', '')`
+		);
+		await client.query(`UPDATE profiles SET place = $2 WHERE id = $1`, [
+			PROFILE,
+			JSON.stringify({
+				id: 3,
+				kind: 'city',
+				name: 'Alkmaar',
+				label: 'Alkmaar, North Holland, Netherlands',
+				country: 'NL',
+				countries: ['NL'],
+				lat: 52.63,
+				lon: 4.75
+			})
+		]);
+		await client.query(
+			`UPDATE jobs SET office_location = 'Dorpsstraat 1, 8000 AA Zwolle', work_location = '["hybrid"]' WHERE id = 3`
+		);
+		await store.refreshPreferenceFit({ jobId: 3 });
+		const { rows } = await client.query(
+			'SELECT preference_parts FROM job_matches WHERE job_id = 3'
+		);
+		expect(rows[0].preference_parts).toContainEqual(
+			expect.objectContaining({
+				key: 'location',
+				note: 'Dorpsstraat 1, 8000 AA Zwolle, about 92 km away'
+			})
+		);
 	});
 });

@@ -154,7 +154,7 @@ export function cityIndex(): Promise<CityIndex> {
 const PARTS = /\s*(?:[,>/()]|\s[-–]|[-–]\s|(?<=^(?:[A-Z]{2}-)?[A-Z]{2})[-–:])\s*/;
 
 /**
- * A postcode next to a place: "3511 ED Utrecht", "75001 Paris", "Portland, ME 04101". Only as
+ * A postcode next to a place: "3500 AA Utrecht", "75001 Paris", "Portland, ME 04101". Only as
  * a whole part with letters after or before it, since a postcode alone names no place.
  */
 const POSTCODE =

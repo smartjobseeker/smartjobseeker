@@ -25,6 +25,7 @@ import {
 } from '#lib/preference-fit.ts';
 import { barePlaceText } from '#lib/server/ats/coords.ts';
 import { resolvePlaceText } from '#lib/server/places.ts';
+import { findTowns } from './job-town.ts';
 import { preferenceChecks } from './preference-checks.ts';
 import {
 	homeCountry,
@@ -111,6 +112,50 @@ export async function readReach(profileId: number): Promise<Reach> {
 	return reachOf(wants);
 }
 
+type Office = Pick<Place, 'lat' | 'lon' | 'country'>;
+
+/**
+ * Where on the map the jobs are whose location has to be looked up, by match:
+ * a town where the applicant can work, else the place the text starts with.
+ */
+async function findOffices(
+	rows: MatchRow[],
+	reachByProfile: Map<number, Reach>
+): Promise<Map<number, Office | null>> {
+	// One lookup per location text and run: many postings share an office.
+	const places = new Map<string, Office | null>();
+	async function placeOf(text: string): Promise<Office | null> {
+		if (!places.has(text)) {
+			const bare = barePlaceText(text);
+			places.set(
+				text,
+				(await resolvePlaceText(text)).place ??
+					(bare === text ? null : (await resolvePlaceText(bare)).place)
+			);
+		}
+		return places.get(text) ?? null;
+	}
+
+	const offices = new Map<number, Office | null>();
+	for (const [profileId, reach] of reachByProfile) {
+		if (!reach.countries.length) continue;
+		const asked = rows.filter(
+			(row) =>
+				row.profile_id === profileId &&
+				needsOffice(row, reach) &&
+				// Nothing but "Remote" or "Headquarters", which GeoNames has as a name of an English town.
+				barePlaceText(row.office_location!)
+		);
+		const texts = new Set(asked.map((row) => row.office_location!));
+		const towns = await findTowns([...texts], reach.countries);
+		for (const row of asked) {
+			const text = row.office_location!;
+			offices.set(row.id, towns.get(text) ?? (await placeOf(text)));
+		}
+	}
+	return offices;
+}
+
 /**
  * Work the fit out again for the matches in `scope` and write the ones that
  * changed. A job skipped before scoring has no score to weigh, so it is left
@@ -138,20 +183,7 @@ export async function refreshPreferenceFit(
 		[...wantsByProfile].map(([profileId, wants]) => [profileId, reachOf(wants)])
 	);
 
-	// One lookup per location text and run: many postings share an office.
-	const offices = new Map<string, Place | null>();
-	async function officeOf(row: MatchRow, reach: Reach): Promise<Place | null> {
-		if (!needsOffice(row, reach)) return null;
-		const text = row.office_location!;
-		if (!offices.has(text)) {
-			const bare = barePlaceText(text);
-			const place =
-				(await resolvePlaceText(text)).place ??
-				(bare && bare !== text ? (await resolvePlaceText(bare)).place : null);
-			offices.set(text, place);
-		}
-		return offices.get(text) ?? null;
-	}
+	const offices = await findOffices(rows, reachByProfile);
 
 	const changes: { id: number; fit: number | null; parts: PreferencePart[] }[] = [];
 	for (const row of rows) {
@@ -162,7 +194,7 @@ export async function refreshPreferenceFit(
 		const parts: PreferencePart[] = [];
 		if (wants.has_asks) parts.push(payPart(row.pay_ratio, wants.below_ask_tolerance_pct ?? 10));
 		if (reach.countries.length) {
-			parts.push(locationPart(row, reach, await officeOf(row, reach)));
+			parts.push(locationPart(row, reach, offices.get(row.id) ?? null));
 		}
 		for (const check of preferenceChecks(row as Parameters<typeof preferenceChecks>[0], wants)) {
 			parts.push({
