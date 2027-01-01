@@ -25,10 +25,21 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	queryRawDirect: mockRaw
 }));
 
+const wordings = vi.hoisted(() => ({ rows: [] as unknown[], variants: [] as unknown[] }));
+vi.mock('../field-variants', () => ({
+	wordingRowsFor: async () => wordings.rows,
+	listFieldVariants: async () => wordings.variants
+}));
+
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
-import { keepHiddenWithout, keptHidden, type VersionWithDecisions } from '../hidden-by-base';
+import {
+	keepHiddenWithout,
+	keptHidden,
+	keptWordings,
+	type VersionWithDecisions
+} from '../hidden-by-base';
 import { overrideKey } from '#lib/version-overrides.ts';
 import { retireVersionTag } from '#lib/profile-visibility.ts';
 
@@ -137,6 +148,14 @@ describe('what a version hid through one that is deleted', () => {
 		}
 	});
 
+	it('keeps a row off that it puts on itself, for when it takes that back', () => {
+		const versions = [version(1, 'base'), version(2, 'child', [1], decided('include', 2))];
+		const after = without(versions[0], versions, rows);
+		expect(printed(after.versions, after.rows, 'child')).toContain(2);
+		const takenBack = after.versions.map((v) => ({ ...v, overrides: [] }));
+		expect(printed(takenBack, after.rows, 'child')).not.toContain(2);
+	});
+
 	it('changes nothing for a version that does not build on it, or still has it otherwise', () => {
 		const versions = [
 			version(3, 'root', [], decided('exclude', 5)),
@@ -147,6 +166,42 @@ describe('what a version hid through one that is deleted', () => {
 		expect(keptHidden(versions, 1)).toEqual([
 			{ versionId: 2, slug: 'child', lostSlugs: ['base'], leftOut: [], putOn: new Set() }
 		]);
+	});
+});
+
+describe('the wording a version printed through one that is deleted', () => {
+	const wording = (id: number, field: string) => ({
+		id,
+		entity: 'work_experience' as const,
+		entity_id: 1,
+		field,
+		label: '',
+		value: `wording ${id}`
+	});
+	const variants = [wording(21, 'summary'), wording(22, 'summary'), wording(23, 'description')];
+	const pick = (version_id: number, entity_id: number, action = 'include') => ({
+		id: version_id * 100 + entity_id,
+		version_id,
+		entity_id,
+		action,
+		source: 'user',
+		reason: null
+	});
+	const versions = [version(3, 'root'), version(1, 'base', [3]), version(2, 'child', [1])];
+	const kept = (...rows: ReturnType<typeof pick>[]) =>
+		keptWordings(versions, 1, rows, variants).map((k) => [k.versionId, k.variantId]);
+
+	it('is picked by the version that stays', () => {
+		expect(kept(pick(1, 21), pick(3, 23))).toEqual([
+			[2, 21],
+			[2, 23]
+		]);
+	});
+
+	it('is the one that counted, and not one it chose against', () => {
+		expect(kept(pick(1, 21), pick(3, 22))).toEqual([[2, 21]]);
+		expect(kept(pick(1, 21), pick(2, 22))).toEqual([]);
+		expect(kept(pick(1, 21), pick(2, 21, 'exclude'))).toEqual([]);
 	});
 });
 
