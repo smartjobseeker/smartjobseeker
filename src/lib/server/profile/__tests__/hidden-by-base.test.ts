@@ -178,7 +178,12 @@ describe('the wording a version printed through one that is deleted', () => {
 		label: '',
 		value: `wording ${id}`
 	});
-	const variants = [wording(21, 'summary'), wording(22, 'summary'), wording(23, 'description')];
+	const variants = [
+		wording(21, 'summary'),
+		wording(22, 'summary'),
+		wording(23, 'description'),
+		{ ...wording(24, 'summary'), version_id: 1 }
+	];
 	const pick = (version_id: number, entity_id: number, action = 'include') => ({
 		id: version_id * 100 + entity_id,
 		version_id,
@@ -202,6 +207,10 @@ describe('the wording a version printed through one that is deleted', () => {
 		expect(kept(pick(1, 21), pick(3, 22))).toEqual([[2, 21]]);
 		expect(kept(pick(1, 21), pick(2, 22))).toEqual([]);
 		expect(kept(pick(1, 21), pick(2, 21, 'exclude'))).toEqual([]);
+	});
+
+	it('is not a text that goes with the deleted one', () => {
+		expect(kept(pick(1, 24))).toEqual([]);
 	});
 });
 

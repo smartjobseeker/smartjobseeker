@@ -119,9 +119,13 @@ export function keptWordings(
 ): { versionId: number; variantId: number; reason: string | null }[] {
 	return chainsWithout(versions, deletedId).flatMap(({ id, before, after }) => {
 		const now = resolveWordings(after, picks, variants);
-		return [...resolveWordings(before, picks, variants)]
-			.filter(([target, was]) => now.get(target)?.variant.id !== was.variant.id)
-			.map(([, was]) => ({ versionId: id, variantId: was.variant.id, reason: was.reason }));
+		return (
+			[...resolveWordings(before, picks, variants)]
+				.filter(([target, was]) => now.get(target)?.variant.id !== was.variant.id)
+				// A text written for the deleted version alone is deleted with it.
+				.filter(([, was]) => was.variant.version_id !== deletedId)
+				.map(([, was]) => ({ versionId: id, variantId: was.variant.id, reason: was.reason }))
+		);
 	});
 }
 
@@ -159,9 +163,10 @@ export async function keepHiddenWithout(profileId: number, deletedId: number): P
 		if (slug) await hideWhereHidden(profileId, lostSlugs, slug, putOn);
 		for (const row of leftOut) decide(versionId, 'exclude', row);
 	}
-	const picks = await wordingRowsFor(versions.map((v) => v.id));
-	// The profile's own list: a text written for one version goes with it.
-	const variants = picks.length > 0 ? await listFieldVariants(profileId) : [];
+	const ofVersions = versions.map((v) => v.id);
+	const picks = await wordingRowsFor(ofVersions);
+	// With the texts written for one version: its own goes before one it inherits.
+	const variants = picks.length > 0 ? await listFieldVariants(profileId, { ofVersions }) : [];
 	for (const { versionId, variantId, reason } of keptWordings(
 		versions,
 		deletedId,
