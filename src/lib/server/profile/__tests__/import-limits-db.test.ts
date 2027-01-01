@@ -187,25 +187,34 @@ describeDb('import limits', () => {
 			await client.query(`SELECT id FROM profiles WHERE user_id = 'alex' ORDER BY id`)
 		).rows as { id: number }[];
 		const plain = { profileId, exportType: 'cv', exportFormat: 'frontend' } as const;
-		const print = (template: string | null, locale: string | null) =>
+		const [{ id: otherId }] = (
+			await client.query(`SELECT id FROM profiles WHERE user_id = 'robin' ORDER BY id`)
+		).rows as { id: number }[];
+		const print = (over: Partial<Parameters<typeof exports.createProfileExport>[0]> = {}) =>
 			exports.createProfileExport({
 				...plain,
 				fileBuffer: Buffer.from('%PDF'),
 				filename: 'cv.pdf',
 				fileType: 'pdf',
-				template,
-				locale
+				...over
 			});
-		const other = [await print('acme', null), await print(null, 'nl')];
+		const other = [
+			await print({ template: 'acme' }),
+			await print({ locale: 'nl' }),
+			await print({ exportType: 'resume' }),
+			await print({ exportFormat: 'backend' }),
+			await print({ fileType: 'json' }),
+			await print({ profileId: otherId })
+		];
 		const made: number[] = [];
-		for (let i = 0; i < exports.KEPT_VERSION_PDFS + 2; i++) made.push(await print(null, null));
-		other.push(await print('acme', 'nl'));
+		for (let i = 0; i < exports.KEPT_VERSION_PDFS + 2; i++) made.push(await print());
+		other.push(await print({ template: 'acme', locale: 'nl' }));
 		unlinked.length = 0;
 
 		await exports.dropOlderVersionPdfs({ ...plain, template: null, locale: null });
 
 		const { rows } = await client.query(
-			`SELECT id FROM profile_exports WHERE export_format = 'frontend' ORDER BY id`
+			`SELECT id FROM profile_exports WHERE export_format IN ('frontend', 'backend') ORDER BY id`
 		);
 		expect(rows.map((r) => r.id)).toEqual([...other, ...made.slice(2)].sort((a, b) => a - b));
 		expect(unlinked).toHaveLength(2);

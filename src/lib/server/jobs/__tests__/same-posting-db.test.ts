@@ -688,7 +688,15 @@ describeDb('a feed posting and the jobs that are there', () => {
 		);
 
 	it('joins only the job it made itself', async () => {
+		// The same job as somebody's browser read it, which no feed points at.
+		const [browser] = await q<{ id: number }>(
+			`INSERT INTO jobs (title, job_poster, company, office_location, date_posted, job_description)
+			 VALUES ('Full Stack Developer', 'Acme', 'Acme', 'Utrecht', '2026-12-01', $1) RETURNING id`,
+			[words('acme')]
+		);
 		const first = await take(words('acme'), 'https://example.com/p1');
+		expect(first).toMatchObject({ created: true });
+		expect(first.id).not.toBe(browser.id);
 		await q(FEED_POSTING, [first.id]);
 
 		// The same title, company, place and day, and the same words with more added.
