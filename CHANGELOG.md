@@ -5,6 +5,42 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.78.0] - 2027-01-01
+
+51 commits since v0.77.2.
+
+### Added
+
+- Public portfolio pages have a report link, so visitors can flag a page.
+- Earlier versions of a directive are linked from its page instead of listed.
+
+### Changed
+
+- Accounts have a limit on how many devices they can use, and one person can follow only so many screens at once.
+- Signing in on a new device now points to the desktop app instead of asking for a pasted key.
+- Published pages of free accounts are kept out of search engines.
+- Save appears before Hide on a job.
+- Contact requests name the sender by address.
+- Usage limits on the free plan are clearer: written tokens are weighed by price, the daily cap covers failed calls too, and the page says when the free plan pauses.
+- Unpublished sites that can't be read are charged as browser work.
+- Checks for unwanted work are counted by what they cost.
+- Page reports are limited to one per visitor per day, and reports on public pages are kept as support tickets.
+
+### Fixed
+
+- Sign-up and invites: sign-up confirms the address by signing in, limits how many sign-ups run, and device invites ask for the sign-up check.
+- Password reset emails are counted against their limits.
+- A sign-in code from before a password was set is refused.
+- A shared device is cleared from the tasks of an account that has been shut out.
+- Profile addresses: no address is given by name past the day's number, and addresses that start like one of our pages are refused.
+- Imports count all text, including what an archive unpacks to, keep the place of a location ending in "hybrid", and give the discount for unread jobs on a site's own address.
+- Job lookups find a place without the words around its name, and jobs with no sites no longer ask for site records.
+- Per-account storage is limited.
+- Texts keep their table when edited, and applications keep two spaces that were being trimmed.
+- The admin page erases an account completely.
+- Device messages are refused unless they are text, and they are counted by number as well as size.
+- A site check keeps the address it opened when it is stopped.
+
 ## [0.77.2] - 2027-01-01
 
 25 commits since v0.77.1.
