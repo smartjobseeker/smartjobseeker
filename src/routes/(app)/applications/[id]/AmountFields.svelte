@@ -22,11 +22,12 @@
 	];
 
 	const periods = [
-		{ value: 'hour', label: 'Hour' },
-		{ value: 'day', label: 'Day' },
-		{ value: 'week', label: 'Week' },
-		{ value: 'month', label: 'Month' },
-		{ value: 'year', label: 'Year' }
+		{ value: 'hour', label: 'Per hour' },
+		{ value: 'day', label: 'Per day' },
+		{ value: 'week', label: 'Per week' },
+		{ value: 'month', label: 'Per month' },
+		{ value: 'year', label: 'Per year' },
+		{ value: 'project', label: 'Fixed price' }
 	];
 
 	const field =
@@ -55,7 +56,7 @@
 	</select>
 	<select name={names.period} aria-label="Period" bind:value={period} class={field}>
 		{#each periods as option (option.value)}
-			<option value={option.value}>Per {option.label.toLowerCase()}</option>
+			<option value={option.value}>{option.label}</option>
 		{/each}
 	</select>
 </div>

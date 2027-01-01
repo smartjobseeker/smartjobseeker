@@ -58,4 +58,13 @@ describe('OfferCard', () => {
 		]);
 		expect(screen.queryByRole('button', { name: 'Not agreed' })).toBeNull();
 	});
+
+	test('a job posted at a fixed price opens the amount as one', async () => {
+		const { container } = show({ offer: null, postedPeriod: 'fixed-price' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add amount' }));
+		expect(new FormData(container.querySelector('form')!).get('period')).toBe('project');
+		expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Fixed price' }).selected).toBe(
+			true
+		);
+	});
 });

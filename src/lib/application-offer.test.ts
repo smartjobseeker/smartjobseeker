@@ -60,6 +60,11 @@ describe('formatOfferAmount', () => {
 		expect(formatOfferAmount(offer({ base: 92000, currency: 'DOLLARS' }))).toBe('92,000 DOLLARS');
 	});
 
+	it('shows a fixed price as one, and not as a rate', () => {
+		const text = formatOfferAmount(offer({ base: 6000, currency: 'EUR', period: 'project' }));
+		expect(text).toBe('€6,000 fixed price');
+	});
+
 	it('omits the period when none was stated', () => {
 		expect(formatOfferAmount(offer({ base: 5000, currency: 'EUR' }))).not.toContain('/');
 	});

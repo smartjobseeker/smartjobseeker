@@ -213,7 +213,7 @@ Set "offer" to null unless the entries show an actual offer of employment with t
 When there is one, fill only what is stated. Never infer a number that is not written down, and never convert a currency — record it as offered.
 
 - "base" is a number with no separators or symbols, e.g. 92000. Null if not stated.
-- "currency" is an ISO code, e.g. "EUR". "period" is "year", "month", "day" or "hour".
+- "currency" is an ISO code, e.g. "EUR". "period" is "year", "month", "week", "day" or "hour", or "project" for a fixed price.
 - "respond_by" is the deadline to accept, as YYYY-MM-DD. This is the single most actionable field here — do not miss it, and do not invent it.
 - "notes" is for terms that do not fit the other fields: leave, pension, relocation, conditions.
 

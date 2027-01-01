@@ -277,10 +277,14 @@ export const actions: Actions = {
 			return fail(400, { error: 'Fill in the amount, the currency and the period' });
 		}
 
+		const pay =
+			period === 'project'
+				? `a fixed price of ${amount} ${currency}`
+				: `${amount} ${currency} gross per ${period}`;
 		await addNoteEntry(
 			existing,
 			profileId,
-			`Correction: the pay ${accepted ? 'agreed' : 'offered'} for this job is ${amount} ${currency} gross per ${period}. This is the offer as it stands and replaces any other amount in the other entries.`,
+			`Correction: the pay ${accepted ? 'agreed' : 'offered'} for this job is ${pay}. This is the offer as it stands and replaces any other amount in the other entries.`,
 			title
 		);
 		// Read again: the note's own pass may have just rewritten the other terms.

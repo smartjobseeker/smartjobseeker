@@ -67,12 +67,14 @@ const PERIOD_LABELS: Record<SalaryPeriod, string> = {
 };
 
 /**
- * Format a salary period for display. Returns empty string for null/unknown.
+ * What stands after an amount: "/ month", or "fixed price". A period the app doesn't know
+ * is shown as it was written.
  */
-export function formatSalaryPeriod(raw: string | null | undefined): string {
+export function perPeriod(raw: string | null | undefined): string {
 	const period = normalizeSalaryPeriod(raw);
-	if (!period) return '';
-	return PERIOD_LABELS[period];
+	if (period === 'project') return PERIOD_LABELS.project;
+	const name = period ? PERIOD_LABELS[period] : raw;
+	return name ? `/ ${name}` : '';
 }
 
 /** Default currencies per region. Regions not listed default to EUR. */
@@ -181,6 +183,17 @@ export function projectToHourly(totalAmount: number, durationWeeks: number): num
 	return totalAmount / totalHours;
 }
 
+/** Where an amount sits against a range that may miss one of its ends. */
+function against(
+	amount: number,
+	min: number | null,
+	max: number | null
+): 'within' | 'above' | 'below' {
+	if (min != null && amount < min) return 'below';
+	if (max != null && amount > max) return 'above';
+	return 'within';
+}
+
 /**
  * Compare salary expectation against job range.
  * For project/fixed-price jobs with known duration, converts to hourly for comparison.
@@ -202,8 +215,12 @@ export function compareSalary(
 	const jCurrency = jobCurrency || 'EUR';
 	const jPeriod = normalizeSalaryPeriod(jobPeriod) || 'year';
 
-	// Can't compare if the user's period is "project"
-	if (askPeriod === 'project') return 'unknown';
+	// A fixed price says nothing per hour, so it only compares with another one.
+	if (askPeriod === 'project') {
+		const asked =
+			jPeriod === 'project' ? convertCurrency(askAmount, askCurrency, jCurrency, rates) : null;
+		return asked == null ? 'unknown' : against(asked, jobMin, jobMax);
+	}
 
 	// For project jobs: convert to hourly using duration, then compare
 	if (jPeriod === 'project') {
@@ -213,39 +230,14 @@ export function compareSalary(
 		const askConverted = convertCurrency(askHourly, askCurrency, jCurrency, rates);
 		// No usable FX rate for this currency pair — don't guess.
 		if (askConverted == null) return 'unknown';
-		const askTotal = askConverted * jobDurationWeeks * DAYS_PER_WEEK * HOURS_PER_DAY;
-
-		if (jobMin != null && jobMax != null) {
-			if (askTotal < jobMin) return 'below';
-			if (askTotal > jobMax) return 'above';
-			return 'within';
-		}
-		if (jobMin != null) return askTotal < jobMin ? 'below' : 'within';
-		if (jobMax != null) return askTotal > jobMax ? 'above' : 'within';
-		return 'unknown';
+		return against(askConverted * jobDurationWeeks * DAYS_PER_WEEK * HOURS_PER_DAY, jobMin, jobMax);
 	}
 
 	const askHourly = rateToHourly(askAmount, askPeriod);
 	const askConverted = convertCurrency(askHourly, askCurrency, jCurrency, rates);
 	// No usable FX rate for this currency pair — don't guess.
 	if (askConverted == null) return 'unknown';
-	const askInJobPeriod = hourlyToRate(askConverted, jPeriod);
-
-	if (jobMin != null && jobMax != null) {
-		if (askInJobPeriod < jobMin) return 'below';
-		if (askInJobPeriod > jobMax) return 'above';
-		return 'within';
-	}
-
-	if (jobMin != null) {
-		return askInJobPeriod < jobMin ? 'below' : 'within';
-	}
-
-	if (jobMax != null) {
-		return askInJobPeriod > jobMax ? 'above' : 'within';
-	}
-
-	return 'unknown';
+	return against(hourlyToRate(askConverted, jPeriod), jobMin, jobMax);
 }
 
 /**

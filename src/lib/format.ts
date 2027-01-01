@@ -5,7 +5,7 @@ import {
 	buildDisplayMap,
 	matchPatternDisplay
 } from '#lib/data/job-taxonomy.ts';
-import { formatSalaryPeriod } from '#lib/salary/conversion.ts';
+import { normalizeSalaryPeriod, perPeriod } from '#lib/salary/conversion.ts';
 
 const jobTypeLabels = buildDisplayMap(JOB_TYPES);
 const workLocationLabels = buildDisplayMap(WORK_LOCATIONS);
@@ -77,11 +77,7 @@ export function formatSalaryRange(
 	} else if (max) {
 		result = `Up to ${formatter.format(max)}`;
 	}
-	const label = formatSalaryPeriod(period);
-	if (label) {
-		result += ` / ${label}`;
-	}
-	return result;
+	return normalizeSalaryPeriod(period) ? `${result} ${perPeriod(period)}` : result;
 }
 
 /**
