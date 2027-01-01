@@ -92,6 +92,17 @@ describe('PATCH /api/profile/[id]', () => {
 		mockUpdateWhere.mockResolvedValue({});
 	});
 
+	it('takes no address that reads as the service, unless the profile has it', async () => {
+		mockFindFirst.mockResolvedValue({ id: 1, user_id: 'user-1', slug: 'support' });
+		const save = (slug: string) => PATCH(createEvent({ body: { slug } }));
+		await expect(save('account-security')).rejects.toMatchObject({ status: 400 });
+		expect(slugTries).not.toHaveBeenCalled();
+		// The form sends the one it has along.
+		mockFindFirst.mockResolvedValueOnce({ id: 1, user_id: 'user-1', slug: 'support' });
+		mockFindFirst.mockResolvedValueOnce(null);
+		expect((await save('support')).status).toBe(200);
+	});
+
 	it('records what a save replaced', async () => {
 		const before = { id: 1, slug: null, github_profile: 'https://example.com/alex-morgan' };
 		mockFindFirst.mockResolvedValue(before);

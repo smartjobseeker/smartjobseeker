@@ -4,8 +4,8 @@
  * Anyone with an account picks their own, and the page stands on this server's
  * domain, so an address that reads as the service itself would lend it to
  * whoever took it: "account-security", "support", "sign-in". Refused is an
- * address made of such words alone, so "jane-security-engineer" is fine, and one
- * with the service's name in it.
+ * address that starts with such a word or is made of them alone, so
+ * "jane-security-engineer" is fine, and one with the service's name in it.
  *
  * Digits alone are refused too: a profile without an address is found by its
  * number (`getProfileForPublicPage`).
@@ -48,6 +48,9 @@ export function slugRefusal(slug: string): string | null {
 
 function readsAsTheService(slug: string): boolean {
 	const words = slug.split('-').filter((word) => word && !/^\d+$/.test(word));
+	if (SERVICE_WORDS.has(words[0]) || SERVICE_PHRASES.includes(words.slice(0, 2).join('-'))) {
+		return true;
+	}
 	return (
 		words.every((word) => SERVICE_WORDS.has(word) || FILLER_WORDS.has(word) || word === 'log') &&
 		(words.some((word) => SERVICE_WORDS.has(word)) ||

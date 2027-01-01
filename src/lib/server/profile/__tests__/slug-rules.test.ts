@@ -4,6 +4,8 @@ import { slugRefusal } from '../slug-rules.ts';
 it.each([
 	'support',
 	'account-security',
+	'support-amsterdam',
+	'sign-in-acme',
 	'support-2',
 	'sign-in',
 	'log-in',

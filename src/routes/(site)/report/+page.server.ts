@@ -7,8 +7,10 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import {
 	pageReportsRateLimiter,
-	pageReportRateLimiter
+	pageReportRateLimiter,
+	reportedProfileRateLimiter
 } from '#lib/server/middleware/rate-limit.ts';
+import { getProfileForPublicPage } from '#lib/server/profile/default.ts';
 import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 import { readReport, ReportError } from '#lib/server/posts/reports.ts';
 import { notifySupportTeam } from '#lib/server/support/notify.ts';
@@ -47,6 +49,17 @@ export const actions: Actions = {
 
 		if (!(await pageReportRateLimiter.consumeKey(clientAddress(event) ?? 'unknown'))) {
 			return fail(429, { error: 'Too many reports from here. Please try again later.' });
+		}
+		// A flood then has to name pages that are there, and one page takes no more
+		// than its own share of the day's number.
+		const slug = path.split('/')[2];
+		if (!(await getProfileForPublicPage(slug))) {
+			return fail(400, { error: 'This page is not there any more.' });
+		}
+		if (!(await reportedProfileRateLimiter.consumeKey(slug))) {
+			return fail(429, {
+				error: 'This page was reported several times today, so we are looking at it already.'
+			});
 		}
 		if (!(await pageReportsRateLimiter.consumeKey('all'))) {
 			return fail(429, { error: 'Too many reports for now. Please try again later.' });
