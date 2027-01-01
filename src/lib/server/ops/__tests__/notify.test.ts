@@ -77,6 +77,18 @@ describe('what the log has of an alert', () => {
 		expect(logged()).not.toMatch(/Alex|alex/);
 	});
 
+	it('is all of it when no channel took it, and nothing when one did', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		sendEmail.mockRejectedValue(new Error('no key'));
+		await sendOpsNotice(notice);
+		expect(logged()).not.toMatch(/Alex|alex/);
+
+		fetchMock.mockResolvedValue({ ok: false, status: 500 });
+		await sendOpsNotice(notice);
+		expect(logged()).toContain('Withdrawal by Alex Morgan');
+		expect(logged()).toContain('alex@example.com');
+	});
+
 	it('is all of it when there is no channel', async () => {
 		env.values = { SJS_ALERT_TELEGRAM_BOT_TOKEN: 'token' };
 		await sendOpsNotice(notice);
