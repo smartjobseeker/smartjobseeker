@@ -5,9 +5,9 @@ vi.mock('#lib/server/posts/indexing.ts', () => ({ planAllowsIndexing: allowed })
 
 import { publicPageRobots } from '../public-robots.ts';
 
-it('keeps search engines from following the links of a published page on the free plan', async () => {
+it('keeps a published page on the free plan out of search engines', async () => {
 	allowed.mockResolvedValue(false);
-	expect(await publicPageRobots('user-1', true)).toBe('nofollow');
+	expect(await publicPageRobots('user-1', true)).toBe('noindex, nofollow');
 	allowed.mockResolvedValue(true);
 	expect(await publicPageRobots('user-1', true)).toBeNull();
 });

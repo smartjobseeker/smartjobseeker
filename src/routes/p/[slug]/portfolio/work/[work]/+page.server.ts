@@ -70,7 +70,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 	const [work] = workSlides([item], lists.show, lists.work);
 
 	// Reached through a share link or as a preview, a page is noindex as the
-	// site is; published, it may be indexed like the home page.
+	// site is; published, it may be indexed when the home page may.
 	const published = !!profile.public_portfolio_theme_id && !!profile.public_portfolio_version_id;
 	const robots = await publicPageRobots(
 		profile.user_id,
@@ -93,7 +93,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 		locale: translator.locale,
 		versionId: versionId ?? null,
 		work,
-		indexable: published && site.access.accessType === 'public',
+		indexable: !robots,
 		// Back to the cards this page was opened from.
 		backHref: `/p/${encodeURIComponent(slug)}/portfolio${query}#pf-featured`,
 		homeHref: hrefs?.home ?? null,

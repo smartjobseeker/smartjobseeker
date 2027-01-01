@@ -146,10 +146,10 @@ describe('the public page of a site with a private CV page', () => {
 		expect(setHeaders).toHaveBeenCalledWith(noindex);
 	});
 
-	it('has links that search engines do not follow on the free plan', async () => {
+	it('is kept out of search engines on the free plan', async () => {
 		mockPlan.mockReturnValueOnce(false);
 		await run();
-		expect(setHeaders).toHaveBeenCalledWith({ 'X-Robots-Tag': 'nofollow' });
+		expect(setHeaders).toHaveBeenCalledWith({ 'X-Robots-Tag': 'noindex, nofollow' });
 	});
 
 	it('names no way to the CV page to a visitor without the key', async () => {
