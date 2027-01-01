@@ -47,6 +47,28 @@ describe('parseVerificationEmail on bodies made to be slow', () => {
 		expect(performance.now() - started).toBeLessThan(5000);
 	});
 
+	it.each([
+		['beside each other', '<a href="http://a.io">x</a>'.repeat(40_000)],
+		['inside each other', '<div><a href="http://a.io">x</a>'.repeat(30_000)],
+		['with the whole text after them', `<a href="http://a.io">x</a>${'word <b>x</b> '.repeat(70_000)}`]
+	])('reads tens of thousands of links %s quickly', async (_name, body) => {
+		const started = performance.now();
+		await parseVerificationEmail('Hello', null, body, null, { askModel: false });
+		expect(performance.now() - started).toBeLessThan(5000);
+	});
+
+	it('still takes the link that the text around it is about', async () => {
+		const parsed = await parseVerificationEmail(
+			'Hello',
+			null,
+			`${'<p><a href="https://a.example/news">News</a></p>'.repeat(50)}
+			<td>Is this you? <span><a href="https://a.example/r/1?token=abc">Yes, it was me</a></span></td>`,
+			null,
+			{ askModel: false }
+		);
+		expect(parsed?.link).toBe('https://a.example/r/1?token=abc');
+	});
+
 	it('still finds a code at the top of a very long message', async () => {
 		const parsed = await parseVerificationEmail(
 			'Sign in',
