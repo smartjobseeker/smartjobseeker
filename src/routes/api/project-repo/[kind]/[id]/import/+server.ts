@@ -23,7 +23,11 @@ import {
 	documentBytesLeft,
 	requireDocumentQuota
 } from '#lib/server/billing/require-document-quota.ts';
-import { consumeUploadQuota, uploadLimitResponse } from '#lib/server/middleware/rate-limit.ts';
+import {
+	consumeUploadQuota,
+	repoLookupRateLimiter,
+	uploadLimitResponse
+} from '#lib/server/middleware/rate-limit.ts';
 import {
 	DocumentExtractError,
 	extractLimitsWithin,
@@ -81,6 +85,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const ref = parseGitHubRepoUrl(repoUrl);
 	if (!ref) error(400, 'Not a GitHub repository URL. Only GitHub is supported for now.');
+
+	if (!(await repoLookupRateLimiter.consumeKey(user.id))) {
+		error(429, 'You have looked up many repositories. Please try again in a few minutes.');
+	}
 
 	// Affordability floor for the summarization LLM call; the real per-token
 	// charge happens inside summarizeProject. Checked before the download so a

@@ -348,16 +348,6 @@ export const siteLogoRateLimiter = new RateLimiter({
 });
 
 /**
- * Reports of a public page, all of them together: each is a mail to the admin.
- * The sender's own limit is `postReportRateLimiter`.
- */
-export const pageReportsRateLimiter = new RateLimiter({
-	name: 'page_reports',
-	maxTokens: 50,
-	refillRate: 50 / 86400
-});
-
-/**
  * Reports of a public blog post or page, keyed on the reporter's address by the
  * caller. Anyone may report, signed in or not, which is what makes it worth
  * a limit: a script filing reports in a loop would bury the real ones in the

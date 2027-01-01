@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'devalue';
 import { describe, expect, it, vi } from 'vitest';
 
-const taken = vi.hoisted(() => vi.fn(async () => true));
+const taken = vi.hoisted(() => vi.fn(async (..._call: unknown[]) => true));
 vi.mock('../rate-limit.ts', () => ({
 	writeBudgetLimiter: { consumeKey: (...a: unknown[]) => taken('write', ...a) },
 	uploadBudgetLimiter: { consumeKey: (...a: unknown[]) => taken('upload', ...a) }
@@ -18,7 +18,7 @@ import {
 	writeBudgetActionResult
 } from '../write-budget.ts';
 
-const sent = (headers: Record<string, string>, body: string | null = 'text') =>
+const sent = (headers: HeadersInit, body: string | null = 'text') =>
 	new Request('https://app.example', { method: 'POST', headers, body });
 
 describe('the size of a request', () => {
@@ -29,7 +29,8 @@ describe('the size of a request', () => {
 	});
 
 	it('is the most that gets through when it does not say', () => {
-		for (const headers of [{}, { 'content-length': 'x' }, { 'content-length': '-5' }]) {
+		for (const length of [null, 'x', '-5']) {
+			const headers: HeadersInit = length === null ? {} : { 'content-length': length };
 			expect(bodyKb(sent(headers))).toBe(12 * 1024);
 		}
 		expect(bodyKb(sent({}), true)).toBe(105 * 1024);

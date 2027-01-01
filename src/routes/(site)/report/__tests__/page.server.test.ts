@@ -1,15 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ notice: vi.fn(), sender: vi.fn(), all: vi.fn() }));
-vi.mock('#lib/server/ops/notify.ts', () => ({ sendOpsNotice: mocks.notice }));
+const mocks = vi.hoisted(() => ({ open: vi.fn(), notify: vi.fn(), sender: vi.fn() }));
+vi.mock('#lib/server/support/tickets.ts', () => ({ openPageReport: mocks.open }));
+vi.mock('#lib/server/support/notify.ts', () => ({ notifySupportTeam: mocks.notify }));
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
-vi.mock('#lib/server/utils/export-url-builder.ts', () => ({
-	getBaseUrl: () => 'https://jobs.example/'
-}));
 vi.mock('#lib/server/net/forwarded-address.ts', () => ({ clientAddress: () => '203.0.113.7' }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
-	postReportRateLimiter: { consumeKey: mocks.sender },
-	pageReportsRateLimiter: { consumeKey: mocks.all }
+	postReportRateLimiter: { consumeKey: mocks.sender }
 }));
 
 import { actions, load } from '../+page.server';
@@ -26,38 +23,44 @@ function send(fields: Record<string, string>) {
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.sender.mockResolvedValue(true);
-	mocks.all.mockResolvedValue(true);
+	mocks.open.mockResolvedValue(31);
 });
 
-it('mails the admin what is wrong, with the page to open', async () => {
+it('opens a ticket with what is wrong, and tells the admins', async () => {
 	expect(await send({ ...good, email: 'sam@example.com' })).toEqual({ reported: true });
-	expect(mocks.notice).toHaveBeenCalledExactlyOnceWith({
-		subject: 'A public page was reported',
-		body: 'Poses as my bank\n\nFrom: sam@example.com',
-		link: { url: 'https://jobs.example/p/alex-morgan/portfolio', label: 'Open the page' }
+	expect(mocks.open).toHaveBeenCalledExactlyOnceWith({
+		path: '/p/alex-morgan/portfolio',
+		reason: 'Poses as my bank',
+		email: 'sam@example.com'
 	});
+	expect(mocks.notify).toHaveBeenCalledWith(31, 'new', 'email');
 });
 
-it.each(['https://evil.example/p/x', '//evil.example', '/admin', '/p/x?t=secret', ''])(
-	'takes no other address than a published page: %s',
-	async (page) => {
-		expect(await send({ ...good, page })).toMatchObject({ status: 400 });
-		const url = new URL('https://jobs.example/report');
-		url.searchParams.set('page', page);
-		const event = { url, setHeaders: vi.fn() } as unknown as Parameters<typeof load>[0];
-		expect(await load(event)).toEqual({ reportedPage: null });
-		expect(mocks.notice).not.toHaveBeenCalled();
-	}
-);
+it.each([
+	'https://evil.example/p/x',
+	'//evil.example',
+	'/admin',
+	'/p/x?t=secret',
+	'/p/../admin',
+	'/p/%2e%2e/admin',
+	''
+])('takes no other address than a published page: %s', async (page) => {
+	expect(await send({ ...good, page })).toMatchObject({ status: 400 });
+	const url = new URL('https://jobs.example/report');
+	url.searchParams.set('page', page);
+	const event = { url, setHeaders: vi.fn() } as unknown as Parameters<typeof load>[0];
+	expect(await load(event)).toEqual({ reportedPage: null });
+	expect(mocks.open).not.toHaveBeenCalled();
+});
 
 it('refuses one without a reason, and too many', async () => {
 	expect(await send({ ...good, reason: ' no ' })).toMatchObject({ status: 400 });
-	mocks.all.mockResolvedValue(false);
+	mocks.sender.mockResolvedValue(false);
 	expect(await send(good)).toMatchObject({ status: 429 });
-	expect(mocks.notice).not.toHaveBeenCalled();
+	expect(mocks.open).not.toHaveBeenCalled();
 });
 
 it('drops what a bot filled in', async () => {
 	expect(await send({ ...good, website: 'x' })).toEqual({ reported: true });
-	expect(mocks.notice).not.toHaveBeenCalled();
+	expect(mocks.open).not.toHaveBeenCalled();
 });

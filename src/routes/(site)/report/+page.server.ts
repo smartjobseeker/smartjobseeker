@@ -1,23 +1,23 @@
 /**
- * Reporting a page somebody published here, for anyone who can read it. It goes
- * to the admin by mail, who can close the account behind the page. A blog post
- * has a form of its own, whose reports wait in a list (server/posts/reports.ts).
+ * Reporting a page somebody published here, for anyone who can read it. It
+ * becomes a support ticket, and an admin can close the account behind the page.
+ * A blog post has a form of its own (server/posts/reports.ts).
  */
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import {
-	pageReportsRateLimiter,
-	postReportRateLimiter
-} from '#lib/server/middleware/rate-limit.ts';
+import { postReportRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { clientAddress } from '#lib/server/net/forwarded-address.ts';
-import { sendOpsNotice } from '#lib/server/ops/notify.ts';
 import { readReport, ReportError } from '#lib/server/posts/reports.ts';
-import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
+import { notifySupportTeam } from '#lib/server/support/notify.ts';
+import { openPageReport } from '#lib/server/support/tickets.ts';
 
-/** The path of a published page, or null for anything else. */
+/**
+ * The path of a published page, or null for anything else. No dot and no `%`: an
+ * admin opens it, and `/p/../admin` is another page.
+ */
 function publicPath(value: unknown): string | null {
 	const path = String(value ?? '');
-	return path.length <= 300 && /^\/p\/[\w~%.-]+(\/[\w~%.-]+)*$/.test(path) ? path : null;
+	return path.length <= 300 && /^\/p(\/[\w-]+)+$/.test(path) ? path : null;
 }
 
 export const load: PageServerLoad = async ({ url, setHeaders }) => {
@@ -42,18 +42,11 @@ export const actions: Actions = {
 			throw e;
 		}
 
-		if (
-			!(await postReportRateLimiter.consumeKey(clientAddress(event) ?? 'unknown')) ||
-			!(await pageReportsRateLimiter.consumeKey('all'))
-		) {
-			return fail(429, { error: 'Too many reports for now. Please try again later.' });
+		if (!(await postReportRateLimiter.consumeKey(clientAddress(event) ?? 'unknown'))) {
+			return fail(429, { error: 'Too many reports from here. Please try again later.' });
 		}
 
-		await sendOpsNotice({
-			subject: 'A public page was reported',
-			body: `${report.reason}\n\nFrom: ${report.email ?? 'no address given'}`,
-			link: { url: `${getBaseUrl().replace(/\/+$/, '')}${path}`, label: 'Open the page' }
-		});
+		await notifySupportTeam(await openPageReport({ path, ...report }), 'new', 'email');
 		return { reported: true };
 	}
 };
