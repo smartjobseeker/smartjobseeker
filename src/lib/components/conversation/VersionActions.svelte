@@ -80,7 +80,7 @@
 					class="flex items-center gap-1 rounded border border-transparent bg-[var(--dash-primary)] px-2 py-1 text-xs text-white transition-colors hover:bg-[var(--dash-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					<FontAwesomeIcon icon={faComments} class="h-2.5 w-2.5" />
-					<span>Ask<span class="max-sm:hidden"> for changes</span></span>
+					<span>Ask <span class="max-sm:hidden">for changes</span></span>
 				</button>
 			{/if}
 			<button

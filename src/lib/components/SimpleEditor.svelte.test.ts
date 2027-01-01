@@ -154,3 +154,113 @@ describe('SimpleEditor extensions', () => {
 		warn.mockRestore();
 	});
 });
+
+describe('SimpleEditor tables', () => {
+	/** An open editor on this text, and the last text it gave its page. */
+	async function open(content: string) {
+		const onUpdate = vi.fn<(text: string) => void>();
+		const { container } = render(SimpleEditor, { content, markdown: true, onUpdate });
+		await waitFor(() => expect(container.querySelector('.tiptap')).toBeTruthy());
+		const { editor } = container.querySelector('.tiptap') as Element & { editor: EditorType };
+		return { container, editor, saved: () => onUpdate.mock.lastCall?.[0] ?? '' };
+	}
+	/** The cells of every table line, without the spaces that line them up. */
+	const cells = (markdown: string) =>
+		markdown
+			.split('\n')
+			.filter((line) => line.startsWith('|'))
+			.map((line) =>
+				line
+					.split(/(?<!\\)\|/)
+					.slice(1, -1)
+					.map((cell) => cell.trim().replace(/-{3,}/, '---'))
+			);
+	/** Where the cursor goes to be in the cell with this text. */
+	function inCell(editor: EditorType, text: string): number {
+		let at = -1;
+		editor.state.doc.descendants((node, pos) => {
+			if (node.isText && node.text === text) at = pos + 1;
+		});
+		return at;
+	}
+	const paste = (editor: EditorType, html: string) =>
+		editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+
+	const TABLE = `What I bring:
+
+| Skill | Years | Used for |
+| --- | ---: | --- |
+| TypeScript | 6 | Web \\| API |
+| Postgres | 4 | one<br>two |
+
+Kind regards`;
+
+	it('keeps a table when the text beside it is edited', async () => {
+		const { editor, saved } = await open(TABLE);
+		editor.commands.insertContentAt(1, 'In short. ');
+		expect(saved()).toContain('In short. What I bring:');
+		expect(saved()).toContain('Kind regards');
+		expect(cells(saved())).toEqual([
+			['Skill', 'Years', 'Used for'],
+			['---', '---:', '---'],
+			['TypeScript', '6', 'Web \\| API'],
+			['Postgres', '4', 'one<br>two']
+		]);
+	});
+
+	it('saves the same table again when a saved text is edited once more', async () => {
+		const first = await open(TABLE);
+		first.editor.commands.insertContentAt(1, 'a');
+		const second = await open(first.saved());
+		second.editor.commands.insertContentAt(1, 'b');
+		expect(second.saved()).toBe(`b${first.saved()}`);
+	});
+
+	it('saves what is typed in a cell', async () => {
+		const { editor, saved } = await open(TABLE);
+		editor.commands.insertContentAt(inCell(editor, '4'), '0');
+		expect(cells(saved())[3]).toEqual(['Postgres', '40', 'one<br>two']);
+	});
+
+	it('adds no line under a table that ends the text', async () => {
+		const { editor, saved } = await open('| A | B |\n| --- | --- |\n| 1 | 2 |');
+		editor.commands.insertContentAt(inCell(editor, '2'), '3');
+		expect(saved().trim().split('\n')).toHaveLength(3);
+	});
+
+	// A markdown cell holds one line: "# 4" in one comes back as those signs.
+	it('makes no heading or list in a cell', async () => {
+		const { container, editor } = await open(TABLE);
+		editor.commands.setTextSelection(inCell(editor, '4'));
+		editor.chain().toggleHeading({ level: 1 }).run();
+		editor.chain().toggleBulletList().run();
+		expect(container.querySelector('h1, ul')).toBeNull();
+		expect(container.querySelectorAll('td')).toHaveLength(6);
+	});
+
+	it('pastes a table with a header as a table', async () => {
+		const { container, editor } = await open('');
+		paste(editor, '<table><tr><th>Skill</th></tr><tr><td>Go</td></tr></table>');
+		expect(container.querySelectorAll('th, td')).toHaveLength(2);
+	});
+
+	// Mails and letterheads are laid out with tables.
+	it('pastes the words of a table without a header', async () => {
+		const { container, editor, saved } = await open('');
+		paste(
+			editor,
+			'<table><tr><td><p>Dear Ann,</p><table><tr><td><p>Thank you.</p></td></tr></table></td></tr></table>'
+		);
+		expect(container.querySelector('table')).toBeNull();
+		expect(saved()).toBe('Dear Ann,\n\nThank you.');
+	});
+
+	it('pastes cells that were copied in the editor', async () => {
+		const { container, editor } = await open('');
+		paste(
+			editor,
+			'<table data-pm-slice="1 1 []"><tbody><tr><td><p>Go</p></td><td><p>2</p></td></tr></tbody></table>'
+		);
+		expect(container.querySelectorAll('td')).toHaveLength(2);
+	});
+});

@@ -17,7 +17,8 @@ import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
@@ -144,7 +145,7 @@ export async function applyJobFields(jobId: number, fields: JobFieldValues): Pro
 	// office_location for real physical locations — mirroring upsertJob and the
 	// create form.
 	const rawLocation = fields.office_location;
-	const effectiveLocation = normalizeWorkLocation(rawLocation) ? null : rawLocation;
+	const effectiveLocation = placeOfLocation(rawLocation);
 
 	const salaryPeriod = fields.salary_period
 		? normalizeSalaryPeriod(fields.salary_period) || fields.salary_period

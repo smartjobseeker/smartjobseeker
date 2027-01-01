@@ -26,6 +26,7 @@ import {
 import { resolvePlaceText } from '#lib/server/places.ts';
 import { preferenceChecks } from './preference-checks.ts';
 import {
+	barePlaceText,
 	homeCountry,
 	locationPart,
 	modesFrom,
@@ -142,7 +143,13 @@ export async function refreshPreferenceFit(
 	async function officeOf(row: MatchRow, reach: Reach): Promise<Place | null> {
 		if (!needsOffice(row, reach)) return null;
 		const text = row.office_location!;
-		if (!offices.has(text)) offices.set(text, (await resolvePlaceText(text)).place);
+		if (!offices.has(text)) {
+			const bare = barePlaceText(text);
+			const place =
+				(await resolvePlaceText(text)).place ??
+				(bare ? (await resolvePlaceText(bare)).place : null);
+			offices.set(text, place);
+		}
 		return offices.get(text) ?? null;
 	}
 

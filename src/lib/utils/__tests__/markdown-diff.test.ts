@@ -111,4 +111,87 @@ describe('markdownDiff', () => {
 		expect(html).not.toMatch(/[\uE000-\uE003]/);
 		expect(added(html)).toEqual(['c']);
 	});
+
+	describe('a table', () => {
+		/** Every row as its cells, with what was added in [+ +] and what was removed in [- -]. */
+		const rowsOf = (html: string) =>
+			[...html.matchAll(/<tr>(.*?)<\/tr>/gs)].map(([, row]) =>
+				[...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)]
+					.map(([, cell]) => cell.replace(ADDED, '[+$1+]').replace(REMOVED, '[-$1-]').trim())
+					.join(' | ')
+					.replace(/ {2,}/g, ' ')
+			);
+		const table = (...rows: string[]) => `Hi\n\n${rows.join('\n')}\n\nBye`;
+		const HEAD = ['| Skill | Years |', '| --- | ---: |'];
+		const OLD = table(...HEAD, '| Go | 2 |', '| Kafka | 1 |');
+
+		it('has only its changed words marked, whatever its pipes are lined up to', () => {
+			const { html } = markdownDiff(
+				OLD,
+				table('| Skill | Years |', '| ----- | ----: |', '| Go    | 3     |', '| Kafka | 1     |')
+			);
+			expect(rowsOf(html)).toEqual(['Skill | Years', 'Go | [-2-] [+3+]', 'Kafka | 1']);
+			expect(html).toMatch(/<p>Hi<\/p>\s*<table>[^]*<\/table>\s*<p>Bye<\/p>/);
+		});
+
+		it.each([
+			['lined up', table('| Skill | Years |', '|:--|--:|', '| Go    | 2 |', 'Kafka | 1')],
+			['aligned', table('| Skill | Years |', '| :---: | --- |', '| Go | 2 |', '| Kafka | 1 |')]
+		])('has nothing marked when it is only %s another way', (_, after) => {
+			const { html, marked } = markdownDiff(OLD, after);
+			expect(marked).toBe(false);
+			expect(rowsOf(html)).toEqual(['Skill | Years', 'Go | 2', 'Kafka | 1']);
+		});
+
+		it.each<[string, string, string[]]>([
+			[
+				'a new row',
+				table(...HEAD, '| Go | 2 |', '| Kafka | 1 |', '| Redis | 4 |'),
+				['Skill | Years', 'Go | 2', 'Kafka | 1', '[+Redis+] | [+4+]']
+			],
+			[
+				'a row taken out of the middle',
+				table(...HEAD, '| Kafka | 1 |'),
+				['Skill | Years', '[-Go-] | [-2-]', 'Kafka | 1']
+			],
+			[
+				'the last row taken out',
+				table(...HEAD, '| Go | 2 |'),
+				['Skill | Years', 'Go | 2', '[-Kafka-] | [-1-]']
+			],
+			[
+				'a new column, its heading empty',
+				table(
+					'| Skill | Years | |',
+					'| --- | ---: | --- |',
+					'| Go | 2 | good |',
+					'| Kafka | 1 | |'
+				),
+				['Skill | Years | ', 'Go | 2 | [+good+]', 'Kafka | 1 | ']
+			],
+			[
+				'a column taken out',
+				table('| Skill |', '| --- |', '| Go |', '| Kafka |'),
+				['Skill [-Years-]', 'Go [-2-]', 'Kafka [-1-]']
+			]
+		])('stays one with %s', (_, after, rows) => {
+			expect(rowsOf(markdownDiff(OLD, after).html)).toEqual(rows);
+		});
+
+		it('is struck as a table when it was taken out', () => {
+			const { html } = markdownDiff(OLD, 'Hi\n\nBye');
+			expect(rowsOf(html)).toEqual([
+				'[-Skill-] | [-Years-]',
+				'[-Go-] | [-2-]',
+				'[-Kafka-] | [-1-]'
+			]);
+			expect(html).toMatch(/<\/table>\s*<p>Bye<\/p>/);
+		});
+
+		it('stands under the words it replaced', () => {
+			const { html } = markdownDiff('Hi\n\nGood at Go.\n\nBye', OLD);
+			expect(html).toMatch(/<p><span[^>]*>Good at Go\.<\/span><\/p>\s*<table>/);
+			expect(rowsOf(html)).toHaveLength(3);
+		});
+	});
 });

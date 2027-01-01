@@ -38,7 +38,8 @@ import type { SkipReason } from '#lib/match-recommendation.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 import { isThinProfile } from '#lib/server/profile/thin-profile.ts';
@@ -130,7 +131,7 @@ async function reparseAndRescore(
 	// stable parse input; status/source_url/platform are lifecycle fields a
 	// re-parse shouldn't touch.
 	const rawLocation = parsed.location ?? null;
-	const effectiveLocation = rawLocation && normalizeWorkLocation(rawLocation) ? null : rawLocation;
+	const effectiveLocation = placeOfLocation(rawLocation);
 
 	await db
 		.update(jobsTable)

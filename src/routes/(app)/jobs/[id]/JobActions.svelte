@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The buttons under the job's details: hide, save, and start (or open)
+	// The buttons under the job's details: save, hide, and start (or open)
 	// the application.
 	import type { PageData } from './$types';
 	import { enhance } from '$app/forms';
@@ -33,33 +33,6 @@
 >
 	<form
 		method="POST"
-		action="?/updateStatus"
-		use:enhance={() => {
-			return async ({ update }) => {
-				await update();
-			};
-		}}
-	>
-		<input type="hidden" name="status" value={jobStatus === 'rejected' ? 'new' : 'rejected'} />
-		<button
-			type="submit"
-			class="
-                flex items-center justify-center gap-2 rounded-lg border px-4 py-2 whitespace-nowrap transition-colors {jobStatus ===
-			'rejected'
-				? 'border-red-500 bg-red-500 text-white'
-				: 'border-[var(--dash-border)] text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}
-              "
-			title={jobStatus === 'rejected'
-				? 'Show this job in your lists again'
-				: 'Hide this job from your lists'}
-		>
-			<FontAwesomeIcon icon={faEyeSlash} class="h-4 w-4" />
-			{jobStatus === 'rejected' ? 'Hidden' : 'Hide'}
-		</button>
-	</form>
-
-	<form
-		method="POST"
 		action={isSaved ? '?/unsaveJob' : '?/saveJob'}
 		use:enhance={() => {
 			isSaving = true;
@@ -85,6 +58,33 @@
 		>
 			<FontAwesomeIcon icon={isSaved ? faStarSolid : faStarRegular} class="h-4 w-4" />
 			{isSaved ? 'Saved' : 'Save'}
+		</button>
+	</form>
+
+	<form
+		method="POST"
+		action="?/updateStatus"
+		use:enhance={() => {
+			return async ({ update }) => {
+				await update();
+			};
+		}}
+	>
+		<input type="hidden" name="status" value={jobStatus === 'rejected' ? 'new' : 'rejected'} />
+		<button
+			type="submit"
+			class="
+                flex items-center justify-center gap-2 rounded-lg border px-4 py-2 whitespace-nowrap transition-colors {jobStatus ===
+			'rejected'
+				? 'border-red-500 bg-red-500 text-white'
+				: 'border-[var(--dash-border)] text-[var(--dash-text)] hover:bg-[var(--dash-bg)]'}
+              "
+			title={jobStatus === 'rejected'
+				? 'Show this job in your lists again'
+				: 'Hide this job from your lists'}
+		>
+			<FontAwesomeIcon icon={faEyeSlash} class="h-4 w-4" />
+			{jobStatus === 'rejected' ? 'Hidden' : 'Hide'}
 		</button>
 	</form>
 

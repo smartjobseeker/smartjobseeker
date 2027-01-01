@@ -208,6 +208,38 @@ export function needsOffice(job: JobPlace, reach: Reach): boolean {
 	);
 }
 
+/** Words around a place's name that are not part of it: "Zürich Metropolitan Area (Remote)". */
+const AROUND_A_PLACE =
+	/\b(?:greater|(?:metropolitan |metro |bay )?(?:area|region)|remote|hybrid|on-?site)\b/gi;
+
+/**
+ * A location without the words around the place's name, to look up when the
+ * text as written finds nothing. Only then: "Greater Noida" is a city. Null
+ * when that leaves nothing new to look up.
+ */
+export function barePlaceText(text: string): string | null {
+	const bare = text
+		.replace(AROUND_A_PLACE, ' ')
+		.replace(/\(\s*\)/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return bare && bare !== text.trim() ? bare : null;
+}
+
+const COUNTRY_LABELS = new Intl.DisplayNames(['en'], { type: 'region' });
+
+/** A location without its own "Remote", for a note that already says so: "Dallas, TX (Remote)". */
+function withoutRemote(text: string): string {
+	const rest = text
+		.replace(/\(\s*remote\s*\)/gi, ' ')
+		.replace(/^\s*remote\b(?:\s+(?:in|from|within)\b)?(?:\s+the\b)?[\s,;:|/–—-]*/i, '')
+		.replace(/(?:[\s,;:|/–—-]+(?:or\s+)?)remote\s*$/i, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.replace(/^\(([^()]*)\)$/, '$1');
+	return rest || text;
+}
+
 /**
  * How well a job's place fits, for its preference fit. `office` is where its
  * location is on the map, when the gazetteer knows it.
@@ -229,7 +261,9 @@ export function locationPart(
 		? { countries: [], regions: [], anywhere: modes.includes('remote') }
 		: locationPlaces(job.office_location);
 	const named = listed.anywhere ? [] : [...listed.countries, ...listed.regions];
-	if (!named.length && !listed.anywhere && office?.country) named.push(office.country);
+	// Found on the map only, so the text does not say which country it is.
+	const mapped = !named.length && !listed.anywhere ? (office?.country ?? null) : null;
+	if (mapped) named.push(mapped);
 	const codes = title.codes.length ? title.codes : named;
 	if (!codes.length && listed.anywhere) {
 		const note = clients && job.office_location ? `Client in ${job.office_location}` : null;
@@ -243,10 +277,12 @@ export function locationPart(
 
 	if (counted.includes('remote') || counted.length === 0) {
 		if (inReach || reach.remoteAbroad) return { key: 'location', fit: 1, note: title.text };
+		const country = mapped && !title.text ? `, ${COUNTRY_LABELS.of(mapped)}` : '';
+		const place = withoutRemote(where ?? '') + country;
 		return {
 			key: 'location',
 			fit: LOCATION_FIT.remoteAbroad,
-			note: counted.length ? `Remote, but listed for ${where}` : `Listed for ${where}`
+			note: counted.length ? `Remote, but listed for ${place}` : `Listed for ${where}${country}`
 		};
 	}
 	if (!inReach) return { key: 'location', fit: LOCATION_FIT.abroad, note: `In ${where}` };
