@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 	browser: vi.fn(),
 	opened: vi.fn(),
 	store: vi.fn(),
+	drop: vi.fn(async (_: unknown) => {}),
 	close: vi.fn()
 }));
 
@@ -48,13 +49,20 @@ vi.mock('#lib/server/profile/anonymity.ts', async (original) => ({
 	versionAnonymity: async () => {
 		mocks.order.push('read');
 		const now = mocks.versions.length > 1 ? mocks.versions.shift() : mocks.versions[0];
-		return new Map(now ? [[7, { hidden: [], ...now }]] : []);
+		const backend = { slug: 'backend', anonymous: false, hidden: [] };
+		return new Map(now ? [[7, { hidden: [], ...now }] as const, [8, backend] as const] : []);
 	}
 }));
 vi.mock('#lib/server/profile/page-breaks.ts', () => ({
 	printKeepingEntriesWhole: async () => Buffer.from('%PDF')
 }));
-vi.mock('#lib/server/profile/exports.ts', () => ({ createProfileExport: mocks.store }));
+vi.mock('#lib/server/profile/exports.ts', () => ({
+	createProfileExport: mocks.store,
+	dropOlderVersionPdfs: mocks.drop
+}));
+vi.mock('#lib/server/profile/resume-templates.ts', () => ({
+	getResumeTemplate: async (_: number, slug: string) => (slug === 'acme' ? { slug } : null)
+}));
 vi.mock('#lib/server/utils/export-url-builder.ts', () => ({ buildExportUrl: () => '' }));
 
 import { generateVersionPdfs } from '../generate-version-pdfs';
@@ -75,6 +83,26 @@ describe('generateVersionPdfs', () => {
 	it('is true once the resume and the CV are stored', async () => {
 		expect(await generateVersionPdfs(12, 'frontend')).toBe(true);
 		expect(mocks.store.mock.calls.map(([file]) => file.exportType)).toEqual(['resume', 'cv']);
+	});
+
+	it('drops the older prints of the same document, and is done when that fails', async () => {
+		mocks.drop.mockRejectedValueOnce(new Error('no'));
+		expect(await generateVersionPdfs(12, 'frontend', 'acme', 'nl')).toBe(true);
+		const of = { profileId: 12, exportFormat: 'frontend', template: 'acme', locale: 'nl' };
+		expect(mocks.drop.mock.calls).toEqual([
+			[{ ...of, exportType: 'resume' }],
+			[{ ...of, exportType: 'cv' }]
+		]);
+	});
+
+	// An import writes the record of what was sent, so it can name anything.
+	it.each([
+		['version', 'made-up', null, null],
+		['template', 'frontend', 'made-up', null],
+		['language', 'frontend', null, 'made-up']
+	])('starts no browser for a %s that is not there', async (_, slug, template, locale) => {
+		await expect(generateVersionPdfs(12, slug, template, locale)).rejects.toThrow('is no version');
+		expect(mocks.browser).not.toHaveBeenCalled();
 	});
 
 	it('is false for a profile with no page to print', async () => {
@@ -115,10 +143,10 @@ describe('generateVersionPdfs', () => {
 		expect(mocks.close).toHaveBeenCalledOnce();
 	});
 
-	it('prints nothing when a version took the name meanwhile', async () => {
+	it('prints nothing when another version took the name meanwhile', async () => {
 		mocks.versions = [
-			{ slug: 'another', anonymous: false },
-			{ slug: 'frontend', anonymous: true }
+			{ slug: 'frontend', anonymous: false },
+			{ slug: 'another', anonymous: false }
 		];
 		await expect(generateVersionPdfs(12, 'frontend')).rejects.toThrow('was changed');
 		expect(mocks.store).not.toHaveBeenCalled();

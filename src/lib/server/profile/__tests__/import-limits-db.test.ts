@@ -181,4 +181,33 @@ describeDb('import limits', () => {
 		expect(await count('profile_exports')).toBe(exports.KEPT_DATA_EXPORTS + 2);
 		expect(unlinked.sort()).toEqual(oldest.sort());
 	});
+
+	it('keeps the newest prints of each document apart', async () => {
+		const [{ id: profileId }] = (
+			await client.query(`SELECT id FROM profiles WHERE user_id = 'alex' ORDER BY id`)
+		).rows as { id: number }[];
+		const plain = { profileId, exportType: 'cv', exportFormat: 'frontend' } as const;
+		const print = (template: string | null, locale: string | null) =>
+			exports.createProfileExport({
+				...plain,
+				fileBuffer: Buffer.from('%PDF'),
+				filename: 'cv.pdf',
+				fileType: 'pdf',
+				template,
+				locale
+			});
+		const other = [await print('acme', null), await print(null, 'nl')];
+		const made: number[] = [];
+		for (let i = 0; i < exports.KEPT_VERSION_PDFS + 2; i++) made.push(await print(null, null));
+		other.push(await print('acme', 'nl'));
+		unlinked.length = 0;
+
+		await exports.dropOlderVersionPdfs({ ...plain, template: null, locale: null });
+
+		const { rows } = await client.query(
+			`SELECT id FROM profile_exports WHERE export_format = 'frontend' ORDER BY id`
+		);
+		expect(rows.map((r) => r.id)).toEqual([...other, ...made.slice(2)].sort((a, b) => a - b));
+		expect(unlinked).toHaveLength(2);
+	});
 });
