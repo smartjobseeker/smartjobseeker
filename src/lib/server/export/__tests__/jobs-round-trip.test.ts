@@ -166,6 +166,13 @@ describe('a job imported again', () => {
 		return JSON.parse(JSON.stringify(job));
 	}
 
+	it('keeps no more of its texts than the app lets somebody type', async () => {
+		const payload = { ...(await exported(2)), job_description: 'x'.repeat(250_000) };
+		await importJob(payload, context());
+		const made = inserted.find((row) => row.table === 'jobs')!.values;
+		expect(made.job_description).toHaveLength(100_000);
+	});
+
 	it('is made for the profile alone, with every carried column', async () => {
 		const payload = await exported(2);
 		const id = await importJob(payload, context());

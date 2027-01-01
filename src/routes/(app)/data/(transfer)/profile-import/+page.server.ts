@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, isHttpError, isRedirect } from '@sveltejs/kit';
+import { withinWriteBudget, WRITE_BUDGET_MESSAGE } from '#lib/server/middleware/write-budget.ts';
 import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
@@ -134,6 +135,17 @@ export const load: PageServerLoad = async (event) => {
 	};
 };
 
+/**
+ * Take what an export's text comes to from the account's budget for text. The
+ * request was counted by its own size, and a zip of a few KB can hold 30 MB, all
+ * of which becomes rows (SEC-107).
+ */
+function roomFor(userId: string, data: unknown, texts?: Map<string, string>): Promise<boolean> {
+	let bytes = Buffer.byteLength(JSON.stringify(data));
+	for (const text of texts?.values() ?? []) bytes += Buffer.byteLength(text);
+	return withinWriteBudget(userId, Math.ceil(bytes / 1024));
+}
+
 export const actions: Actions = {
 	import: async ({ request, locals, cookies }) =>
 		withImportTurn(locals.user?.id, async () => {
@@ -200,6 +212,9 @@ export const actions: Actions = {
 					if (!validateExportData(data)) {
 						return fail(400, { error: 'Invalid export format in ZIP file' });
 					}
+					if (!(await roomFor(user.id, data, documentTexts))) {
+						return fail(429, { error: WRITE_BUDGET_MESSAGE });
+					}
 					// The person may leave out the jobs they did not apply to, each of
 					// which would be matched (and charged for) on this side. The ones
 					// behind applications always come along.
@@ -255,6 +270,10 @@ export const actions: Actions = {
 						data = JSON.parse(text);
 					} catch {
 						return fail(400, { error: 'Invalid JSON file' });
+					}
+
+					if (!(await roomFor(user.id, data))) {
+						return fail(429, { error: WRITE_BUDGET_MESSAGE });
 					}
 
 					// Check format version

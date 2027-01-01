@@ -8,9 +8,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	within: vi.fn(),
 	wait: vi.fn(),
+	room: vi.fn(),
 	maxData: 1000,
 	importData: vi.fn(),
-	data: {} as Record<string, unknown>
+	data: {} as Record<string, unknown>,
+	texts: new Map<string, string>()
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
@@ -18,6 +20,10 @@ vi.mock('../../../../profile/utils', () => ({ getSelectedProfileId: async () => 
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	consumeUploadQuota: mocks.wait,
 	UPLOAD_LIMIT_MESSAGE: ''
+}));
+vi.mock('#lib/server/middleware/write-budget.ts', () => ({
+	withinWriteBudget: mocks.room,
+	WRITE_BUDGET_MESSAGE: 'Too much text'
 }));
 vi.mock('#lib/server/billing/credits.ts', () => ({ MATCH_CREDITS_ESTIMATE: null }));
 vi.mock('#lib/server/profile/quota.ts', () => ({
@@ -40,7 +46,8 @@ vi.mock('#lib/server/export/index.ts', () => ({
 	parseExportZip: async () => ({
 		data: mocks.data,
 		mediaFiles: new Map(),
-		storedBytes: 80
+		storedBytes: 80,
+		documentTexts: mocks.texts
 	})
 }));
 
@@ -65,7 +72,9 @@ async function restore(importMode: 'overwrite' | 'new', user = 'user-1') {
 beforeEach(() => {
 	vi.resetAllMocks();
 	mocks.maxData = 1000;
+	mocks.texts = new Map();
 	mocks.wait.mockResolvedValue(null);
+	mocks.room.mockResolvedValue(true);
 	mocks.within.mockImplementation((_user: string, create: () => Promise<unknown>) => create());
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	mocks.data = { scope: 'profile', media_library: { items: [{ archivePath: 'media/a.png' }] } };
@@ -87,6 +96,23 @@ describe('the storage an archive takes', () => {
 			status: 403,
 			data: { error: 'Storage limit reached' }
 		});
+	});
+});
+
+// SEC-107: a zip of a few KB can hold megabytes of text, all of which becomes rows.
+describe('the text in an archive', () => {
+	it('is counted unpacked, its documents too', async () => {
+		mocks.data = { scope: 'profile', notes: 'x'.repeat(3 * 1024) };
+		mocks.texts = new Map([['documents/a.md', 'y'.repeat(5 * 1024)]]);
+		mocks.maxData = 100_000;
+		await restore('new');
+		expect(mocks.room).toHaveBeenCalledExactlyOnceWith('user-1', 9);
+	});
+
+	it('brings nothing in past the budget', async () => {
+		mocks.room.mockResolvedValue(false);
+		expect(await restore('new')).toMatchObject({ status: 429, data: { error: 'Too much text' } });
+		expect(mocks.importData).not.toHaveBeenCalled();
 	});
 });
 
