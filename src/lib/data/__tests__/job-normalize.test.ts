@@ -13,7 +13,7 @@
  * and "werk van thuis" (326) were exactly that.
  */
 import { describe, expect, it } from 'vitest';
-import { normalizeWorkLocation } from '../job-normalize';
+import { droppedPlace, normalizeWorkLocation, placeOfLocation } from '../job-normalize';
 
 describe('normalizeWorkLocation', () => {
 	describe('recognises a work arrangement given as the location', () => {
@@ -82,5 +82,39 @@ describe('normalizeWorkLocation', () => {
 	it('still reads the hybrid and onsite arrangements', () => {
 		expect(normalizeWorkLocation('Hybrid')).toEqual(['hybrid']);
 		expect(normalizeWorkLocation('On-site')).toEqual(['onsite']);
+	});
+});
+
+describe('placeOfLocation', () => {
+	it.each([
+		['Berlin, Germany (Hybrid)', 'Berlin, Germany'],
+		['London, hybrid (1 day a week in the office)', 'London'],
+		['Toronto - Hybrid', 'Toronto'],
+		['Europe, Remote', 'Europe'],
+		['Hybride werken in Amsterdam', 'Amsterdam']
+	])('%s keeps the place, without how the work is done', (input, place) => {
+		expect(placeOfLocation(input)).toBe(place);
+		expect(droppedPlace(input)).toBe(place);
+	});
+
+	it.each([['Amsterdam'], ['Winston-Salem, NC'], ['Sofia (Remote)']])(
+		'%s stays as written, and was never dropped',
+		(input) => {
+			expect(placeOfLocation(input)).toBe(input);
+			expect(droppedPlace(input)).toBeNull();
+		}
+	);
+
+	it.each([
+		['Hybrid'],
+		['Remote'],
+		['On-site, Hybrid, Remote'],
+		['Worldwide'],
+		['US, CA, Santa Clara; US, Remote'],
+		['NYC - Hybrid | Bay Area - Hybrid | Remote - No Preference'],
+		['  '],
+		[null]
+	])('%s names no one place', (input) => {
+		expect(placeOfLocation(input)).toBeNull();
 	});
 });

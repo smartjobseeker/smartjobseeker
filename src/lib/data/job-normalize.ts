@@ -59,6 +59,32 @@ function buildNormalizer(category: TaxonomyCategory) {
 }
 
 export const normalizeWorkLocation = buildNormalizer(WORK_LOCATIONS);
+
+/** A place with how the work is done behind it: "Berlin, Germany (Hybrid)", "Toronto - Hybrid". */
+const PLACE_THEN_ARRANGEMENT =
+	/^([^|;]+?)\s*(?:[([]|[,–—-]\s)\s*(?:hybride?|on-?site|remote)\b[^|;]*$/i;
+/** How a Dutch job board writes it: "Hybride werken in Amsterdam". */
+const HYBRID_IN_A_PLACE = /^hybride? (?:werken|work) in (.+)$/i;
+
+/**
+ * The place a location names, or null when it only says how the work is done
+ * ("Remote", "Hybrid"). A place with that behind it keeps the place: LinkedIn
+ * writes "Berlin, Germany (Hybrid)", and until 2027-01-01 a job written that
+ * way was stored without a location.
+ */
+export function placeOfLocation(location: string | null | undefined): string | null {
+	const text = location?.trim();
+	if (!text) return null;
+	if (!normalizeWorkLocation(text)) return text;
+	const place = (PLACE_THEN_ARRANGEMENT.exec(text) ?? HYBRID_IN_A_PLACE.exec(text))?.[1].trim();
+	return place && !normalizeWorkLocation(place) ? place : null;
+}
+
+/** The place in a location that used to be stored as none, for `backfill-office-location.ts`. */
+export function droppedPlace(location: string | null): string | null {
+	return normalizeWorkLocation(location) ? placeOfLocation(location) : null;
+}
+
 export const normalizeJobType = buildNormalizer(JOB_TYPES);
 const _normalizeExpLevel = buildNormalizer(EXPERIENCE_LEVELS);
 

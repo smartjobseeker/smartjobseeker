@@ -43,7 +43,8 @@ import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 import { log, logDebug } from '#lib/server/import-runs/run-log.ts';
@@ -380,7 +381,7 @@ export async function upsertJob(
 	// ended up with no office_location AND no work_location, indistinguishable
 	// from a job we simply knew nothing about.
 	const locationAsWorkArrangement = rawLocation ? normalizeWorkLocation(rawLocation) : null;
-	const locationForMatching = locationAsWorkArrangement ? null : rawLocation;
+	const locationForMatching = placeOfLocation(rawLocation);
 
 	// Strip company if it's just the platform name (recruitment sites show their own name, not the hiring company)
 	const rawCompany = jobData.company?.trim().slice(0, MAX_NAME_LENGTH) || null;

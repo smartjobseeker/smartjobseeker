@@ -22,7 +22,8 @@ import { findHeldDuplicate } from '#lib/server/jobs/held-duplicate.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 
@@ -71,7 +72,7 @@ export const POST: RequestHandler = async ({ locals, cookies, request }) => {
 	const rawLocation = parsed.location ?? null;
 	// A bare "Remote"/"Hybrid" in the location field is a work arrangement, not a
 	// city — mirrors the split in createApplication and upsertJob.
-	const officeLocation = rawLocation && normalizeWorkLocation(rawLocation) ? null : rawLocation;
+	const officeLocation = placeOfLocation(rawLocation);
 
 	// A job the profile already holds that this looks like. The list of
 	// several postings unticks it; the single form asks again when it is sent.

@@ -34,7 +34,8 @@ import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 
@@ -108,8 +109,7 @@ export async function insertManualJob(
 	// Outside the review step the parser's dedicated `remote` field takes
 	// precedence over that inference.
 	const rawLocation = pick(job.office_location, parsed?.location ?? null);
-	const typedArrangement = normalizeWorkLocation(rawLocation);
-	const effectiveLocation = typedArrangement ? null : rawLocation;
+	const effectiveLocation = placeOfLocation(rawLocation);
 
 	// Canonicalize taxonomy values even in the review path: the form posts
 	// canonical values, but a hand-rolled POST and an MCP call need not.
