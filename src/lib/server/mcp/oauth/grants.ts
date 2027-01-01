@@ -159,7 +159,7 @@ export async function redeemCode(
 
 	const scope = code.scope as McpScope;
 	const readScope = code.read_scope as McpReadScope;
-	return db.transaction(async (tx) => {
+	const connect = db.transaction(async (tx) => {
 		await replaceEarlier(tx, code);
 		const [connection] = await tx
 			.insert(mcp_keys)
@@ -173,14 +173,24 @@ export async function redeemCode(
 				expires_at: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS)
 			})
 			.returning({ id: mcp_keys.id });
-		await tx
+		const [kept] = await tx
 			.update(mcp_oauth_codes)
 			.set({ mcp_key_id: connection.id })
-			.where(eq(mcp_oauth_codes.id, code.id));
+			.where(eq(mcp_oauth_codes.id, code.id))
+			.returning({ id: mcp_oauth_codes.id });
+		// The code is gone: the account's keys were revoked while this ran
+		// (account/revoke-keys.ts), and this one would outlive that.
+		if (!kept) throw new CodeWithdrawn();
 		const tokens = await issue(tx, connection.id, code.client_id, now);
 		return { ...tokens, scope, readScope };
 	});
+	return connect.catch((err) => {
+		if (err instanceof CodeWithdrawn) return null;
+		throw err;
+	});
 }
+
+class CodeWithdrawn extends Error {}
 
 /**
  * End what this app had on this profile before. An app disconnected in its own

@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { DEMO_SHARE_REFUSED, isDemoAccount } from '#lib/server/utils/demo-account.ts';
+import { deviceInviteRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { cancelDeviceInvite, createDeviceInvite } from '#lib/server/device-shares.ts';
 
 /**
@@ -19,6 +20,13 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 	const apiKeyId = body.apiKeyId;
 	if (!apiKeyId || typeof apiKeyId !== 'number') {
 		return json({ error: 'apiKeyId is required' }, { status: 400 });
+	}
+
+	if (!(await deviceInviteRateLimiter.consumeKey(user.id))) {
+		return json(
+			{ error: 'You have made many invites today. Please try again tomorrow.' },
+			{ status: 429 }
+		);
 	}
 
 	const result = await createDeviceInvite(apiKeyId, user.id);

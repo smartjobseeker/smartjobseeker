@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ profile: vi.fn(), token: vi.fn() }));
 
+vi.mock('#lib/server/posts/indexing.ts', () => ({ planAllowsIndexing: async () => true }));
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: { query: { profile_versions: { findFirst: async () => ({ slug: 'main' }) } } }
 }));

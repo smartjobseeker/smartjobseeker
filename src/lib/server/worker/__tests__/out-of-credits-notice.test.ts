@@ -46,6 +46,18 @@ describe('outOfCreditsNotice', () => {
 		expect(notice.message).toContain('00:00 UTC');
 	});
 
+	it('names the free plan when that is what stopped it, until the day is over', () => {
+		const paused = { ...spentPlan, used: 0, freePlanPause: true };
+		expect(outOfCreditsNotice('u1', paused)).toMatchObject({
+			key: expect.stringContaining(':free-plan:'),
+			liftsAt: paused.dayEnd,
+			title: 'The free plan has used its AI for today'
+		});
+		expect(outOfCreditsNotice('u1', { ...spentPlan, freePlanPause: true }).key).toContain(
+			':period:'
+		);
+	});
+
 	it.each(['all', 'background'] as const)('names failed calls that paused %s', (failedPause) => {
 		const failed = { ...spentPlan, used: 0, failedPause };
 		const notice = outOfCreditsNotice('u1', failed);

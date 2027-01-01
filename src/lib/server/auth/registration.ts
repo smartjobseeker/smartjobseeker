@@ -24,14 +24,12 @@ export function registrationOpen(): boolean {
 }
 
 /**
- * Whether a public signup is approved when it is created, instead of waiting
- * for an admin. `SJS_REGISTRATION_APPROVAL=auto`; anything else is manual.
+ * Whether an account is approved when its address is confirmed, instead of
+ * waiting for an admin. `SJS_REGISTRATION_APPROVAL=auto`; anything else is manual.
  *
- * Approving at creation is approving at verification in practice: with
- * `requireEmailVerification` nobody signs in before following the link, so an
- * address nobody receives at never gets in. It applies only to signups over
- * HTTP (`approvesOnSignup` in `signup-gate.ts`); invites and demo accounts set
- * `is_approved` themselves, and an admin can still un-approve or suspend.
+ * Asked at that moment (`approvesOnConfirm` in `signup-gate.ts`). Mailed invites
+ * and demo accounts set `is_approved` themselves, and an admin can still
+ * un-approve or suspend.
  *
  * **Defaults to manual**, for the same reason the flag above defaults to
  * closed: a mistyped value should leave people waiting, not let them in.

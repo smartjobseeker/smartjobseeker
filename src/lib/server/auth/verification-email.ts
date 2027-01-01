@@ -42,7 +42,7 @@ export function verificationMail(
 			subject: 'Verify your new email address',
 			html: mailHtml({
 				title: 'Verify your new email address',
-				body: `<p>Confirm that the email address of your account changes to <strong>${escapeHtml(user.email)}</strong>. The link works for 1 hour.</p>
+				body: `<p>Confirm that the email address of your account changes to <strong>${escapeHtml(user.email)}</strong>. Open the link while you are signed in to that account. It works for 1 hour.</p>
         ${button(url, 'Verify email address')}
         <p>If you didn't ask for this, you can ignore this email.</p>`
 			}),
@@ -56,7 +56,7 @@ export function verificationMail(
 		subject: 'Verify your email address',
 		html: mailHtml({
 			title: 'Verify your email address',
-			body: `<p>Confirm that this address is yours, and you can sign in. The link works for 1 hour; after that, signing in sends you a new one.</p>
+			body: `<p>Open the link and sign in with the password you chose: that confirms this address is yours. The link works for 1 hour; after that, signing in sends you a new one.</p>
         ${button(url, 'Verify email address')}
         <p>If you didn't ask for this, you can ignore this email.</p>`
 		}),
@@ -85,9 +85,9 @@ export function emailChangeNotice(
 		subject: 'A change of your email address was requested',
 		html: mailHtml({
 			title: 'Your email address is being changed',
-			body: `<p>Someone signed in to your account asked to change its email address to <strong>${escapeHtml(user.email)}</strong>. The change happens when the link sent to that address is followed.</p>
+			body: `<p>Someone signed in to your account asked to change its email address to <strong>${escapeHtml(user.email)}</strong>. The change happens when it is confirmed with the link sent to that address.</p>
         <p>If this was you, there is nothing to do here.</p>
-        <p>If it was not, sign in and change your password now, which signs every other device out, and then check the address under Settings.</p>`
+        <p>If it was not, sign in and change your password now, which signs every other browser out, and then check the address under Settings. My Devices and Connected Apps keep working with a new password: disconnect there what isn't yours.</p>`
 		}),
 		// Not one of the kinds that are counted per mailbox: the caller chooses how
 		// many changes there are, and the one that goes unannounced (SEC-014).

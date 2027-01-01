@@ -1,7 +1,7 @@
 {
 	"name": "smart-job-seeker",
 	"private": true,
-	"version": "0.77.2",
+	"version": "0.78.0",
 	"type": "module",
 	"imports": {
 		"#lib": "./src/lib/index.ts",
@@ -115,6 +115,7 @@
 		"@tiptap/extension-bubble-menu": "^3.35.3",
 		"@tiptap/extension-link": "^3.35.3",
 		"@tiptap/extension-placeholder": "^3.35.3",
+		"@tiptap/extension-table": "^3.35.3",
 		"@tiptap/markdown": "^3.35.3",
 		"@tiptap/pm": "^3.35.3",
 		"@tiptap/starter-kit": "^3.35.3",
@@ -142,6 +143,7 @@
 		"sharp": "^0.35.6",
 		"stripe": "^23.4.0",
 		"svelte-dnd-action": "^0.9.82",
+		"tldts": "^7.6.9",
 		"tsx": "^4.23.16",
 		"zod": "^4.6.7"
 	},

@@ -721,7 +721,7 @@
 <ConfirmModal
 	isOpen={showDeleteConfirm}
 	title="Delete User"
-	message="Are you sure you want to delete this user? All their sessions and accounts will be removed. This action cannot be undone."
+	message="Are you sure you want to delete this user? Their subscription ends, and everything they stored is erased at once. This cannot be undone."
 	onCancel={() => (showDeleteConfirm = false)}
 	onConfirm={() => {
 		const form = document.createElement('form');

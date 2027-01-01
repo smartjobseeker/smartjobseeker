@@ -52,7 +52,7 @@
 				<span class="font-semibold text-[var(--dash-primary)]">1.</span>
 				<p class="text-[var(--dash-text-secondary)]">
 					<strong class="text-[var(--dash-text)]">Confirm your email address.</strong> We've sent you
-					a link, and you'll need to click it before you can sign in. Check your spam folder if it hasn't
+					a link: open it and sign in with the password you chose. Check your spam folder if it hasn't
 					arrived in a few minutes. It works for an hour; after that, signing in sends you a new one.
 				</p>
 			</div>
@@ -66,14 +66,7 @@
 					</p>
 				</div>
 			{:else}
-				<p class="text-[var(--dash-text-secondary)]">
-					Once you've clicked it, <a
-						href={resolve('login')}
-						class="font-medium text-[var(--dash-primary)] hover:text-[var(--dash-primary-hover)]"
-					>
-						sign in
-					</a> and you're in.
-				</p>
+				<p class="text-[var(--dash-text-secondary)]">That's all: you're in.</p>
 			{/if}
 		</div>
 

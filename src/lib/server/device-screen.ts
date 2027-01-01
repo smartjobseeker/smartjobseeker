@@ -15,6 +15,14 @@
  */
 
 import { TUNNEL_TAKEN_BACK_HEADER, tunnelControlFetchAs } from '#lib/server/tunnel-control.ts';
+import { createTurns } from '#lib/server/utils/slots.ts';
+
+/**
+ * Screens one person may follow at once, and pictures they may be waiting for
+ * beside those. A tab that is reloaded holds the old one for a moment.
+ */
+export const openScreens = createTurns(8);
+export const openPictures = createTurns(3);
 
 /** How long the device has to send a picture before the request gives up. */
 const FRAME_TIMEOUT_MS = 10_000;
@@ -76,6 +84,8 @@ export interface ScreenStreamOptions {
 	everyMs: number;
 	lifetimeMs?: number;
 	keepaliveMs?: number;
+	/** Called once, when the stream is over, whoever ended it. */
+	onEnd?: () => void;
 	fetchFrame?: (apiKeyId: number, userId: string, signal: AbortSignal) => Promise<DeviceFrame>;
 }
 
@@ -99,6 +109,7 @@ export function screenStream(
 		everyMs,
 		lifetimeMs = STREAM_LIFETIME_MS,
 		keepaliveMs = KEEPALIVE_MS,
+		onEnd,
 		fetchFrame = fetchDeviceFrame
 	}: ScreenStreamOptions
 ): ReadableStream<Uint8Array> {
@@ -153,6 +164,7 @@ export function screenStream(
 				await pause(everyMs - (Date.now() - began), gone.signal);
 			}
 
+			onEnd?.();
 			if (open) {
 				open = false;
 				controller.close();

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
+	import ReportPageLink from '#lib/components/ReportPageLink.svelte';
 	import SchemeSwitcher from '#lib/components/PortfolioSite/showcase/SchemeSwitcher.svelte';
 	import {
 		loadSchemePreference,
@@ -87,10 +89,27 @@
 			<SchemeSwitcher preference={chosen ?? 'auto'} system={theme} onchange={setScheme} quiet />
 		</div>
 	{/if}
+	<!-- Not on a share link's page, whose address is its key. -->
+	{#if page.data.accessType === 'public'}
+		<p class="document-report"><ReportPageLink /></p>
+	{/if}
 </div>
 
 <style>
+	.document-report {
+		display: none;
+	}
 	@media screen {
+		.document-report {
+			display: block;
+			padding: 1.5rem 1rem;
+			text-align: center;
+			font-size: 0.75rem;
+			color: #5b626b;
+		}
+		.document-page[data-scheme='dark'] .document-report {
+			color: #a3adb8;
+		}
 		:global(html) {
 			background: #e9e9ec;
 		}

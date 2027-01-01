@@ -6,7 +6,7 @@
  */
 
 import { db } from '#lib/server/db/index.ts';
-import { and, desc, eq, gt, inArray, like, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, like, or, sql } from 'drizzle-orm';
 import { api_keys, device_shares, users, verifications } from '#lib/server/db/schema.ts';
 import { areContacts, ensureAcceptedContact } from '#lib/server/contacts.ts';
 import { createNotification } from '#lib/server/notifications.ts';
@@ -410,6 +410,7 @@ export async function getDeviceInvite(token: string): Promise<DeviceInviteInfo |
 export interface ClaimedDeviceInvite {
 	inviterId: string;
 	apiKeyId: number;
+	expiresAt: Date;
 	/** Make the link usable again, exactly as it was. */
 	putBack: () => Promise<void>;
 }
@@ -431,10 +432,63 @@ export async function claimDeviceInvite(token: string): Promise<ClaimedDeviceInv
 	return {
 		inviterId: payload.inviterId,
 		apiKeyId: payload.apiKeyId,
+		expiresAt: row.expiresAt,
 		putBack: async () => {
 			await db.insert(verifications).values(row).onConflictDoNothing();
 		}
 	};
+}
+
+// --- An invite taken up by a new account -----------------------------------
+//
+// The account was made for an address somebody typed, so until that address is
+// confirmed the invite is kept with the account and nothing is shared. Until then
+// its sender sees an invite that was used and waits, and can still cancel it, for
+// as long as the link itself would have worked. They see the same when the
+// address had an account already, where nothing will come of it: the difference
+// would tell them which addresses have one (SEC-119).
+
+const HELD_INVITE_PREFIX = 'device-invite-held:';
+
+/** Keep a claimed invite for the account that was just made with it, or for nobody. */
+export async function holdInvite(
+	invite: Pick<ClaimedDeviceInvite, 'inviterId' | 'apiKeyId' | 'expiresAt'>,
+	userId: string | null
+): Promise<void> {
+	const now = new Date();
+	const payload: DeviceInvitePayload = {
+		token: '',
+		kind: 'device-share',
+		inviterId: invite.inviterId,
+		apiKeyId: invite.apiKeyId
+	};
+	await db.insert(verifications).values({
+		id: crypto.randomUUID(),
+		identifier: `${HELD_INVITE_PREFIX}${userId ?? `nobody:${crypto.randomUUID()}`}`,
+		value: JSON.stringify(payload),
+		expiresAt: invite.expiresAt,
+		createdAt: now,
+		updatedAt: now
+	});
+}
+
+const heldBy = (userId: string) =>
+	and(
+		eq(verifications.identifier, `${HELD_INVITE_PREFIX}${userId}`),
+		gt(verifications.expiresAt, new Date())
+	);
+
+/** Who sent the invite an account was made with, while it waits for the address. */
+export async function heldInviteFrom(userId: string): Promise<string | null> {
+	const row = await db.query.verifications.findFirst({ where: heldBy(userId) });
+	return (row && readInvite(row.value)?.inviterId) ?? null;
+}
+
+/** The address is confirmed: share what the invite was for. */
+export async function shareHeldInvite(userId: string): Promise<void> {
+	const [row] = await db.delete(verifications).where(heldBy(userId)).returning();
+	const invite = row && readInvite(row.value);
+	if (invite) await shareClaimedDevice(invite, userId);
 }
 
 /** What `acceptDeviceInvite` does once it holds the invite: the contact and the share. */
@@ -492,17 +546,22 @@ export interface OpenDeviceInvite {
 	deviceName: string;
 	createdAt: Date | null;
 	expiresAt: Date;
+	/** Somebody took it up, and has yet to confirm their address. */
+	used: boolean;
 }
 
 /**
- * The invites this person sent that nobody has used yet. Without their links: a
- * link is shown once, when it is made.
+ * The invites this person sent that have given nobody access yet. Without their
+ * links: a link is shown once, when it is made.
  */
 export async function listOpenDeviceInvites(ownerId: string): Promise<OpenDeviceInvite[]> {
 	const [rows, devices] = await Promise.all([
 		db.query.verifications.findMany({
 			where: and(
-				like(verifications.identifier, `${DEVICE_INVITE_PREFIX}%`),
+				or(
+					like(verifications.identifier, `${DEVICE_INVITE_PREFIX}%`),
+					like(verifications.identifier, `${HELD_INVITE_PREFIX}%`)
+				),
 				gt(verifications.expiresAt, new Date()),
 				// Narrows it down; whose it is, is decided below.
 				sql`position(${ownerId} in ${verifications.value}) > 0`
@@ -523,12 +582,13 @@ export async function listOpenDeviceInvites(ownerId: string): Promise<OpenDevice
 			id: row.id,
 			deviceName: names.get(invite.apiKeyId)!,
 			createdAt: row.createdAt,
-			expiresAt: row.expiresAt
+			expiresAt: row.expiresAt,
+			used: row.identifier.startsWith(HELD_INVITE_PREFIX)
 		};
 	});
 }
 
-/** Take back an invite nobody has used yet. False when it is not there, or not theirs. */
+/** Take back an invite that has given nobody access yet. False when it is not there, or not theirs. */
 export async function cancelDeviceInvite(id: string, ownerId: string): Promise<boolean> {
 	if (!(await listOpenDeviceInvites(ownerId)).some((invite) => invite.id === id)) return false;
 	const gone = await db
@@ -602,7 +662,12 @@ async function endDeviceShares(apiKeyIds: number[], userId: string): Promise<voi
 		.delete(device_shares)
 		.where(and(inArray(device_shares.api_key_id, apiKeyIds), eq(device_shares.shared_with, userId)))
 		.returning({ apiKeyId: device_shares.api_key_id });
-	await Promise.all(ended.map(({ apiKeyId }) => endDeviceUse(apiKeyId, userId)));
+	await Promise.all(
+		ended.map(async ({ apiKeyId }) => {
+			await endDeviceUse(apiKeyId, userId);
+			await unpinTasksFromDevice(apiKeyId, userId);
+		})
+	);
 }
 
 /**

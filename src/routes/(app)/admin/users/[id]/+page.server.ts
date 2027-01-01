@@ -3,22 +3,19 @@ import { fail, redirect } from '@sveltejs/kit';
 import { and, count, eq, gt } from 'drizzle-orm';
 import { dbDirect as db, queryRaw, sql, sqlJoin } from '#lib/server/db/index.ts';
 import {
-	accounts,
 	credit_balances,
 	profiles,
-	sessions,
 	usage_counters,
 	users as usersTable,
 	verifications
 } from '#lib/server/db/schema.ts';
 import {
-	accountRef,
 	cancelAccountDeletion,
+	eraseAccount,
 	requestAccountDeletion,
 	revokeAccess,
 	SubscriptionCancelError
 } from '#lib/server/account/delete.ts';
-import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
 import {
 	resetSecondFactor,
 	rightsNeedSecondFactor,
@@ -621,12 +618,16 @@ export const actions: Actions = {
 			return fail(404, { error: 'User not found' });
 		}
 
-		// The record of admin access keeps its rows, this delete's own among
-		// them, without the id of an account that no longer exists.
-		await forgetAccountInAccessLog(params.id, accountRef(params.id));
-		await db.delete(sessions).where(eq(sessions.userId, params.id));
-		await db.delete(accounts).where(eq(accounts.userId, params.id));
-		await db.delete(usersTable).where(eq(usersTable.id, params.id));
+		// The erasure a person can ask for, without its days to come back on it.
+		// Requested first, which shuts the account out while it runs, and has the
+		// daily sweep finish it if it is cut short.
+		try {
+			await requestAccountDeletion(params.id, { by: 'admin' });
+		} catch (e) {
+			if (!(e instanceof SubscriptionCancelError)) throw e;
+			return fail(502, { error: `${e.message}, so nothing was deleted. Please try again.` });
+		}
+		await eraseAccount(params.id, { by: 'admin' });
 
 		redirect(302, '/admin/users');
 	}

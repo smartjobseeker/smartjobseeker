@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
 	import { armOn } from '#lib/actions/arm-on.ts';
 	import { page } from '$app/state';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -14,7 +14,7 @@
 	import { formatTzLabel, TIMEZONE_OPTIONS, unlistedTimezone } from '#lib/timezone.ts';
 	import { defaultTimeFormat, isHour12, resolveTimeFormat } from '#lib/format-date.ts';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	// Email
 	let email = $state(page.data.user.email);
@@ -209,6 +209,35 @@
 </svelte:head>
 
 <div class="space-y-6" use:armOn={displayField.arm}>
+	{#if data.emailChange}
+		<Card padding="lg">
+			<!-- A plain form: the page loads again afterwards, with the new address. -->
+			<form
+				method="POST"
+				action="?/confirmEmail"
+				class="flex flex-wrap items-center justify-between gap-3"
+			>
+				<input type="hidden" name="token" value={data.emailChange.token} />
+				<p class="text-sm text-[var(--dash-text)]">
+					Change your email address to <strong>{data.emailChange.newEmail}</strong>?
+				</p>
+				<button
+					type="submit"
+					class="rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:opacity-90"
+				>
+					Confirm the change
+				</button>
+			</form>
+		</Card>
+	{:else if form?.emailError || data.emailChangeFailed}
+		<Card padding="lg">
+			<p class="text-sm text-[var(--dash-error)]" role="alert">
+				{form?.emailError ??
+					"This link doesn't change anything here. It has run out, was used already, or belongs to another account."}
+			</p>
+		</Card>
+	{/if}
+
 	<Card padding="lg">
 		<div class="space-y-5">
 			<!-- Email row -->
@@ -270,8 +299,8 @@
 
 					{#if emailSaved}
 						<p class="text-sm" style="color: var(--dash-success);">
-							Verification email sent to <strong>{email}</strong>. Please check your inbox to
-							confirm the change.
+							Verification email sent to <strong>{email}</strong>. Open the link in it while you are
+							signed in here to confirm the change.
 						</p>
 					{/if}
 

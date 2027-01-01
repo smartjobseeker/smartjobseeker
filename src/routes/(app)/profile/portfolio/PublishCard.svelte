@@ -40,6 +40,11 @@
 				· showing <strong>{publishedTheme?.name ?? 'a theme'}</strong>
 				with version <strong>{publishedVersion?.name ?? '—'}</strong>
 			</p>
+			{#if !data.canIndex}
+				<p class="mb-3 text-xs text-[var(--dash-text-secondary)]">
+					Anyone with the link can open it. Being found in search engines comes with a paid plan.
+				</p>
+			{/if}
 		{:else if themes.length === 0 || data.versions.length === 0}
 			<p class="mb-3 text-sm text-[var(--dash-text-secondary)]">
 				{themes.length === 0

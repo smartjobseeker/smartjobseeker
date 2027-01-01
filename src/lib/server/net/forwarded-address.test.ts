@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { clientAddress, forwardedAddress, requestAddress } from './forwarded-address';
+import {
+	addressNetwork,
+	clientAddress,
+	forwardedAddress,
+	requestAddress
+} from './forwarded-address';
 
 const TRUSTED = ['127.0.0.1/32', '::1/128', '172.16.0.0/12'];
 const xff = (value?: string) =>
@@ -83,4 +88,16 @@ describe('clientAddress', () => {
 		};
 		expect(clientAddress(event)).toBe('203.0.113.7');
 	});
+});
+
+it.each([
+	['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::/64'],
+	['2001:DB8:1:2::9', '2001:db8:1:2::/64'],
+	['2001:db8::1', '2001:db8:0:0::/64'],
+	['::1', '0:0:0:0::/64'],
+	['::ffff:203.0.113.7', '203.0.113.7'],
+	['203.0.113.7', '203.0.113.7'],
+	['user-1', 'user-1']
+])('counts %s as %s', (address, network) => {
+	expect(addressNetwork(address)).toBe(network);
 });

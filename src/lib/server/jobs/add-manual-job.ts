@@ -29,12 +29,14 @@ import {
 	type ParsedJobDescription
 } from '#lib/server/jobs/parse-job-description.ts';
 import { datePostedOrNull, detectPlatformId } from '#lib/server/jobs/job-fields.ts';
+import { JOB_TEXT_MAX_CHARS } from '#lib/server/jobs/edit-job.ts';
 import { triggerMatchForImport } from '#lib/server/job/match-trigger.ts';
 import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 
@@ -108,8 +110,7 @@ export async function insertManualJob(
 	// Outside the review step the parser's dedicated `remote` field takes
 	// precedence over that inference.
 	const rawLocation = pick(job.office_location, parsed?.location ?? null);
-	const typedArrangement = normalizeWorkLocation(rawLocation);
-	const effectiveLocation = typedArrangement ? null : rawLocation;
+	const effectiveLocation = placeOfLocation(rawLocation);
 
 	// Canonicalize taxonomy values even in the review path: the form posts
 	// canonical values, but a hand-rolled POST and an MCP call need not.
@@ -147,7 +148,7 @@ export async function insertManualJob(
 				region: classifyRegion(effectiveLocation),
 				source_url: effectiveSourceUrl,
 				// Keep the original paste verbatim as the description.
-				job_description: job.job_description ?? null,
+				job_description: job.job_description?.slice(0, JOB_TEXT_MAX_CHARS) ?? null,
 				salary_min: pick(job.salary_min, parsed?.salary_min ?? null),
 				salary_max: pick(job.salary_max, parsed?.salary_max ?? null),
 				salary_currency: pick(job.salary_currency, parsed?.salary_currency ?? null),

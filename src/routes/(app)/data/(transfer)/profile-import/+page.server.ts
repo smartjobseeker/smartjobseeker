@@ -1,5 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect, isHttpError, isRedirect } from '@sveltejs/kit';
+import { withinTextBudget, WRITE_BUDGET_MESSAGE } from '#lib/server/middleware/write-budget.ts';
 import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import {
@@ -200,6 +201,9 @@ export const actions: Actions = {
 					if (!validateExportData(data)) {
 						return fail(400, { error: 'Invalid export format in ZIP file' });
 					}
+					if (!(await withinTextBudget(user.id, data, documentTexts))) {
+						return fail(429, { error: WRITE_BUDGET_MESSAGE });
+					}
 					// The person may leave out the jobs they did not apply to, each of
 					// which would be matched (and charged for) on this side. The ones
 					// behind applications always come along.
@@ -255,6 +259,10 @@ export const actions: Actions = {
 						data = JSON.parse(text);
 					} catch {
 						return fail(400, { error: 'Invalid JSON file' });
+					}
+
+					if (!(await withinTextBudget(user.id, data))) {
+						return fail(429, { error: WRITE_BUDGET_MESSAGE });
 					}
 
 					// Check format version
@@ -396,6 +404,9 @@ export const actions: Actions = {
 					data = JSON.parse(text);
 				} catch {
 					return fail(400, { error: 'Invalid JSON file' });
+				}
+				if (!(await withinTextBudget(user.id, data))) {
+					return fail(429, { error: WRITE_BUDGET_MESSAGE });
 				}
 
 				if (!data.profile) {

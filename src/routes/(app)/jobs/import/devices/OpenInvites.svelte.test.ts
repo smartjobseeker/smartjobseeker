@@ -18,13 +18,19 @@ const invites = [
 		id: 'invite-1',
 		deviceName: 'Home NAS',
 		createdAt: new Date('2026-01-10'),
-		expiresAt: new Date('2026-01-17')
+		expiresAt: new Date('2026-01-17'),
+		used: false
 	}
 ];
 
 it('shows nothing without open invites', () => {
 	render(OpenInvites, { invites: [] });
 	expect(screen.queryByRole('heading')).toBeNull();
+});
+
+it('says which one was used and waits for an address', () => {
+	render(OpenInvites, { invites: [{ ...invites[0], used: true }] });
+	expect(screen.getByText(/waiting for them to confirm/)).toBeTruthy();
 });
 
 it('cancels the one that is clicked', async () => {

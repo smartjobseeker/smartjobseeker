@@ -9,9 +9,11 @@
 	 * leaves alone.
 	 */
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import DesktopDownloads from '#lib/components/devices/DesktopDownloads.svelte';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import SiteSeo from '#lib/components/site/SiteSeo.svelte';
+	import { desktopServerFor, tunnelUrlFor } from '#lib/devices/connect-target.ts';
 	import { SOURCE_REPOS } from '#lib/site/pages.ts';
 	import { track } from '#lib/tools/analytics.ts';
 	import type { PageData } from './$types';
@@ -19,6 +21,9 @@
 	let { data }: { data: PageData } = $props();
 
 	let signedIn = $derived(!!data.user);
+
+	// The app starts on "Smart Job Seeker"; any other instance has to be picked there.
+	let server = $derived(desktopServerFor(page.url.host));
 </script>
 
 <SiteSeo
@@ -62,17 +67,19 @@
 				{/if}
 			</li>
 			<li>
-				Go to
-				<a class="text-[var(--dash-primary)] underline" href={resolve('jobs/import/devices')}>
-					Job Import, Devices
-				</a>
-				and click <strong class="text-[var(--dash-text)]">New Key</strong>. It shows a device key
-				and names the server to pick.
+				Open the desktop app{#if server === null}, select
+					<strong class="text-[var(--dash-text)]">Custom</strong>, enter
+					<code>{tunnelUrlFor(page.url.host)}</code> as the server URL{:else if server !== 'Smart Job Seeker'},
+					select the <strong class="text-[var(--dash-text)]">{server}</strong> server{/if}
+				and click
+				<strong class="text-[var(--dash-text)]">Sign in</strong>. A page opens in your browser.
 			</li>
 			<li>
-				Open the desktop app, pick that server, paste the key and click
-				<strong class="text-[var(--dash-text)]">Connect</strong>. The page in your browser turns
-				green when the app is connected.
+				Click <strong class="text-[var(--dash-text)]">Allow</strong> on that page, and the app
+				connects. Your computer is then listed under
+				<a class="text-[var(--dash-primary)] underline" href={resolve('jobs/import/devices')}>
+					Job Import, My Devices
+				</a>.
 			</li>
 		</ol>
 	</section>

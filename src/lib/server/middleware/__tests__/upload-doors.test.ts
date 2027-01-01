@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	consumeUploadQuota: mocks.wait,
+	repoLookupRateLimiter: { consumeKey: async () => true },
 	uploadLimitResponse: (wait: number) =>
 		new Response(null, { status: 429, headers: { wait: `${wait}` } }),
 	UPLOAD_LIMIT_MESSAGE: 'Too many uploads'

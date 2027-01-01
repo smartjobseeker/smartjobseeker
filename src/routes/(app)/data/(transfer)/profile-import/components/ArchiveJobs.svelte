@@ -16,6 +16,8 @@
 
 	const matchCredits = $derived<number | null>(page.data.matchCredits ?? null);
 	const available = $derived<number | null>(page.data.creditBalance?.available ?? null);
+	// Nothing is available then, whatever the plan has left.
+	const paused = $derived<boolean>(page.data.creditBalance?.freePlanPause ?? false);
 
 	const plural = (n: number, word: string) =>
 		`${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -55,10 +57,13 @@
 				{plural(matched, 'job')} will be matched against this profile.
 			{:else}
 				Matching {plural(matched, 'job')} uses up to about {cost.toLocaleString('en-US')} credits{available !=
-				null
+					null && !paused
 					? `. You have ${available.toLocaleString('en-US')}`
 					: ''}.
-				{#if overBalance}
+				{#if paused}
+					The free plan has used its AI for today, over all accounts together, so matching starts at
+					00:00 UTC.
+				{:else if overBalance}
 					Matching stops when they run out, and the rest wait until your plan renews or you add
 					credits.
 				{/if}

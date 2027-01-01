@@ -76,7 +76,7 @@ async function chargeCompletion(
 		provider: options.provider || config.llmProvider,
 		model: options.model ?? config.llmModel
 	};
-	const creditsCost = tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model);
+	const creditsCost = tokensToCost(usage, ranOn.provider, ranOn.model);
 	if (creditsCost <= 0) return;
 	const promptKey = options.promptKey ?? 'unknown';
 	try {

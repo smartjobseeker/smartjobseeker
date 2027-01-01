@@ -134,6 +134,17 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(job.office_location).toMatch(/^CITY 0, .*UNITED STATES$/);
 	});
 
+	it('keeps the place of a hybrid job, and no place for a bare "Hybrid"', async () => {
+		await importJob({ location: 'Berlin, Germany (Hybrid)', remote: null });
+		const stored = () => q(`SELECT office_location, work_location FROM jobs`);
+		expect(await stored()).toEqual([
+			{ office_location: 'Berlin, Germany', work_location: ['hybrid'] }
+		]);
+		await q(`DELETE FROM jobs`);
+		await importJob({ location: 'Hybrid', remote: null });
+		expect(await stored()).toEqual([{ office_location: null, work_location: ['hybrid'] }]);
+	});
+
 	it('knows a posting again the next day, and keeps the day it was first read', async () => {
 		const first = await importJob();
 		await daysAgo(first.id!, 3);

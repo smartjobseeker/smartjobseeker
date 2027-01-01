@@ -6,9 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
 
-import { type RunTally, verdictFor } from './site-record.ts';
+import { type RunTally, verdictFor as verdictOf } from './site-record.ts';
+
+/** As the account whose runs they are sees it. */
+const verdictFor = (tallies: RunTally[], viewer = 'user-1') => verdictOf(tallies, viewer);
 
 const runs = (n: number, status: string, over: Partial<RunTally> = {}): RunTally => ({
+	account: 'user-1',
 	status,
 	failureKind: null,
 	foundJobs: status !== 'error',
@@ -54,4 +58,13 @@ describe('verdictFor', () => {
 		expect(verdictFor(failing)).toEqual({ verdict: 'not_working', stopsAtSignIn: true });
 		expect(verdictFor([...failing, runs(12, 'error')]).stopsAtSignIn).toBe(false);
 	});
+});
+
+it('says nothing bad on the word of one other account', () => {
+	const failed = runs(5, 'error');
+	expect(verdictFor([failed], 'user-2').verdict).toBe('no_recent_runs');
+	expect(verdictFor([failed, runs(1, 'error', { account: 'user-3' })], 'user-2').verdict).toBe(
+		'not_working'
+	);
+	expect(verdictFor([runs(5, 'success')], 'user-2').verdict).toBe('works');
 });

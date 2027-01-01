@@ -17,21 +17,30 @@ export const REPORT_REASON_MAX = 2000;
 
 export class ReportError extends Error {}
 
+/** What somebody filled in on a report form, checked. Throws a `ReportError`. */
+export function readReport(input: { reason: unknown; email?: unknown }): {
+	reason: string;
+	email: string | null;
+} {
+	const reason = String(input.reason ?? '').trim();
+	if (reason.length < 5) throw new ReportError('Say briefly what is wrong.');
+	if (reason.length > REPORT_REASON_MAX) {
+		throw new ReportError(`Keep it under ${REPORT_REASON_MAX} characters.`);
+	}
+	const email = String(input.email ?? '').trim() || null;
+	if (email && (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+		throw new ReportError('That email address does not look right. Leave it empty if you prefer.');
+	}
+	return { reason, email };
+}
+
 /** File a report against a published post. */
 export async function fileReport(input: {
 	postId: number;
 	reason: string;
 	email?: string | null;
 }): Promise<void> {
-	const reason = input.reason.trim();
-	if (reason.length < 5) throw new ReportError('Say briefly what is wrong with the post.');
-	if (reason.length > REPORT_REASON_MAX) {
-		throw new ReportError(`Keep it under ${REPORT_REASON_MAX} characters.`);
-	}
-	const email = input.email?.trim() || null;
-	if (email && (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-		throw new ReportError('That email address does not look right. Leave it empty if you prefer.');
-	}
+	const { reason, email } = readReport(input);
 	await db.insert(post_reports).values({ post_id: input.postId, reason, reporter_email: email });
 }
 

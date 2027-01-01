@@ -14,7 +14,7 @@
  */
 
 import { randomBytes } from 'crypto';
-import { and, count, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { feedback_replies, user_feedback, users } from '#lib/server/db/schema.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
@@ -121,6 +121,8 @@ export async function receiveSupportMail(mail: SupportMail): Promise<ReceiveResu
 		.where(
 			and(
 				eq(user_feedback.channel, 'email'),
+				// Anyone can put this address on a report of a page.
+				ne(user_feedback.category, 'report'),
 				sql`lower(${user_feedback.contact_email}) = ${sender}`,
 				gt(user_feedback.date_created, since)
 			)
@@ -201,6 +203,37 @@ export async function openTicket(mail: SupportMail, sender: string): Promise<num
 			contact_email: sender,
 			contact_name: senderName(mail.fromAddress),
 			account_user_id: account[0]?.id ?? null,
+			reply_token: randomBytes(16).toString('hex'),
+			date_created: now,
+			last_message_at: now
+		})
+		.returning({ id: user_feedback.id });
+	return ticket.id;
+}
+
+/**
+ * A report of a page somebody published here, from the form under it
+ * (`(site)/report`). Kept as the email tickets are, for as long as they are, and
+ * answered the same way when the reporter left an address. That address is theirs
+ * to type, so it is matched to no account.
+ */
+export async function openPageReport(report: {
+	path: string;
+	reason: string;
+	email: string | null;
+}): Promise<number> {
+	const now = new Date();
+	const [ticket] = await db
+		.insert(user_feedback)
+		.values({
+			user_id: null,
+			channel: 'email',
+			category: 'report',
+			status: 'new',
+			subject: cleanSubject(`Report of ${report.path}`),
+			message: report.reason,
+			page_url: report.path,
+			contact_email: report.email,
 			reply_token: randomBytes(16).toString('hex'),
 			date_created: now,
 			last_message_at: now

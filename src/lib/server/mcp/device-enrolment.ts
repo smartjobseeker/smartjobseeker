@@ -64,7 +64,8 @@ import { getEnv } from '#lib/tools/get-env.ts';
 import {
 	API_KEY_PREFIX,
 	countAwaitingConfirmation,
-	insertApiKey
+	insertApiKey,
+	TooManyDevices
 } from '#lib/server/auth/api-key.ts';
 import { failOpen } from '#lib/server/queue/redis-fail-open.ts';
 import { tellOwnerOfWaitingDevice } from './device-waiting-notice.ts';
@@ -163,7 +164,7 @@ function isUniqueViolation(err: unknown): boolean {
 
 /**
  * Make the device key a signed grant leads to, or null when the grant was
- * spent before. `lifetimeMs` is how long such a grant can be traded.
+ * spent before. Throws TooManyDevices when the account has no room for one. `lifetimeMs` is how long such a grant can be traded.
  *
  * `awaitsConfirmation` makes a key that does nothing until its owner says yes.
  *
@@ -242,7 +243,13 @@ export async function redeemEnrolToken(token: string, nowMs = Date.now()): Promi
 		};
 	}
 
-	const created = await createDerivedKey(grant, ENROL_MAX_AGE_MS, { awaitsConfirmation: true });
+	let created: { id: number; key: string } | null;
+	try {
+		created = await createDerivedKey(grant, ENROL_MAX_AGE_MS, { awaitsConfirmation: true });
+	} catch (err) {
+		if (err instanceof TooManyDevices) return { ok: false, status: 409, error: err.message };
+		throw err;
+	}
 	if (!created) {
 		return {
 			ok: false,

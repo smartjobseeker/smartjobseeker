@@ -5,7 +5,11 @@ const mocks = vi.hoisted(() => ({
 	shareDevice: vi.fn(async () => ({ success: true })),
 	createDeviceInvite: vi.fn(async () => ({ success: true, token: 't' }))
 }));
+const room = vi.hoisted(() => ({ left: true }));
 vi.mock('#lib/server/device-shares.ts', () => mocks);
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
+	deviceInviteRateLimiter: { consumeKey: async () => room.left }
+}));
 
 import { POST as share } from '../+server';
 import { POST as invite } from '../invite/+server';
@@ -32,4 +36,16 @@ describe.each([
 		expect((await post(false)).status).toBe(200);
 		expect(given).toHaveBeenCalledOnce();
 	});
+});
+
+it('makes only some invites a day for one account', async () => {
+	room.left = false;
+	const answer = await (invite as (event: unknown) => Promise<Response>)({
+		locals: { user: { id: 'user-1', is_demo: false }, session: {} },
+		url: new URL('https://jobs.example.com/api/device-shares/invite'),
+		request: { json: async () => ({ apiKeyId: 4 }) }
+	});
+	expect(answer.status).toBe(429);
+	expect(mocks.createDeviceInvite).not.toHaveBeenCalled();
+	room.left = true;
 });

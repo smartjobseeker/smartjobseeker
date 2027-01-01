@@ -5,12 +5,19 @@
  */
 
 /**
- * Where the link lands: the sign-in form, saying the address is confirmed and
- * still carrying the page the visitor was on its way to. Without it
- * better-auth sends the link to `/`, which says nothing about what happened.
+ * The header a sign-in carries the link's token in. The link opens the sign-in
+ * form, and the address is confirmed once the account's password was right
+ * (server/auth/confirm-link.ts).
+ */
+export const CONFIRM_HEADER = 'x-confirm-token';
+
+/**
+ * What is asked of better-auth as the place to go to after confirming. It carries
+ * the page the visitor was on its way to; the mail's own link is made by
+ * `confirmPath` in server/auth/confirm-link.ts.
  */
 export function confirmedURL(wanted?: string | null): string {
-	return `/login?verified=1${wanted ? `&redirect=${encodeURIComponent(wanted)}` : ''}`;
+	return `/login${wanted ? `?redirect=${encodeURIComponent(wanted)}` : ''}`;
 }
 
 /** better-auth's code for a right password on an address still to be confirmed. */
@@ -35,7 +42,7 @@ export async function sendNewConfirmLink(
 	if (!error) {
 		return {
 			sent: true,
-			message: `${notYet} We've sent a new link to ${email}. Follow it within an hour, then sign in. Check your spam folder if you don't see it.`
+			message: `${notYet} We've sent a new link to ${email}. Open it within an hour and sign in there. Check your spam folder if you don't see it.`
 		};
 	}
 	return {

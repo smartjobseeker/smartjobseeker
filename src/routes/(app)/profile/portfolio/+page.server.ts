@@ -33,6 +33,7 @@ import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware
 import { assignThemeSlot, clearThemeSlot, SlotError } from '#lib/server/media/slots.ts';
 import { THEME_MEDIA_SLOTS, type Crop } from '#lib/media-library.ts';
 import { getSelectedProfileId } from '../utils';
+import { planAllowsIndexing } from '#lib/server/posts/indexing.ts';
 import { getPortfolioThemesForProfile } from '#lib/server/profile/portfolio-themes.ts';
 import { applyShowcaseFields, applySiteUrl } from '#lib/server/profile/portfolio-theme-form.ts';
 import { applyCareerFields } from '#lib/server/profile/portfolio-career-form.ts';
@@ -158,7 +159,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	const profileId = layoutData.selectedProfile.id;
 
-	const [themes, versions, published, featuredOrder] = await Promise.all([
+	const [themes, versions, published, featuredOrder, canIndex] = await Promise.all([
 		getPortfolioThemesForProfile(profileId),
 		// Library versions only, as on Share Links: a version owned by an
 		// application is that application's working copy, not something to
@@ -175,7 +176,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 			where: eq(profiles.id, profileId),
 			columns: { public_portfolio_version_id: true, public_portfolio_theme_id: true }
 		}),
-		loadFeaturedOrder(profileId)
+		loadFeaturedOrder(profileId),
+		planAllowsIndexing(layoutData.user?.id ?? null)
 	]);
 
 	return {
@@ -187,7 +189,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 		profileSlug: layoutData.selectedProfile.slug,
 		publishedVersionId: published?.public_portfolio_version_id ?? null,
 		publishedThemeId: published?.public_portfolio_theme_id ?? null,
-		featuredOrder
+		featuredOrder,
+		canIndex
 	};
 };
 

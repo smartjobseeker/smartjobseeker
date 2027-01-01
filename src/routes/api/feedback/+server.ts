@@ -6,6 +6,7 @@ import { user_feedback, user_feedback_files } from '#lib/server/db/schema.ts';
 import { uploadFile } from '#lib/server/files.ts';
 import { requireStorageQuota } from '#lib/server/billing/require-storage-quota.ts';
 import { notifySupportTeam } from '#lib/server/support/notify.ts';
+import { FEEDBACK_TOO_LONG, MAX_FEEDBACK_CHARS } from '#lib/server/support/limits.ts';
 import { Buffer } from 'buffer';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -15,6 +16,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const formData = await request.formData();
 	const message = (formData.get('message') as string)?.trim();
 	if (!message) error(400, 'Message is required');
+	if (message.length > MAX_FEEDBACK_CHARS) error(400, FEEDBACK_TOO_LONG);
 
 	// Counted before the feedback row, so a refusal leaves nothing half-saved.
 	const files = (formData.getAll('files') as File[]).slice(0, 5);
@@ -40,7 +42,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	}
 
 	const category = (formData.get('category') as string) || 'other';
-	const pageUrl = (formData.get('page_url') as string) || null;
+	const pageUrl = (formData.get('page_url') as string)?.slice(0, 1000) || null;
 	const profileId = formData.get('profile_id')
 		? parseInt(formData.get('profile_id') as string)
 		: null;

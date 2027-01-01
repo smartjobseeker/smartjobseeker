@@ -12,16 +12,13 @@
  * - **Headings start at h2.** The post's title is the page's h1.
  */
 import { Marked, type Tokens } from 'marked';
-import { escapeHtml, isRenditionPath, safeText, safeUrl } from './safe-markdown';
+import { escapeHtml, inertHtml, isRenditionPath, safeText, safeUrl } from './safe-markdown';
 
 function instance(indexable: boolean): Marked {
 	const rel = indexable ? 'ugc noopener' : 'ugc nofollow noopener';
 	return new Marked({
 		renderer: {
-			html(token: { text?: string; raw?: string } | string) {
-				const raw = typeof token === 'string' ? token : (token.raw ?? token.text ?? '');
-				return escapeHtml(raw);
-			},
+			html: inertHtml,
 			text: safeText,
 			heading(token: Tokens.Heading) {
 				const level = Math.min(6, token.depth + 1);
@@ -60,6 +57,7 @@ export function plainExcerpt(markdown: string, max = 200): string {
 		.replace(/```[\s\S]*?```/g, ' ')
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/<br\s*\/?>/gi, ' ')
 		.replace(/[#>*_`~|-]+/g, ' ')
 		.replace(/\s+/g, ' ')
 		.trim();

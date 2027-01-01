@@ -174,7 +174,7 @@
 				</div>
 			</li>
 
-			<!-- Step 2: Create device key -->
+			<!-- Step 2: Sign in from the app, or create a device key for a container -->
 			<li class="flex gap-3">
 				<span
 					class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[var(--dash-primary-light)] text-xs font-semibold text-[var(--dash-primary)]"
@@ -182,8 +182,22 @@
 					2
 				</span>
 				<div>
-					<p class="text-[var(--dash-text)]">Create a device key below</p>
-					<p>Each device needs its own key. The key name identifies the device.</p>
+					{#if installTab === 'desktop'}
+						<p class="text-[var(--dash-text)]">Sign in from the app</p>
+						<p>
+							{#if setup.desktopServer}
+								Open the desktop app, select the <strong>{setup.desktopServer}</strong> server and
+								click <strong>Sign in</strong>.
+							{:else}
+								Open the desktop app, select <strong>Custom</strong>, enter
+								<code class="rounded bg-[var(--dash-bg)] px-1 text-xs">{setup.sjsBrowserUrl}</code>
+								as the server URL and click <strong>Sign in</strong>.
+							{/if}
+						</p>
+					{:else}
+						<p class="text-[var(--dash-text)]">Create a device key below</p>
+						<p>Each device needs its own key. The key name identifies the device.</p>
+					{/if}
 				</div>
 			</li>
 
@@ -195,19 +209,13 @@
 					3
 				</span>
 				<div>
-					<p class="text-[var(--dash-text)]">Connect the device</p>
 					{#if installTab === 'desktop'}
+						<p class="text-[var(--dash-text)]">Allow this computer</p>
 						<p>
-							{#if setup.desktopServer}
-								In the desktop app, select the <strong>{setup.desktopServer}</strong> server and paste
-								your device key.
-							{:else}
-								In the desktop app, select <strong>Custom</strong>, enter
-								<code class="rounded bg-[var(--dash-bg)] px-1 text-xs">{setup.sjsBrowserUrl}</code>
-								as the server URL, and paste your device key.
-							{/if}
+							A page opens in your browser. Click <strong>Allow</strong> there, and the app connects.
 						</p>
 					{:else}
+						<p class="text-[var(--dash-text)]">Connect the device</p>
 						<p>
 							Once you create the key, the text to paste appears below with the key filled in. Or
 							put the key in yourself, where it says

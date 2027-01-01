@@ -141,7 +141,7 @@
 	{#if apiKeys.length === 0}
 		<div class="p-8 text-center text-[var(--dash-text-secondary)]">
 			<FontAwesomeIcon icon={faKey} class="mb-2 h-8 w-8 opacity-30" />
-			<p>No device keys yet. Create one to connect a device.</p>
+			<p>No devices yet. Sign in from the desktop app, or create a key for Docker.</p>
 		</div>
 	{:else}
 		<div class="divide-y divide-[var(--dash-border)]">

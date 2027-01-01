@@ -40,6 +40,30 @@ function plainAddress(address: string): string {
 	return mapped ? mapped[1] : address;
 }
 
+/**
+ * What to count an address by: itself, or for IPv6 the first half of it, its
+ * /64. One connection is handed all of a /64, so whoever has it can send each
+ * request from another address. Anything that is no IPv6 address comes back as
+ * it is.
+ */
+export function addressNetwork(address: string): string {
+	if (isIP(address) !== 6) return address;
+	const plain = plainAddress(address);
+	if (plain !== address) return plain;
+	// The URL parser writes it out in one form: lowercase, and a tail like
+	// 1.2.3.4 as hexadecimal.
+	const [head, tail] = new URL(`http://[${address.split('%')[0]}]`).hostname
+		.slice(1, -1)
+		.split('::');
+	const groups = head ? head.split(':') : [];
+	if (tail !== undefined) {
+		const after = tail ? tail.split(':') : [];
+		while (groups.length + after.length < 8) groups.push('0');
+		groups.push(...after);
+	}
+	return `${groups.slice(0, 4).join(':')}::/64`;
+}
+
 function blockListOf(entries: string[]): BlockList {
 	const list = new BlockList();
 	for (const entry of entries) {

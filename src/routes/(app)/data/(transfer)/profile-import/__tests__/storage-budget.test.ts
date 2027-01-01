@@ -8,15 +8,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	within: vi.fn(),
 	wait: vi.fn(),
+	room: vi.fn(),
 	maxData: 1000,
 	importData: vi.fn(),
-	data: {} as Record<string, unknown>
+	data: {} as Record<string, unknown>,
+	texts: new Map<string, string>()
 }));
 
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
 vi.mock('../../../../profile/utils', () => ({ getSelectedProfileId: async () => 12 }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	consumeUploadQuota: mocks.wait,
+	writeBudgetLimiter: { consumeKey: mocks.room },
 	UPLOAD_LIMIT_MESSAGE: ''
 }));
 vi.mock('#lib/server/billing/credits.ts', () => ({ MATCH_CREDITS_ESTIMATE: null }));
@@ -24,7 +27,9 @@ vi.mock('#lib/server/profile/quota.ts', () => ({
 	profileQuotaFailure: async () => null,
 	withinProfileLimit: mocks.within
 }));
-vi.mock('#lib/server/profile/import-profile-json.ts', () => ({}));
+vi.mock('#lib/server/profile/import-profile-json.ts', () => ({
+	importProfileFromJson: mocks.importData
+}));
 vi.mock('#lib/server/resume/profile-to-resume-data.ts', () => ({}));
 vi.mock('#lib/server/resume/apply-diff.ts', () => ({}));
 vi.mock('#lib/server/import-log.ts', () => ({}));
@@ -40,11 +45,13 @@ vi.mock('#lib/server/export/index.ts', () => ({
 	parseExportZip: async () => ({
 		data: mocks.data,
 		mediaFiles: new Map(),
-		storedBytes: 80
+		storedBytes: 80,
+		documentTexts: mocks.texts
 	})
 }));
 
 import { actions } from '../+page.server';
+import { WRITE_BUDGET_MESSAGE } from '#lib/server/middleware/write-budget.ts';
 
 async function restore(importMode: 'overwrite' | 'new', user = 'user-1') {
 	const form = new FormData();
@@ -65,7 +72,9 @@ async function restore(importMode: 'overwrite' | 'new', user = 'user-1') {
 beforeEach(() => {
 	vi.resetAllMocks();
 	mocks.maxData = 1000;
+	mocks.texts = new Map();
 	mocks.wait.mockResolvedValue(null);
+	mocks.room.mockResolvedValue(true);
 	mocks.within.mockImplementation((_user: string, create: () => Promise<unknown>) => create());
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	mocks.data = { scope: 'profile', media_library: { items: [{ archivePath: 'media/a.png' }] } };
@@ -87,6 +96,39 @@ describe('the storage an archive takes', () => {
 			status: 403,
 			data: { error: 'Storage limit reached' }
 		});
+	});
+});
+
+// SEC-107: a zip of a few KB can hold megabytes of text, all of which becomes rows.
+describe('the text in an archive', () => {
+	it('is counted unpacked, its documents too', async () => {
+		mocks.data = { scope: 'profile', notes: 'x'.repeat(3 * 1024) };
+		mocks.texts = new Map([['documents/a.md', 'y'.repeat(5 * 1024)]]);
+		mocks.maxData = 100_000;
+		await restore('new');
+		expect(mocks.room).toHaveBeenCalledExactlyOnceWith('user-1', 9);
+	});
+
+	it('brings nothing in past the budget', async () => {
+		mocks.room.mockResolvedValue(false);
+		expect(await restore('new')).toMatchObject({
+			status: 429,
+			data: { error: WRITE_BUDGET_MESSAGE }
+		});
+		expect(mocks.importData).not.toHaveBeenCalled();
+	});
+
+	it('is held in the import of a profile alone too', async () => {
+		mocks.room.mockResolvedValue(false);
+		const form = new FormData();
+		form.set('file', new File(['{"profile":{}}'], 'a.json', { type: 'application/json' }));
+		const answer = await actions.importJson({
+			locals: { user: { id: 'user-1' } },
+			cookies: {},
+			request: { formData: async () => form }
+		} as never);
+		expect(answer).toMatchObject({ status: 429 });
+		expect(mocks.importData).not.toHaveBeenCalled();
 	});
 });
 

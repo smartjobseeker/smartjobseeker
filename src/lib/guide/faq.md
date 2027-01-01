@@ -14,10 +14,11 @@ shows the steps for your system.
 
 ## Why isn't my device connecting?
 
-Check that the desktop app or container is running, that it points at the server
-the My Devices page names, and that the key is a **device key** (it starts with
-`sjs_`). The My Devices page turns green within seconds of the device coming
-online.
+Check that the desktop app or container is running, and that it points at the
+server the My Devices page names. In the desktop app, click **Sign in**, then
+**Allow** on the page that opens in your browser. For a container, check that the
+key is a **device key** (it starts with `sjs_`). The My Devices page turns green
+within seconds of the device coming online.
 
 ## A search got rate-limited. Why?
 

@@ -63,7 +63,8 @@
 				Set new password
 			</h2>
 			<p class="mt-2 text-center text-sm text-[var(--dash-text-secondary)]">
-				Enter your new password below.
+				Enter your new password below. This signs you out everywhere and disconnects your devices
+				and connected apps, so you'll connect those again.
 			</p>
 		</div>
 

@@ -28,6 +28,8 @@ import {
 	applyJobFields,
 	applyJobTexts,
 	canEditJobContent,
+	JOB_TEXT_MAX_CHARS,
+	JOB_TEXT_TOO_LONG,
 	type JobFieldValues,
 	validateJobFields
 } from '#lib/server/jobs/edit-job.ts';
@@ -36,7 +38,8 @@ import type { SkipReason } from '#lib/match-recommendation.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 import { isThinProfile } from '#lib/server/profile/thin-profile.ts';
@@ -128,7 +131,7 @@ async function reparseAndRescore(
 	// stable parse input; status/source_url/platform are lifecycle fields a
 	// re-parse shouldn't touch.
 	const rawLocation = parsed.location ?? null;
-	const effectiveLocation = rawLocation && normalizeWorkLocation(rawLocation) ? null : rawLocation;
+	const effectiveLocation = placeOfLocation(rawLocation);
 
 	await db
 		.update(jobsTable)
@@ -757,6 +760,9 @@ export const actions: Actions = {
 		if (!description) {
 			return fail(400, { error: 'Description cannot be empty' });
 		}
+		if (description.length > JOB_TEXT_MAX_CHARS) {
+			return fail(400, { error: JOB_TEXT_TOO_LONG });
+		}
 
 		await applyJobDescription(jobId, description);
 
@@ -826,6 +832,9 @@ export const actions: Actions = {
 		// Empty is legitimate here — not every job has anything worth saying about
 		// the company, and clearing a stale blurb is a real thing to want.
 		const companyDescription = strOrNull(formData.get('company_description'));
+		if ((companyDescription?.length ?? 0) > JOB_TEXT_MAX_CHARS) {
+			return fail(400, { error: JOB_TEXT_TOO_LONG });
+		}
 
 		await applyJobTexts(jobId, { company_description: companyDescription });
 

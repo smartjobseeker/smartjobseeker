@@ -134,4 +134,24 @@ describeDb('the preference fit of a match', () => {
 		expect((await totals())[2]).toBe(95);
 		expect(await top()).toEqual([2, 4, 3, 1]);
 	});
+
+	it('looks a place up again without the words around its name', async () => {
+		await client.query(
+			`INSERT INTO places (id, kind, name, label, country_code, countries, lat, lon, population, names, tsv)
+			 VALUES (1, 'city', 'Zürich', 'Zürich, Switzerland', 'CH', '{CH}', 47.37, 8.55, 400000, '{zurich}', to_tsvector('simple', 'zurich'))`
+		);
+		await preferences.writeMatchPreferences(PROFILE, { remote_abroad: false });
+		await client.query(
+			`UPDATE jobs SET office_location = 'Zürich Metropolitan Area (Remote)' WHERE id = 4`
+		);
+		await store.refreshPreferenceFit({ jobId: 4 });
+		const { rows } = await client.query(
+			'SELECT preference_parts FROM job_matches WHERE job_id = 4'
+		);
+		expect(rows[0].preference_parts).toContainEqual({
+			key: 'location',
+			fit: 0.85,
+			note: 'Remote, but listed for Zürich Metropolitan Area, Switzerland'
+		});
+	});
 });

@@ -4,17 +4,28 @@ import {
 	acceptDeviceInvite,
 	claimDeviceInvite,
 	getDeviceInvite,
-	inviterIsAdmin,
-	shareClaimedDevice
+	holdInvite,
+	inviterIsAdmin
 } from '#lib/server/device-shares.ts';
-import { createOrLinkAccount } from '#lib/server/auth/invite-account.ts';
+import { createOrLinkAccount, hashPassword } from '#lib/server/auth/invite-account.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { isAddress } from '#lib/server/email/mailbox.ts';
-import { claimMailbox } from '#lib/server/auth/signup-gate.ts';
+import {
+	ADDRESS_TOO_LONG,
+	addressTooLong,
+	claimMailbox,
+	tellMailbox
+} from '#lib/server/auth/signup-gate.ts';
+import { SIGNUPS_FULL_MESSAGE, takeSignupPlace } from '#lib/server/auth/signup-room.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { acceptedTermsField, recordTermsAcceptance } from '#lib/server/legal/record.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
+import {
+	turnstileConfigured,
+	turnstileSiteKey,
+	verifyTurnstileToken
+} from '#lib/server/auth/turnstile.ts';
 import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 
 export const load: PageServerLoad = async (event) => {
@@ -33,7 +44,8 @@ export const load: PageServerLoad = async (event) => {
 		termsVersion: termsVersion(),
 		inviterName: invite.inviterName,
 		deviceName: invite.deviceName,
-		loggedIn: !!event.locals.user
+		loggedIn: !!event.locals.user,
+		turnstileSiteKey: turnstileConfigured() ? turnstileSiteKey() : null
 	};
 };
 
@@ -64,6 +76,8 @@ export const actions: Actions = {
 		if (!isAddress(email)) {
 			return fail(400, { error: 'A valid email is required' });
 		}
+		// Before anything is looked up, as on the sign-up page (SEC-118).
+		if (addressTooLong(email)) return fail(400, { error: ADDRESS_TOO_LONG });
 		if (!password || password.length < 8) {
 			return fail(400, { error: 'Password must be at least 8 characters' });
 		}
@@ -98,6 +112,16 @@ export const actions: Actions = {
 			});
 		}
 
+		// Each account made here mails an address somebody typed, as a sign-up does.
+		const captcha = formData.get('cf-turnstile-response');
+		const human = await verifyTurnstileToken(
+			typeof captcha === 'string' ? captcha : null,
+			clientAddress(event)
+		);
+		if (!human.success) {
+			return fail(400, { error: 'Captcha verification failed. Please try again.' });
+		}
+
 		// SECURITY: never re-key an existing account from a device invite — the
 		// email here is supplied by whoever opened the link, so re-keying would be
 		// account takeover. Existing users must log in and accept while signed in.
@@ -106,11 +130,9 @@ export const actions: Actions = {
 		// this would be the way around it (SEC-025). A mail domain's number for the
 		// day is counted when the address is confirmed.
 		const mailbox = await claimMailbox(email);
-		if (!mailbox.free) {
+		if (!mailbox.free && !mailbox.holder) {
 			return fail(400, {
-				error: mailbox.holder
-					? 'This mailbox already has an account. Please log in first, then open this link again to accept.'
-					: 'An account is being made for this mailbox already. Please try again in a minute.'
+				error: 'An account is being made for this mailbox already. Please try again in a minute.'
 			});
 		}
 
@@ -122,27 +144,37 @@ export const actions: Actions = {
 			return fail(400, { error: 'This invite link is invalid or has expired.' });
 		}
 
+		// Each of these sends a mail, like a sign-up.
+		if (!(await takeSignupPlace())) {
+			await claimed.putBack();
+			return fail(429, { error: SIGNUPS_FULL_MESSAGE });
+		}
+
+		// The page says the same as for a new account, after the same work, and the
+		// mailbox hears that it has one: whoever typed the address may not be the
+		// one who reads its mail (SEC-119).
+		if (mailbox.holder) {
+			await hashPassword(password);
+			await holdInvite(claimed, null);
+			tellMailbox(mailbox.holder, email, { fromInvite: true });
+			redirect(302, '/login?invited=1');
+		}
+
 		let userId: string;
 		try {
-			// The host's invite is the approval in the shared-device model, so the
-			// new account is approved immediately (no admin gate, no staff/admin).
-			({ userId } = await createOrLinkAccount({
-				email,
-				password,
-				flags: { is_approved: true }
-			}));
+			({ userId } = await createOrLinkAccount({ email, password }));
 		} catch (e: unknown) {
 			await claimed.putBack();
-			const message = e instanceof Error ? e.message : 'Failed to create account';
-			return fail(400, { error: message });
+			// What went wrong can tell more about the address than this page may say.
+			console.error('[invite] Failed to create an account from a device invite:', e);
+			return fail(400, { error: 'The account could not be made. Please try again.' });
 		}
 
 		await recordTermsAcceptance(userId);
 
-		const result = await shareClaimedDevice(claimed, userId);
-		if (!result.success) {
-			return fail(400, { error: result.error });
-		}
+		// The host's invite is the approval in the shared-device model. Both it and
+		// the device come once the address is confirmed (auth/better-auth.ts).
+		await holdInvite(claimed, userId);
 
 		redirect(302, '/login?invited=1');
 	}

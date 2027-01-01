@@ -278,7 +278,7 @@ async function parseCharged(resumeText: string, userId?: string): Promise<Resume
 		// whenever SJS_LLM_MODEL is set to anything else, and a price for the
 		// wrong model is worse than none because nothing flags it.
 		const ranOn = result.fallbackUsed ?? { provider: config.llmProvider, model: RESUME_MODEL };
-		const creditsCost = tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model);
+		const creditsCost = tokensToCost(usage, ranOn.provider, ranOn.model);
 		if (creditsCost > 0) {
 			const providerCostUsd = estimateProviderCostUsd(
 				ranOn.provider,

@@ -17,7 +17,8 @@ import { classifyRegion } from '#lib/data/job-taxonomy.ts';
 import {
 	normalizeExperienceLevels,
 	normalizeJobType,
-	normalizeWorkLocation
+	normalizeWorkLocation,
+	placeOfLocation
 } from '#lib/data/job-normalize.ts';
 import { normalizeSalaryPeriod } from '#lib/salary/conversion.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
@@ -25,6 +26,12 @@ import { datePostedOrNull, detectPlatformId } from './job-fields';
 
 /** Matches the `jobs.title` varchar width — a longer value errors at the DB. */
 export const TITLE_MAX_LENGTH = 255;
+
+/** The longest description a person may give a job. What reads one takes no more. */
+export const JOB_TEXT_MAX_CHARS = 100_000;
+
+export const JOB_TEXT_TOO_LONG =
+	'That text is too long. The most a job can hold is 100,000 characters.';
 
 /**
  * The hand-editable job fields, already coerced out of whatever the caller
@@ -138,7 +145,7 @@ export async function applyJobFields(jobId: number, fields: JobFieldValues): Pro
 	// office_location for real physical locations — mirroring upsertJob and the
 	// create form.
 	const rawLocation = fields.office_location;
-	const effectiveLocation = normalizeWorkLocation(rawLocation) ? null : rawLocation;
+	const effectiveLocation = placeOfLocation(rawLocation);
 
 	const salaryPeriod = fields.salary_period
 		? normalizeSalaryPeriod(fields.salary_period) || fields.salary_period

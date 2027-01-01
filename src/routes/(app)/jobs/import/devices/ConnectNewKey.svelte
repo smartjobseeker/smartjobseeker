@@ -34,19 +34,19 @@
 					Connect "{keys.newlyCreatedKeyName || 'your device'}"
 				</h2>
 				<p class="text-sm text-[var(--dash-text-secondary)]">
-					<strong>Desktop app:</strong>
+					<strong>Docker:</strong> run the container below on your NAS or server; the key is already filled
+					in.
+				</p>
+				<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
+					<strong>Desktop app:</strong> you don't need this key, just click <strong>Sign in</strong>
+					in the app. To use the key anyway,
 					{#if setup.desktopServer}
-						choose the <strong>{setup.desktopServer}</strong> server, paste the device key below and click
-						Connect.
+						choose the <strong>{setup.desktopServer}</strong> server,
 					{:else}
 						choose <strong>Custom</strong>, enter
 						<code class="rounded bg-[var(--dash-bg)] px-1 text-xs">{setup.sjsBrowserUrl}</code>,
-						paste the device key below and click Connect.
 					{/if}
-				</p>
-				<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-					<strong>Docker:</strong> run the container below on your NAS or server; the key is already filled
-					in.
+					click <strong>paste a device key</strong>, fill it in and click Connect.
 				</p>
 			</div>
 			<button

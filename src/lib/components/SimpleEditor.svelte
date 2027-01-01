@@ -1,13 +1,14 @@
 <script module lang="ts">
 	/** TipTap, in chunks of its own: only a page that shows a text needs it. */
 	async function loadTipTap() {
-		const [core, starterKit, placeholder, link, bubbleMenu, markdown] = await Promise.all([
+		const [core, starterKit, placeholder, link, bubbleMenu, markdown, tables] = await Promise.all([
 			import('@tiptap/core'),
 			import('@tiptap/starter-kit'),
 			import('@tiptap/extension-placeholder'),
 			import('@tiptap/extension-link'),
 			import('@tiptap/extension-bubble-menu'),
-			import('@tiptap/markdown')
+			import('@tiptap/markdown'),
+			import('#lib/texts/editor-tables.ts')
 		]);
 		return {
 			Editor: core.Editor,
@@ -15,7 +16,8 @@
 			Placeholder: placeholder.default,
 			Link: link.default,
 			BubbleMenu: bubbleMenu.default,
-			Markdown: markdown.Markdown
+			Markdown: markdown.Markdown,
+			tables: tables.editorTables
 		};
 	}
 	type TipTap = Awaited<ReturnType<typeof loadTipTap>>;
@@ -101,7 +103,7 @@
 		);
 	});
 
-	function build({ Editor, StarterKit, Placeholder, Link, BubbleMenu, Markdown }: TipTap) {
+	function build({ Editor, StarterKit, Placeholder, Link, BubbleMenu, Markdown, tables }: TipTap) {
 		const extensions: Extensions = [
 			// StarterKit brings a Link of its own since TipTap 3; the one below is
 			// configured, so StarterKit's stays out (two warned, and the first won).
@@ -118,7 +120,8 @@
 				shouldShow: ({ editor: ed, from, to }) => {
 					return ed.isEditable && from !== to && !ed.isActive('link');
 				}
-			})
+			}),
+			...tables
 		];
 
 		if (markdown) extensions.push(Markdown);
@@ -443,6 +446,30 @@
 	}
 	:global(.tiptap li) {
 		margin-bottom: 0.25em;
+	}
+	/* A wide one scrolls in its own box, which a table can only do as a block. */
+	:global(.tiptap table) {
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+		margin-bottom: 0.5em;
+		border-collapse: collapse;
+	}
+	:global(.tiptap :is(th, td)) {
+		border: 1px solid var(--dash-border);
+		padding: 0.25rem 0.5rem;
+		vertical-align: top;
+	}
+	/* A column lined up in the markdown says so itself. */
+	:global(.tiptap :is(th, td):not([align])) {
+		text-align: left;
+	}
+	/* The editor has a paragraph in every cell. */
+	:global(.tiptap :is(th, td) > p) {
+		margin: 0;
+	}
+	:global(.tiptap .selectedCell) {
+		background: var(--dash-primary-light);
 	}
 	:global(.tiptap > *:last-child) {
 		margin-bottom: 0;

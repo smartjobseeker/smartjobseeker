@@ -12,6 +12,13 @@ import { users } from '#lib/server/db/schema.ts';
 import { Sentry } from '#lib/server/monitoring/sentry.ts';
 import { initTelemetry } from '#lib/server/monitoring/telemetry.ts';
 import { aiRateLimiter, createRateLimitResponse } from '#lib/server/middleware/rate-limit.ts';
+import {
+	bodyKb,
+	takesUploads,
+	WRITE_BUDGET_MESSAGE,
+	withinWriteBudget,
+	writeBudgetActionResult
+} from '#lib/server/middleware/write-budget.ts';
 import { shapeHtmlShell } from '#lib/server/html-shell.ts';
 import { runtimeSources, withRuntimeSources } from '#lib/server/net/content-security-policy.ts';
 import { isCrossSiteForm } from '#lib/server/net/cross-site-form.ts';
@@ -273,6 +280,24 @@ const handleRequest: Handle = async ({ event, resolve }) => {
 			}
 			return json({ error: block.message }, { status: 403 });
 		}
+	}
+
+	// What an account sends us to keep, counted for every route at once (SEC-107).
+	// A public route with a key of its own counts for itself.
+	if (
+		event.locals.user &&
+		!isRead(event.request.method) &&
+		!isPublicApiRoute(gated) &&
+		!(await withinWriteBudget(
+			event.locals.user.id,
+			bodyKb(event.request, takesUploads(gated)),
+			takesUploads(gated)
+		))
+	) {
+		if (event.request.headers.get('x-sveltekit-action') === 'true') {
+			return json(writeBudgetActionResult());
+		}
+		return json({ error: WRITE_BUDGET_MESSAGE, message: WRITE_BUDGET_MESSAGE }, { status: 429 });
 	}
 
 	// Some things an admin leaves to the person whose account they have open.

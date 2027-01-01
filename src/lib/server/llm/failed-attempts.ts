@@ -14,6 +14,7 @@
  */
 
 import { countFailedCredits, tokensToCost } from '#lib/server/billing/credits.ts';
+import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
 import { isBackgroundWork } from './background-work';
 import type { FailedAttempt } from './langchain/types.js';
@@ -40,10 +41,20 @@ export function failedAttemptCounter(
 ): ((attempt: FailedAttempt) => Promise<boolean>) | undefined {
 	if (!userId) return undefined;
 	return async ({ provider, model, usage }) => {
-		const credits = tokensToCost(usage.totalTokens, provider, model);
+		const credits = tokensToCost(usage, provider, model);
 		if (credits <= 0) return false;
 		try {
-			return await countFailedCredits(userId, credits, { background: isBackgroundWork() });
+			return await countFailedCredits(userId, credits, {
+				background: isBackgroundWork(),
+				costUsd: estimateProviderCostUsd(
+					provider,
+					model,
+					usage.inputTokens,
+					usage.outputTokens,
+					usage.cachedInputTokens,
+					usage.reasoningTokens
+				)
+			});
 		} catch (error) {
 			errorTracker.logWarning('Could not count a failed model call for its user', {
 				operation: 'failedAttemptCounter',

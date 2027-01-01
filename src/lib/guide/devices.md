@@ -18,8 +18,10 @@ is.
 - **Docker on a NAS or home server**: always on, and the right choice if you
   want to **share with others**.
 
-Go to **[Job Import → My Devices](/jobs/import/devices)**, click **New Key**, and
-the wizard walks you through it. When a connected app sets up a device for you, it
+The steps for both are on **[Job Import → My Devices](/jobs/import/devices)**. In
+the desktop app you click **Sign in**, then **Allow** on the page that opens in
+your browser. For Docker you click **New Key**, and the page gives you the text to
+paste, with the key filled in. When a connected app sets up a device for you, it
 waits on that page, and does nothing until you press **Confirm this device**. You get
 a mail when one is waiting. The full host setup is in the
 [Power User Guide](https://github.com/smartjobseeker/smartjobseeker/blob/main/docs/POWER_USER_GUIDE.md)

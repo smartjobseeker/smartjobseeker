@@ -10,6 +10,7 @@ vi.mock('#lib/tools/get-env.ts', () => ({
 }));
 
 import {
+	accountExistsMail,
 	activationMail,
 	inviteMail,
 	passwordResetMail,
@@ -31,9 +32,18 @@ describe('passwordResetMail', () => {
 
 describe('welcomeMail', () => {
 	it('names the wait for a place only when there is one', () => {
-		expect(welcomeMail(user, false).html).toContain('Wait for your place.');
-		expect(welcomeMail(user, true).html).not.toContain('Wait for your place.');
-		expect(welcomeMail(user, true).html).toContain('confirm your email address');
+		expect(welcomeMail(user, false).html).toContain('wait for your place');
+		expect(welcomeMail(user, true).html).not.toContain('wait for your place');
+		expect(welcomeMail(user, true).html).toContain('href="https://jobs.example.com/home"');
+	});
+});
+
+describe('accountExistsMail', () => {
+	it('says what to do about the invite only when there was one', () => {
+		const holder = { id: 'u1', email: 'alex@example.com' };
+		expect(accountExistsMail(holder, 'alex+2@example.com').html).not.toContain('invite');
+		const mail = accountExistsMail(holder, 'alex+2@example.com', { fromInvite: true });
+		expect(mail.html).toContain('ask them for a new one');
 	});
 });
 

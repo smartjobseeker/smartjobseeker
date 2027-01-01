@@ -44,8 +44,8 @@ OS, or take it from
 (`.dmg` / `.exe` / `.deb` / `.AppImage`). The installers are not code-signed
 yet: Windows SmartScreen wants **More info → Run anyway**, and macOS wants
 **System Settings → Privacy & Security → Open Anyway** on the first launch. A
-compatible browser is downloaded automatically on first launch. You'll paste a device key (next section) and pick
-your server.
+compatible browser is downloaded automatically on first launch. You sign in
+from the app, so you don't need a device key.
 
 Best when: you just want to import jobs for yourself and don't need 24/7 uptime.
 
@@ -89,7 +89,9 @@ couple of months for Chrome and base-OS updates.
 
 ---
 
-## Step 1 — Create a device key
+## Step 1 — Create a device key (Docker only)
+
+With the desktop app, skip to step 2: signing in gives it a key of its own.
 
 1. In the app, go to **Job Import → Devices**.
 2. Click **New Key**, give it a name (e.g. _"NAS"_ or _"My Laptop"_).
@@ -104,11 +106,12 @@ from the same page.
 
 ## Step 2 — Connect your device
 
-- **Desktop app:** select your server, paste the device key.
+- **Desktop app:** select your server and click **Sign in**, then **Allow** on the
+  page that opens in your browser. Pasting a device key still works too.
 - **Docker:** drop the key into `SJS_API_TOKEN` (or use the wizard's pre-filled
   command) and start the container.
 
-Watch the wizard — when it goes green, you're connected. If it stays on
+Watch the Devices page: when it goes green, you're connected. If it stays on
 "Waiting…", check that the container is running and the server URL matches the
 one shown on the Devices page.
 

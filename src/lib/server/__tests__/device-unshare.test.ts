@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	endDeviceUse: vi.fn(),
+	/** Clearing a device from a person's import tasks. */
+	unpin: vi.fn(async () => ({ rowCount: 0 })),
 	removed: 1,
 	/** Each user's devices, in the order they are asked for. */
 	owned: [] as { id: number }[][]
@@ -22,7 +24,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 					returning: async () => ids
 				})
 		}),
-		execute: async () => ({ rowCount: 0 })
+		execute: mocks.unpin
 	}
 }));
 vi.mock('drizzle-orm', async (importOriginal) => ({
@@ -38,6 +40,7 @@ import { revokeAllSharesBetweenContacts, unshareDevice } from '../device-shares'
 
 beforeEach(() => {
 	mocks.endDeviceUse.mockReset();
+	mocks.unpin.mockClear();
 	mocks.removed = 1;
 });
 
@@ -62,5 +65,8 @@ describe('revokeAllSharesBetweenContacts', () => {
 			[11, 'robin'],
 			[22, 'alex']
 		]);
+		// And their imports off it: set to it still, they would run there again
+		// when the two share it anew.
+		expect(mocks.unpin).toHaveBeenCalledTimes(2);
 	});
 });

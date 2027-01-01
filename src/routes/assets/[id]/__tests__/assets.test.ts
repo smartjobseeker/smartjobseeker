@@ -33,6 +33,10 @@ vi.mock('drizzle-orm', () => ({
 	sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })
 }));
 vi.mock('fs/promises', () => ({ readFile: (...a: unknown[]) => mockReadFile(...a) }));
+const mockClosed = vi.fn();
+vi.mock('#lib/server/profile/access-control.ts', () => ({
+	publicPagesClosed: (...a: unknown[]) => mockClosed(...a)
+}));
 vi.mock('#lib/server/media/serve.ts', () => ({
 	publicRendition: (...a: unknown[]) => mockPublicRendition(...a)
 }));
@@ -51,7 +55,9 @@ function get(id: string) {
 function row(
 	over: Partial<{ filename_disk: string | null; type: string | null; is_public: boolean }> = {}
 ) {
-	return [{ filename_disk: 'abc.png', type: 'image/png', is_public: true, ...over }];
+	return [
+		{ filename_disk: 'abc.png', type: 'image/png', is_public: true, owners: ['user-1'], ...over }
+	];
 }
 
 beforeEach(() => {
@@ -59,6 +65,7 @@ beforeEach(() => {
 	mockQuery.mockResolvedValue(row());
 	mockReadFile.mockResolvedValue(Buffer.from('bytes'));
 	mockPublicRendition.mockResolvedValue(null);
+	mockClosed.mockResolvedValue(false);
 	vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -93,11 +100,17 @@ describe('a public asset', () => {
 		const res = await get(UUID);
 		expect(res.status).toBe(200);
 		expect(res.headers.get('Content-Type')).toBe('image/png');
-		expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+		expect(res.headers.get('Cache-Control')).toBe('public, max-age=86400');
 		// Served as what it claims to be: sniffing is how a stored blob on the app
 		// origin becomes a document the browser will execute.
 		expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
 		expect(mockQuery).toHaveBeenCalledTimes(1);
+	});
+
+	it('is closed with the account it belongs to', async () => {
+		mockClosed.mockResolvedValue(true);
+		await expect(get(UUID)).rejects.toMatchObject({ status: 404 });
+		expect(mockReadFile).not.toHaveBeenCalled();
 	});
 
 	it('accepts the uppercase form Postgres would', async () => {
@@ -201,7 +214,7 @@ describe('a rendition id', () => {
 		const res = await get(UUID);
 		expect(res.status).toBe(200);
 		expect(res.headers.get('Content-Type')).toBe('image/jpeg');
-		expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+		expect(res.headers.get('Cache-Control')).toBe('public, max-age=86400');
 		expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
 	});
 
