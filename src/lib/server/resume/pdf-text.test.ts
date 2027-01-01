@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PDFParse } from 'pdf-parse';
 import { buildPdf, PDF_TEXT_LINE } from '../documents/fixtures/build';
-import { DEFAULT_PDF_LIMITS, extractPdfText, PdfTextError } from './pdf-text';
+import { DEFAULT_PDF_LIMITS, extractPdfText } from './pdf-text';
+import { TextThreadError } from './text-thread';
 
 const limits = (over: Partial<typeof DEFAULT_PDF_LIMITS>) => ({ ...DEFAULT_PDF_LIMITS, ...over });
 
@@ -68,7 +69,7 @@ describe('extractPdfText', () => {
 
 	it('refuses a file that is not a PDF', async () => {
 		await expect(extractPdfText(Buffer.from('not a pdf at all'))).rejects.toBeInstanceOf(
-			PdfTextError
+			TextThreadError
 		);
 	});
 
