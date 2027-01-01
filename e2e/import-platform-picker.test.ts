@@ -46,15 +46,24 @@ describe('import task site picker', () => {
 		await expect.poll(() => add().count()).toBe(1);
 	});
 
-	it('counts the jobs on a board we store, and offers to add what is picked', async () => {
-		await field().fill('');
-		await ctx.page.getByRole('textbox', { name: 'What are you looking for?' }).fill('engineer');
-		// The first count after a start can take longer than the second a poll has.
-		await expect.poll(() => board(/Jobicy/).textContent(), { timeout: 10_000 }).toMatch(/jobs?\b/i);
-		await board(/Jobicy/).click();
-		await board(/Built In/).click();
-		await expect
-			.poll(() => ctx.page.getByRole('button', { name: 'Add 2 imports' }).isVisible())
-			.toBe(true);
-	});
+	// The count reads the stored postings. After a quiet time those come from disk,
+	// which took 56 seconds once: this is whether it comes, not how fast.
+	const COUNT_MS = 120_000;
+
+	it(
+		'counts the jobs on a board we store, and offers to add what is picked',
+		{ timeout: COUNT_MS + 30_000 },
+		async () => {
+			await field().fill('');
+			await ctx.page.getByRole('textbox', { name: 'What are you looking for?' }).fill('engineer');
+			await expect
+				.poll(() => board(/Jobicy/).textContent(), { timeout: COUNT_MS })
+				.toMatch(/jobs?\b/i);
+			await board(/Jobicy/).click();
+			await board(/Built In/).click();
+			await expect
+				.poll(() => ctx.page.getByRole('button', { name: 'Add 2 imports' }).isVisible())
+				.toBe(true);
+		}
+	);
 });
