@@ -5,7 +5,10 @@
  */
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { postReportRateLimiter } from '#lib/server/middleware/rate-limit.ts';
+import {
+	pageReportsRateLimiter,
+	postReportRateLimiter
+} from '#lib/server/middleware/rate-limit.ts';
 import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 import { readReport, ReportError } from '#lib/server/posts/reports.ts';
 import { notifySupportTeam } from '#lib/server/support/notify.ts';
@@ -45,8 +48,11 @@ export const actions: Actions = {
 		if (!(await postReportRateLimiter.consumeKey(clientAddress(event) ?? 'unknown'))) {
 			return fail(429, { error: 'Too many reports from here. Please try again later.' });
 		}
+		if (!(await pageReportsRateLimiter.consumeKey('all'))) {
+			return fail(429, { error: 'Too many reports for now. Please try again later.' });
+		}
 
-		await notifySupportTeam(await openPageReport({ path, ...report }), 'new', 'email');
+		await notifySupportTeam(await openPageReport({ path, ...report }), 'new', 'report');
 		return { reported: true };
 	}
 };

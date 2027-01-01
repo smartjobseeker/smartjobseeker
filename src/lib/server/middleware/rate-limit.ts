@@ -10,7 +10,7 @@
  */
 
 import { consumeTokenBucket } from './redis-rate-limit';
-import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
+import { addressNetwork, forwardedAddress } from '#lib/server/net/forwarded-address.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 
 interface TokenBucket {
@@ -83,7 +83,8 @@ class RateLimiter {
 	 * Take a token for an explicit key (see `tryConsumeKey` on why a resolved
 	 * user or key id beats the request's IP), in Redis when it can answer.
 	 */
-	async consumeKey(key: string, tokens: number = 1): Promise<boolean> {
+	async consumeKey(caller: string, tokens: number = 1): Promise<boolean> {
+		const key = addressNetwork(caller);
 		const shared = await consumeTokenBucket(
 			`${this.name}:${key}`,
 			this.maxTokens,
@@ -345,6 +346,16 @@ export const siteLogoRateLimiter = new RateLimiter({
 	name: 'site_logo',
 	maxTokens: 60,
 	refillRate: 1 / 60
+});
+
+/**
+ * Reports of public pages that are kept, all of them together: far more than an
+ * admin can read, and few enough not to fill the table.
+ */
+export const pageReportsRateLimiter = new RateLimiter({
+	name: 'page_reports',
+	maxTokens: 300,
+	refillRate: 300 / 86400
 });
 
 /**

@@ -6,7 +6,8 @@ vi.mock('#lib/server/support/notify.ts', () => ({ notifySupportTeam: mocks.notif
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
 vi.mock('#lib/server/net/forwarded-address.ts', () => ({ clientAddress: () => '203.0.113.7' }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
-	postReportRateLimiter: { consumeKey: mocks.sender }
+	postReportRateLimiter: { consumeKey: mocks.sender },
+	pageReportsRateLimiter: { consumeKey: async () => true }
 }));
 
 import { actions, load } from '../+page.server';
@@ -33,7 +34,7 @@ it('opens a ticket with what is wrong, and tells the admins', async () => {
 		reason: 'Poses as my bank',
 		email: 'sam@example.com'
 	});
-	expect(mocks.notify).toHaveBeenCalledWith(31, 'new', 'email');
+	expect(mocks.notify).toHaveBeenCalledWith(31, 'new', 'report');
 });
 
 it.each([

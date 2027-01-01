@@ -14,7 +14,7 @@
  */
 
 import { randomBytes } from 'crypto';
-import { and, count, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { feedback_replies, user_feedback, users } from '#lib/server/db/schema.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
@@ -121,6 +121,8 @@ export async function receiveSupportMail(mail: SupportMail): Promise<ReceiveResu
 		.where(
 			and(
 				eq(user_feedback.channel, 'email'),
+				// Anyone can put this address on a report of a page.
+				ne(user_feedback.category, 'report'),
 				sql`lower(${user_feedback.contact_email}) = ${sender}`,
 				gt(user_feedback.date_created, since)
 			)

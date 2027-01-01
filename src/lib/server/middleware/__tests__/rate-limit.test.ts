@@ -7,6 +7,10 @@
  * these tests pin that the buckets are per-key and independent.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// No Redis here: the limits then count in memory.
+vi.mock('../redis-rate-limit', () => ({ consumeTokenBucket: async () => null }));
+
 import { aiRateLimiter } from '../rate-limit';
 
 describe('aiRateLimiter', () => {
@@ -64,4 +68,13 @@ describe('aiRateLimiter', () => {
 		// minute for a token that arrives in five seconds.
 		expect(aiRateLimiter.retryAfterSeconds()).toBe(5);
 	});
+});
+
+it('counts an IPv6 caller by its network, and an IPv4 one by its address', async () => {
+	aiRateLimiter.reset();
+	expect(await aiRateLimiter.consumeKey('2001:db8:1:2::1', 15)).toBe(true);
+	expect(await aiRateLimiter.consumeKey('2001:DB8:1:2:ffff::9')).toBe(false);
+	expect(await aiRateLimiter.consumeKey('2001:db8:1:3::1')).toBe(true);
+	expect(await aiRateLimiter.consumeKey('203.0.113.7', 15)).toBe(true);
+	expect(await aiRateLimiter.consumeKey('203.0.113.8')).toBe(true);
 });

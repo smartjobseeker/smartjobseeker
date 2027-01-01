@@ -20,9 +20,16 @@ export type SupportEvent = 'new' | 'reply';
 const PINGS_PER_HOUR = 10;
 const pingTimes: number[] = [];
 
-function pingAllowed(now = Date.now()): boolean {
+/**
+ * The same for reports of a public page, which anyone can send: counted apart, so
+ * that a pile of them doesn't silence the word of a person who needs help.
+ */
+const REPORT_PINGS_PER_HOUR = 3;
+const reportPingTimes: number[] = [];
+
+function pingAllowed(pingTimes: number[], perHour: number, now = Date.now()): boolean {
 	while (pingTimes.length > 0 && now - pingTimes[0] > 60 * 60 * 1000) pingTimes.shift();
-	if (pingTimes.length >= PINGS_PER_HOUR) return false;
+	if (pingTimes.length >= perHour) return false;
 	pingTimes.push(now);
 	return true;
 }
@@ -30,6 +37,7 @@ function pingAllowed(now = Date.now()): boolean {
 /** For tests. */
 export function resetPingLimit(): void {
 	pingTimes.length = 0;
+	reportPingTimes.length = 0;
 }
 
 export function ticketLink(ticketId: number): string {
@@ -43,11 +51,14 @@ export function ticketLink(ticketId: number): string {
 export async function notifySupportTeam(
 	ticketId: number,
 	event: SupportEvent,
-	channel: 'app' | 'email'
+	channel: 'app' | 'email' | 'report'
 ): Promise<void> {
+	// Past its number a report only waits in the list, without a notification.
+	const report = channel === 'report';
+	if (report && !pingAllowed(reportPingTimes, REPORT_PINGS_PER_HOUR)) return;
 	const title =
 		event === 'new'
-			? `New support ticket #${ticketId}${channel === 'email' ? ' (email)' : ''}`
+			? `${report ? 'A public page was reported, ticket' : 'New support ticket'} #${ticketId}${channel === 'email' ? ' (email)' : ''}`
 			: `New reply on ticket #${ticketId}`;
 	const link = ticketLink(ticketId);
 
@@ -60,11 +71,15 @@ export async function notifySupportTeam(
 		console.error('[support] In-app notification failed:', e);
 	}
 
-	if (!pingAllowed()) return;
+	if (!report && !pingAllowed(pingTimes, PINGS_PER_HOUR)) return;
 	try {
 		await sendOpsNotice({
 			subject: title,
-			body: channel === 'email' ? 'It came in by email.' : 'It was written in the app.',
+			body: {
+				email: 'It came in by email.',
+				app: 'It was written in the app.',
+				report: 'From the link at the bottom of the page.'
+			}[channel],
 			link: { url: appLink(link), label: 'Open the ticket' }
 		});
 	} catch (e) {
