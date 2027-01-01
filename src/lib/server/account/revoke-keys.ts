@@ -6,7 +6,7 @@
 
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { api_keys, mcp_keys } from '#lib/server/db/schema.ts';
+import { api_keys, mcp_keys, mcp_oauth_codes } from '#lib/server/db/schema.ts';
 import { disconnectDevice } from '#lib/server/tunnel-control.ts';
 
 /**
@@ -20,6 +20,9 @@ export async function revokeKeys(userId: string): Promise<number[]> {
 		.set({ revoked: true })
 		.where(eq(api_keys.user_id, userId))
 		.returning({ id: api_keys.id });
+	// An app that was allowed a moment ago and has not connected yet. Before the
+	// keys: one that connects right now either has its key by then, or none.
+	await db.delete(mcp_oauth_codes).where(eq(mcp_oauth_codes.user_id, userId));
 	await db.update(mcp_keys).set({ revoked: true }).where(eq(mcp_keys.user_id, userId));
 	return devices.map((device) => device.id);
 }

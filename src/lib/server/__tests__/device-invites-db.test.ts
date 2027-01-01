@@ -124,8 +124,6 @@ describeDb('device invites', () => {
 			(await client.query(`SELECT 1 FROM notifications WHERE user_id = 'owner'`)).rowCount;
 		expect(await sharedWith()).toEqual([]);
 		expect(await told()).toBe(0);
-		// To its sender it is a link that was used.
-		expect(await shares.listOpenDeviceInvites('owner')).toEqual([]);
 		expect(await shares.heldInviteFrom('two')).toBe('owner');
 		expect(await shares.heldInviteFrom('one')).toBeNull();
 
@@ -137,12 +135,45 @@ describeDb('device invites', () => {
 		expect(await shares.heldInviteFrom('two')).toBeNull();
 	});
 
+	it('wait the same for their sender whether the address had an account or not', async () => {
+		const seen = async (userId: string | null) => {
+			await client.query('DELETE FROM verifications');
+			const claimed = (await shares.claimDeviceInvite(await invite()))!;
+			await shares.holdInvite(claimed, userId);
+			const [open, ...more] = await shares.listOpenDeviceInvites('owner');
+			expect(more).toEqual([]);
+			expect(open.expiresAt).toEqual(claimed.expiresAt);
+			return { deviceName: open.deviceName, used: open.used };
+		};
+		expect(await seen('two')).toEqual({ deviceName: 'Home NAS', used: true });
+		expect(await seen(null)).toEqual(await seen('two'));
+	});
+
+	it('can be taken back while they wait, and then share nothing', async () => {
+		await shares.holdInvite((await shares.claimDeviceInvite(await invite()))!, 'two');
+		const [{ id }] = await shares.listOpenDeviceInvites('owner');
+		expect(await shares.cancelDeviceInvite(id, 'one')).toBe(false);
+		expect(await shares.cancelDeviceInvite(id, 'owner')).toBe(true);
+		expect(await shares.heldInviteFrom('two')).toBeNull();
+		await shares.shareHeldInvite('two');
+		expect(await sharedWith()).toEqual([]);
+	});
+
 	it('take every key of an account away, and only its own', async () => {
 		const { revokeKeys } = await import('#lib/server/account/revoke-keys.ts');
 		await client.query(
 			`INSERT INTO api_keys (id, user_id, name, key_hash) VALUES (51, 'one', 'Laptop', 'y')`
 		);
+		await client.query(`INSERT INTO profiles (id, user_id) VALUES (1, 'owner'), (2, 'one')`);
+		await client.query(
+			`INSERT INTO mcp_oauth_codes (code_hash, user_id, profile_id, scope, read_scope, name,
+				client_id, redirect_uri, code_challenge, expires_at)
+			 SELECT user_id, user_id, id, 'read', 'all', 'App', 'app', 'https://app.example.com', 'c',
+				now() + interval '5 minutes' FROM profiles`
+		);
 		expect(await revokeKeys('owner')).toEqual([DEVICE]);
+		const codes = await client.query('SELECT user_id FROM mcp_oauth_codes');
+		expect(codes.rows).toEqual([{ user_id: 'one' }]);
 		const left = await client.query('SELECT id FROM api_keys WHERE NOT revoked');
 		expect(left.rows).toEqual([{ id: 51 }]);
 	});

@@ -35,6 +35,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'device_shares',
 		'import_logs',
 		'mcp_keys',
+		'mcp_oauth_codes',
 		'notifications',
 		'profiles',
 		'search_tasks',
@@ -111,6 +112,7 @@ describe('suspendAccount', () => {
 		expect(touched).toEqual([
 			'delete:sessions',
 			'update:api_keys',
+			'delete:mcp_oauth_codes',
 			'update:mcp_keys',
 			'delete:device_shares',
 			'delete:credential_shares',

@@ -6,12 +6,14 @@
  * either. So it is sign-ups that stop, before the mail does (SEC-110), and the
  * operator hears of it at half the number and again when it is reached.
  *
- * `SJS_SIGNUPS_PER_DAY` sets the number.
+ * `SJS_SIGNUPS_PER_DAY` sets the number. Confirmation links asked for again have
+ * as many of their own, so the two come to at most twice that in mails.
  */
 
 import { APIError } from 'better-auth/api';
 import { sendOpsNotice } from '#lib/server/ops/notify.ts';
 import {
+	confirmResendsRateLimiter,
 	SIGNUPS_PER_DAY,
 	signupNoticeRateLimiter,
 	signupsHalfwayRateLimiter,
@@ -36,6 +38,24 @@ export async function takeSignupPlace(): Promise<boolean> {
 export async function requireSignupPlace(): Promise<void> {
 	if (await takeSignupPlace()) return;
 	throw new APIError('TOO_MANY_REQUESTS', { message: SIGNUPS_FULL_MESSAGE });
+}
+
+/**
+ * Send another confirmation link, when the day has room for one. A mail that was
+ * not sent, because its address had too many, leaves the room as it was: otherwise
+ * asking again and again for one account would use it up for everybody.
+ */
+export async function sendWithinResends(
+	send: () => Promise<{ skipped?: boolean } | object | undefined>
+): Promise<void> {
+	if (!(await confirmResendsRateLimiter.consumeKey(EVERYONE))) {
+		console.warn('[auth] No confirmation link sent again: the number for a day is used up');
+		return;
+	}
+	const sent = await send();
+	if (sent && 'skipped' in sent && sent.skipped) {
+		await confirmResendsRateLimiter.giveBack(EVERYONE);
+	}
 }
 
 /** Once a day for each of the two. Never in the way of the sign-up itself. */

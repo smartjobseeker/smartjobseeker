@@ -444,7 +444,18 @@ export const signupsRateLimiter = new RateLimiter({
 	refillRate: SIGNUPS_PER_DAY / 86400
 });
 
-/** Half of that, to tell the operator before sign-ups are refused. */
+/**
+ * Further confirmation links, for the whole service. As many as sign-ups, and
+ * counted apart: anyone can ask for one without signing in, and that must not
+ * use up the sign-ups.
+ */
+export const confirmResendsRateLimiter = new RateLimiter({
+	name: 'confirm_resends',
+	maxTokens: SIGNUPS_PER_DAY,
+	refillRate: SIGNUPS_PER_DAY / 86400
+});
+
+/** Half of the sign-ups, to tell the operator before sign-ups are refused. */
 export const signupsHalfwayRateLimiter = new RateLimiter({
 	name: 'signups_halfway',
 	maxTokens: Math.ceil(SIGNUPS_PER_DAY / 2),

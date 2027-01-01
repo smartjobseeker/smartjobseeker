@@ -26,6 +26,8 @@ const mockLimit = vi.fn();
 const mockTerms = vi.fn();
 
 vi.mock('#lib/server/auth/signup-gate.ts', () => ({
+	ADDRESS_TOO_LONG: 'too long',
+	addressTooLong: (email: string) => email.length > 254,
 	claimMailbox: (...a: unknown[]) => mockMailbox(...a),
 	tellMailbox: (...a: unknown[]) => mockTell(...a)
 }));
@@ -111,8 +113,15 @@ describe('a new account from a device invite', () => {
 	});
 
 	it('puts the link back when the account could not be made', async () => {
-		mockCreate.mockRejectedValue(new Error('Could not create the account'));
-		expect(await submit()).toMatchObject({ status: 400 });
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		mockCreate.mockRejectedValue(new Error('value too long for type character varying(255)'));
+		expect(await submit()).toEqual(
+			expect.objectContaining({
+				status: 400,
+				data: { error: 'The account could not be made. Please try again.' }
+			})
+		);
+		error.mockRestore();
 		expect(putBack).toHaveBeenCalledTimes(1);
 		expect(mockHold).not.toHaveBeenCalled();
 	});
@@ -142,7 +151,15 @@ describe('a new account from a device invite', () => {
 		expect(mockHash).toHaveBeenCalledOnce();
 		expect(mockTell).toHaveBeenCalledWith(holder, 'alex+two@acme.io', { fromInvite: true });
 		expect(mockCreate).not.toHaveBeenCalled();
-		expect(mockHold).not.toHaveBeenCalled();
+		// Its sender sees an invite that waits, as they do for a new account.
+		expect(mockHold).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 3 }), null);
+	});
+
+	it('refuses an address that is too long before it looks anything up', async () => {
+		const email = `${'a'.repeat(300)}@acme.io`;
+		expect(await submit({ email })).toMatchObject({ status: 400, data: { error: 'too long' } });
+		expect(mockMailbox).not.toHaveBeenCalled();
+		expect(mockClaim).not.toHaveBeenCalled();
 	});
 
 	it('makes nothing once the sign-ups of the day are used up, and keeps the link', async () => {

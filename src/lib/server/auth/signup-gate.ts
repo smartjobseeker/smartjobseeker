@@ -139,6 +139,11 @@ export async function guardSignup(ctx: SignupGateContext): Promise<void> {
 const MAX_NAME_CHARS = 100;
 /** What a mail server takes at most. */
 const MAX_ADDRESS_CHARS = 254;
+export const ADDRESS_TOO_LONG = 'That email address is too long.';
+
+export function addressTooLong(email: string): boolean {
+	return email.length > MAX_ADDRESS_CHARS;
+}
 
 /**
  * Hold what somebody types about themselves to what their row can take, before
@@ -153,8 +158,8 @@ export function guardUserFields(body: Record<string, unknown> | null | undefined
 			message: `Please use a name of at most ${MAX_NAME_CHARS} characters.`
 		});
 	}
-	if (typeof email === 'string' && email.length > MAX_ADDRESS_CHARS) {
-		throw new APIError('BAD_REQUEST', { message: 'That email address is too long.' });
+	if (typeof email === 'string' && addressTooLong(email)) {
+		throw new APIError('BAD_REQUEST', { message: ADDRESS_TOO_LONG });
 	}
 	if (image) throw new APIError('BAD_REQUEST', { message: 'A picture cannot be set here.' });
 }

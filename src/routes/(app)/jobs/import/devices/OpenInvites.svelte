@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Invite links the user made that nobody has used yet (SEC-043).
+	// Invite links the user made that have given nobody access yet (SEC-043).
 	import type { PageData } from './$types';
 	import { refreshAll } from '$app/navigation';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
@@ -48,6 +48,7 @@
 						<p class="truncate font-medium text-[var(--dash-text)]">{invite.deviceName}</p>
 						<p class="text-xs text-[var(--dash-text-muted)]">
 							{#if invite.createdAt}Made {formatDate(invite.createdAt)} &middot;
+							{/if}{#if invite.used}Used, waiting for them to confirm their address &middot;
 							{/if}Expires {formatDate(invite.expiresAt)}
 						</p>
 					</div>

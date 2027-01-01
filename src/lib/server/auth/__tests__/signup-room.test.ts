@@ -5,11 +5,16 @@ const mocks = vi.hoisted(() => ({
 	room: true,
 	calm: true,
 	told: new Set<string>(),
-	notice: vi.fn()
+	notice: vi.fn(),
+	resends: 2
 }));
 vi.mock('#lib/server/ops/notify.ts', () => ({ sendOpsNotice: mocks.notice }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	SIGNUPS_PER_DAY: 100,
+	confirmResendsRateLimiter: {
+		consumeKey: async () => mocks.resends > 0 && !!mocks.resends--,
+		giveBack: async () => void mocks.resends++
+	},
 	signupsRateLimiter: { consumeKey: async () => mocks.room },
 	signupsHalfwayRateLimiter: { consumeKey: async () => mocks.calm },
 	signupNoticeRateLimiter: {
@@ -17,10 +22,11 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	}
 }));
 
-const { requireSignupPlace, takeSignupPlace } = await import('../signup-room.ts');
+const { requireSignupPlace, sendWithinResends, takeSignupPlace } =
+	await import('../signup-room.ts');
 
 beforeEach(() => {
-	Object.assign(mocks, { room: true, calm: true });
+	Object.assign(mocks, { room: true, calm: true, resends: 2 });
 	mocks.told.clear();
 	mocks.notice.mockReset().mockResolvedValue(undefined);
 });
@@ -51,5 +57,20 @@ describe('takeSignupPlace', () => {
 		expect(await takeSignupPlace()).toBe(true);
 		await vi.waitFor(() => expect(error).toHaveBeenCalled());
 		error.mockRestore();
+	});
+});
+
+describe('sendWithinResends', () => {
+	it('sends as many as the day has room for', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const send = vi.fn(async () => ({ id: 'sent' }));
+		for (let i = 0; i < 3; i++) await sendWithinResends(send);
+		expect(send).toHaveBeenCalledTimes(2);
+		warn.mockRestore();
+	});
+
+	it('keeps the room when nothing was sent, so one address cannot use it up', async () => {
+		for (let i = 0; i < 5; i++) await sendWithinResends(async () => ({ skipped: true }));
+		expect(mocks.resends).toBe(2);
 	});
 });

@@ -74,6 +74,7 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	signupOwnDomainsRateLimiter: { consumeKey: mocks.allowOwnDomains },
 	SIGNUPS_PER_DAY: 100,
 	signupsRateLimiter: { consumeKey: mocks.allowSignup },
+	confirmResendsRateLimiter: { consumeKey: async () => true, giveBack: async () => {} },
 	signupsHalfwayRateLimiter: { consumeKey: async () => true },
 	signupNoticeRateLimiter: { consumeKey: async () => false }
 }));
@@ -436,14 +437,14 @@ describe('the number of sign-ups for a day', () => {
 		expect(mocks.sendEmail).not.toHaveBeenCalled();
 	});
 
-	it('counts another link too, and still sends it', async () => {
+	it('is not touched by asking for another link', async () => {
 		await signUp('alex@acme.io');
 		await mailedToken('verification', 'alex@acme.io');
 		mocks.allowSignup.mockClear().mockResolvedValue(false);
 		mocks.sendEmail.mockClear();
 		await post('/send-verification-email', { email: 'alex@acme.io' });
 		await mailedToken('verification', 'alex@acme.io');
-		expect(mocks.allowSignup).toHaveBeenCalledOnce();
+		expect(mocks.allowSignup).not.toHaveBeenCalled();
 	});
 });
 

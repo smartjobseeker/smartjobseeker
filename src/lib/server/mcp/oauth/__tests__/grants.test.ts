@@ -223,6 +223,20 @@ describe('a code', () => {
 		expect(await allow()).toBeNull();
 	});
 
+	// Revoking an account's keys deletes its codes first (account/revoke-keys.ts).
+	it('gives nothing when it is taken away while it is traded', async () => {
+		const code = (await allow())!;
+		const { dbDirect } = (await import('#lib/server/db/index.ts')) as unknown as {
+			dbDirect: { transaction: (run: (tx: unknown) => unknown) => unknown };
+		};
+		const transaction = vi.spyOn(dbDirect, 'transaction').mockImplementationOnce((run) => {
+			tables.mcp_oauth_codes = [];
+			return run(dbDirect);
+		});
+		expect(await redeem(code)).toBeNull();
+		expect(transaction).toHaveBeenCalledOnce();
+	});
+
 	it('leaves nothing readable in the database', async () => {
 		const code = (await allow())!;
 		const tokens = (await redeem(code))!;

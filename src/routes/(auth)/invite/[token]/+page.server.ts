@@ -10,7 +10,12 @@ import {
 import { createOrLinkAccount, hashPassword } from '#lib/server/auth/invite-account.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { isAddress } from '#lib/server/email/mailbox.ts';
-import { claimMailbox, tellMailbox } from '#lib/server/auth/signup-gate.ts';
+import {
+	ADDRESS_TOO_LONG,
+	addressTooLong,
+	claimMailbox,
+	tellMailbox
+} from '#lib/server/auth/signup-gate.ts';
 import { SIGNUPS_FULL_MESSAGE, takeSignupPlace } from '#lib/server/auth/signup-room.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
@@ -65,6 +70,8 @@ export const actions: Actions = {
 		if (!isAddress(email)) {
 			return fail(400, { error: 'A valid email is required' });
 		}
+		// Before anything is looked up, as on the sign-up page (SEC-118).
+		if (addressTooLong(email)) return fail(400, { error: ADDRESS_TOO_LONG });
 		if (!password || password.length < 8) {
 			return fail(400, { error: 'Password must be at least 8 characters' });
 		}
@@ -132,6 +139,7 @@ export const actions: Actions = {
 		// one who reads its mail (SEC-119).
 		if (mailbox.holder) {
 			await hashPassword(password);
+			await holdInvite(claimed, null);
 			tellMailbox(mailbox.holder, email, { fromInvite: true });
 			redirect(302, '/login?invited=1');
 		}
@@ -141,8 +149,9 @@ export const actions: Actions = {
 			({ userId } = await createOrLinkAccount({ email, password }));
 		} catch (e: unknown) {
 			await claimed.putBack();
-			const message = e instanceof Error ? e.message : 'Failed to create account';
-			return fail(400, { error: message });
+			// What went wrong can tell more about the address than this page may say.
+			console.error('[invite] Failed to create an account from a device invite:', e);
+			return fail(400, { error: 'The account could not be made. Please try again.' });
 		}
 
 		await recordTermsAcceptance(userId);

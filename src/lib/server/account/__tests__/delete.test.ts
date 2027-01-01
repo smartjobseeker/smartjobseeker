@@ -56,6 +56,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'feedback_replies',
 		'import_logs',
 		'mcp_keys',
+		'mcp_oauth_codes',
 		'notifications',
 		'profiles',
 		'purchase_withdrawals',

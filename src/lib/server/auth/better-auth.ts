@@ -23,7 +23,7 @@ import { dropDevices, revokeKeys } from '#lib/server/account/revoke-keys.ts';
 import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
 import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
 import { confirmPath, tokenClaims } from '#lib/server/auth/confirm-link.ts';
-import { takeSignupPlace } from '#lib/server/auth/signup-room.ts';
+import { sendWithinResends } from '#lib/server/auth/signup-room.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { CONFIRM_HEADER } from '#lib/confirm-address.ts';
 import {
@@ -289,6 +289,7 @@ export const auth = betterAuth({
 		customRules: {
 			'/sign-in/email': { window: 60, max: 10 },
 			'/sign-up/email': { window: 60, max: 5 },
+			'/send-verification-email': { window: 60, max: 3 },
 			'/request-password-reset': { window: 60, max: 3 },
 			'/reset-password': { window: 60, max: 5 },
 			'/change-password': { window: 60, max: 5 },
@@ -325,17 +326,15 @@ export const auth = betterAuth({
 		sendVerificationEmail: async ({ user, url, token }, request) => {
 			// An invite that was taken up proved the mailbox already (signup-mail.ts).
 			if (signupMailHeld()) return;
-			// Another link needs no session, so it takes from the same number as a
-			// sign-up. It is never refused for it: sign-ups are.
-			if (request && new URL(request.url).pathname.endsWith('/send-verification-email')) {
-				await takeSignupPlace();
-			}
 			const stored = await db.query.users.findFirst({
 				where: eq(users.id, user.id),
 				columns: { email: true }
 			});
 			const link = appLink(confirmPath(token, new URL(url).searchParams.get('callbackURL')));
-			await sendEmail(verificationMail(user, link, stored?.email ?? null));
+			const send = () => sendEmail(verificationMail(user, link, stored?.email ?? null));
+			// Anyone can ask for another link, without a session.
+			const again = request && new URL(request.url).pathname.endsWith('/send-verification-email');
+			await (again ? sendWithinResends(send) : send());
 			// And a word to the address being left, which otherwise hears nothing.
 			const notice = emailChangeNotice(user, stored?.email ?? null);
 			if (notice) {
