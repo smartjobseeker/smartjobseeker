@@ -82,6 +82,9 @@ describe('the status track of an application', () => {
 		expect(appliedOn()).toBe('2026-01-05');
 
 		await press(panel, 'Not sent yet after all');
+		await panel.getByText('removes the day you applied, Jan 5, 2026').waitFor();
+		expect(appliedOn()).toBe('2026-01-05');
+		await press(panel, 'Not sent yet');
 		expect(appliedOn()).toBe('none');
 		await press(await at('Preparing'), 'Done');
 	});

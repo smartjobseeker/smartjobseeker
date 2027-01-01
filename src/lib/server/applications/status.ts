@@ -318,6 +318,8 @@ export async function writeApplicationStatus(
 		 * says it themselves: an undo could not put the date back.
 		 */
 		clearAppliedDate?: boolean;
+		/** Today on the applicant's own clock, where it is known. The applied date is that day. */
+		today?: string;
 	} & SendOptions = {}
 ): Promise<StatusWriteResult | null> {
 	const existing = await db.query.applications.findFirst({
@@ -349,10 +351,11 @@ export async function writeApplicationStatus(
 	// Only ever fills a blank: a date the applicant typed is theirs, and a later
 	// stage change is not evidence it was wrong.
 	//
-	// `today()` rather than the Date: the column is a Drizzle `date()` in string
+	// A day rather than the Date: the column is a Drizzle `date()` in string
 	// mode, so a Date object is serialized by the driver in the server's local
 	// timezone and can land a day either side of the one meant.
-	const appliedDateSet = !existing.application_sent_date && saysSent(after) ? today() : null;
+	const appliedDateSet =
+		!existing.application_sent_date && saysSent(after) ? (opts.today ?? today()) : null;
 
 	// Only for a move to it: a note on one that was at Preparing, or that has no
 	// stage at all, says nothing about the day.

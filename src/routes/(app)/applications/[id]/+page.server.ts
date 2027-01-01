@@ -13,6 +13,7 @@ import {
 } from '#lib/server/applications/status.ts';
 import { parseRounds, sameRounds, type InterviewRound } from '#lib/application-status.ts';
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
+import { postedToday } from '#lib/application-records.ts';
 import { snoozeError } from '#lib/application-snooze.ts';
 import { addNoteEntry } from '#lib/server/applications/note-entry.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
@@ -94,7 +95,11 @@ export const actions: Actions = {
 			// The editor is the one caller that may still be correcting the entry
 			// the New Application form made a minute ago, rather than recording a
 			// move — see the option's own note.
-			{ collapseInitialEntry: true, clearAppliedDate: true }
+			{
+				collapseInitialEntry: true,
+				clearAppliedDate: true,
+				today: postedToday(formData.get('today'))
+			}
 		);
 		if (!written) return fail(404, { error: 'Application not found' });
 
