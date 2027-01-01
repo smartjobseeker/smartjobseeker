@@ -6,12 +6,17 @@
  * recorded, so what the applicant picked is kept here rather than in them.
  */
 import { untrack } from 'svelte';
+import type { ActionResult } from '$app/forms';
 import { exportKey, type DocType } from '#lib/utils/profile-doc-url.ts';
 import { DEFAULT_TEMPLATE_ID } from '#lib/resume-templates.ts';
 import { BASE_LOCALE } from '#lib/resume-translations.ts';
+import { applyInPlace } from '../../../components/form-answer';
 import type { DocumentForJobData } from './document-for-job';
 
 export type DocumentChoice = ReturnType<typeof documentChoice>;
+
+/** Shows by the form why it did not save. Called with '' while there is nothing to say. */
+type Say = (problem: string) => void;
 
 export function documentChoice(
 	props: () => Pick<
@@ -125,9 +130,12 @@ export function documentChoice(
 	);
 
 	/** Back to nothing recorded, and the picker back to where it opens. */
-	function handleClear() {
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+	function handleClear(say: Say) {
+		say('');
+		return async ({ result }: { result: ActionResult }) => {
+			const problem = await applyInPlace(result);
+			say(problem);
+			if (problem) return;
 			chosenSlug = null;
 			templateSlug = DEFAULT_TEMPLATE_ID;
 			localeCode = BASE_LOCALE;
@@ -135,33 +143,29 @@ export function documentChoice(
 		};
 	}
 
-	function handleMakePdf() {
+	function handleMakePdf(say: Say) {
 		makingPdf = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		say('');
+		return async ({ result }: { result: ActionResult }) => {
+			say(await applyInPlace(result, "The PDF couldn't be made. Try again in a moment."));
 			makingPdf = false;
 		};
 	}
 
-	function handleCvSubmit() {
+	function handleCvSubmit(say: Say) {
 		saving = true;
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
-			await update();
+		say('');
+		return async ({ result }: { result: ActionResult }) => {
+			const problem = await applyInPlace(result);
 			saving = false;
-			if (result.type === 'success') {
-				picking = false;
-				chosenSlug = null;
-				cvSaved = true;
-				setTimeout(() => {
-					cvSaved = false;
-				}, 2000);
-			}
+			say(problem);
+			if (problem) return;
+			picking = false;
+			chosenSlug = null;
+			cvSaved = true;
+			setTimeout(() => {
+				cvSaved = false;
+			}, 2000);
 		};
 	}
 

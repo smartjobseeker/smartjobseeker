@@ -2,9 +2,19 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { WordingState } from '#lib/field-variants.ts';
 import type { ItemGroup } from '#lib/tailoring.ts';
+import { exportKey } from '#lib/utils/profile-doc-url.ts';
 import type { DocumentForJobProps } from './document-for-job';
 
-vi.mock('$app/forms', () => ({ enhance: () => ({ destroy: () => {} }) }));
+/** What each form does when it is submitted, as `use:enhance` is given it. */
+type Submit = (event: object) => (answer: { result: object }) => Promise<void>;
+const submits = new Map<HTMLFormElement | null, Submit>();
+vi.mock('$app/forms', () => ({
+	enhance: (form: HTMLFormElement, submit: Submit) => {
+		submits.set(form, submit);
+		return { destroy: () => {} };
+	},
+	applyAction: async () => {}
+}));
 // The form for a word keeps itself in view, which jsdom cannot measure.
 vi.stubGlobal(
 	'ResizeObserver',
@@ -16,7 +26,7 @@ vi.stubGlobal(
 );
 
 const invalidateAll = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock('$app/navigation', () => ({ invalidateAll }));
+vi.mock('$app/navigation', () => ({ invalidateAll, refreshAll: async () => {} }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/') } }));
 
 const { default: DocumentForJob } = await import('./DocumentForJob.svelte');
@@ -300,6 +310,59 @@ describe('what the page leads with', () => {
 		await fireEvent.click(options());
 		expect(screen.queryByRole('button', { name: 'Clear this record' })).toBeNull();
 		expect(screen.getByRole('button', { name: 'Delete the tailored version' })).toBeTruthy();
+	});
+});
+
+describe('a save that did not work', () => {
+	const OWN = { tailored: TAILORED, app: { cv_type_sent: 'resume', cv_version_sent: 'app-25' } };
+	const GENERAL = { app: { cv_type_sent: 'resume', cv_version_sent: 'backend' } };
+	const button = (name: string | RegExp) => screen.getByRole('button', { name });
+	/** Submits the form of this button, and answers it. */
+	async function answer(name: string | RegExp, result: object) {
+		const form = button(name).closest('form');
+		await submits.get(form)!({ formData: new FormData(form!) })({ result });
+	}
+	const refused = { type: 'failure', status: 400, data: { error: 'Not now.' } };
+
+	test.each<[string, Partial<DocumentForJobProps>, string[], string | RegExp]>([
+		['how it goes out', OWN, ['Options'], /^Save/],
+		['keeping it as a general version', OWN, ['Options'], 'Keep as a general version'],
+		['deleting it', OWN, ['Options', 'Delete the tailored version'], 'Delete it'],
+		['clearing the record', GENERAL, ['Options', 'Clear this record'], 'Clear'],
+		['another version', GENERAL, ['Use another version'], 'Frontend Engineer'],
+		['the tailored one again', { ...OWN, ...GENERAL }, [], 'Back to the tailored resume'],
+		['its PDF', GENERAL, [], 'Make the PDF'],
+		[
+			'its PDF again',
+			{ ...GENERAL, pdfKeys: [exportKey('resume', 'backend', null, null)] },
+			['Options'],
+			'Regenerate the PDF'
+		]
+	])('says so and can be tried again: %s', async (_, props, clicks, submit) => {
+		mount(props);
+		for (const name of clicks) await fireEvent.click(button(name));
+		await answer(submit, refused);
+		expect((await screen.findByRole('alert')).textContent).toBe('Not now.');
+		expect(button(submit)).toBeTruthy();
+	});
+
+	test('closes the options only when it did', async () => {
+		mount(OWN);
+		await fireEvent.click(options());
+		await fireEvent.click(button('Delete the tailored version'));
+		await answer('Delete it', refused);
+		await screen.findByRole('alert');
+		await answer('Delete it', { type: 'success', status: 200 });
+		await vi.waitFor(() => expect(options().getAttribute('aria-expanded')).toBe('false'));
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	test('is forgotten once something else is saved', async () => {
+		const { rerender } = mount(GENERAL);
+		await answer('Make the PDF', { type: 'error', error: { message: 'Failed to fetch' } });
+		expect((await screen.findByRole('alert')).textContent).toMatch(/PDF couldn't be made/);
+		await rerender({ app: { ...GENERAL.app, cv_template_sent: 'citrus' } });
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 });
 

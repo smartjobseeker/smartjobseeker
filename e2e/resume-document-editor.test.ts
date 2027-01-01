@@ -125,6 +125,41 @@ describe('changing the document for this job', () => {
 		await byKey(b.page, skill, true).waitFor({ state: 'visible' });
 	});
 
+	// SvelteKit takes every saved form for a page load, and moves the focus to the top.
+	it('stays where you are while a change is saved', async () => {
+		const skill = await b.page
+			.locator('[data-switch^="tech_skill:"][aria-pressed="true"]')
+			.first()
+			.getAttribute('data-switch');
+		const saved = async (on: boolean) => {
+			await byKey(b.page, skill, on).waitFor({ state: 'visible' });
+			await b.page.locator('[data-pending]').waitFor({ state: 'detached' });
+		};
+		await byKey(b.page, skill, true).focus();
+		await b.page.keyboard.press('Enter');
+		await saved(false);
+		const focused = b.page.locator(':focus');
+		expect(await focused.getAttribute('data-switch')).toBe(skill);
+
+		// Typing begun before a save is done goes on, and is still there.
+		let answer = () => {};
+		const held = new Promise<void>((resolve) => (answer = resolve));
+		await b.page.route(/setItemState/, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await b.page.keyboard.press('Enter');
+		await summaryField().click();
+		await typing().fill('Written meanwhile');
+		answer();
+		await saved(true);
+		await b.page.unroute(/setItemState/);
+		await b.page.keyboard.type(', and after.');
+		expect((await typing().innerText()).trim()).toBe('Written meanwhile, and after.');
+		await b.page.keyboard.press('Escape');
+		await typing().waitFor({ state: 'detached' });
+	});
+
 	it('hides and shows a contact detail', async () => {
 		const contact = await b.page
 			.locator('[data-switch^="contact:"][aria-pressed="true"]')

@@ -6,6 +6,7 @@
  *
  * Call it while a component sets up.
  */
+import type { ActionResult } from '$app/forms';
 import { invalidateAll } from '$app/navigation';
 import { page } from '$app/state';
 import {
@@ -13,6 +14,7 @@ import {
 	type TailoringOutcome,
 	type TailoringRun as RunReport
 } from '#lib/tailoring/run.ts';
+import { applyInPlace } from '../../../components/form-answer';
 
 const POLL_MS = 2_000;
 
@@ -69,20 +71,14 @@ export function tailoringRun(
 	function track() {
 		submitting = true;
 		watched = null;
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string };
-			update: () => Promise<void>;
-		}) => {
+		return async ({ result }: { result: ActionResult }) => {
 			if (result.type === 'error') {
 				// The connection went, or the server did. If the run did not, the
 				// page finds it still going and waits for it.
 				watched = { error: "Tailoring didn't work. Try again." };
 				await invalidateAll();
 			} else {
-				await update();
+				await applyInPlace(result);
 				// A refusal reloads nothing by itself, and it can be that one is going.
 				if (result.type === 'failure') await invalidateAll();
 			}

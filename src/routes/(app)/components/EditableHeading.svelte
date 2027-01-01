@@ -16,7 +16,8 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faPencil } from '@fortawesome/free-solid-svg-icons';
 	import AutoGrowTextarea from '#lib/components/AutoGrowTextarea.svelte';
-	import { refreshAfterSave, saveProblem } from './text-editor';
+	import { saveProblem } from './form-answer';
+	import { refreshAfterSave } from './text-editor';
 
 	interface Props {
 		/** What is stored, which is what the field opens with. */

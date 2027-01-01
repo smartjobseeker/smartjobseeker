@@ -19,7 +19,7 @@
 	 * `removeSkillWord` and `setWording`.
 	 */
 	import { tick, untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type ActionResult } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 	import type { ComponentProps } from 'svelte';
@@ -35,6 +35,7 @@
 	import type { ItemGroup, ItemRow, SkillWordRow } from '#lib/tailoring.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
 	import { OVERRIDE_ENTITIES } from '#lib/version-overrides.ts';
+	import { applyInPlace } from '../../../components/form-answer';
 	import AddSkillWord from './AddSkillWord.svelte';
 	import JobWording from './JobWording.svelte';
 
@@ -351,20 +352,8 @@
 		form?.requestSubmit();
 	}
 	const saving = () => {
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string; data?: Record<string, unknown> };
-			update: (opts?: { reset?: boolean }) => Promise<void>;
-		}) => {
-			await update({ reset: false });
-			if (result.type !== 'success') {
-				failed =
-					typeof result.data?.error === 'string'
-						? result.data.error
-						: "That didn't save. Try again.";
-			}
+		return async ({ result }: { result: ActionResult }) => {
+			failed = await applyInPlace(result);
 			pending = null;
 		};
 	};

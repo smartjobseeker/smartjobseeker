@@ -4,6 +4,7 @@
 	import { faCircleNotch, faPlus } from '@fortawesome/free-solid-svg-icons';
 	import { clickOutside, keepInView } from '#lib/actions/popover.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
+	import { applyInPlace } from '../../../components/form-answer';
 
 	/**
 	 * A word this job asks for that they have under another name, and the way to
@@ -56,7 +57,7 @@
 
 	let open = $state(false);
 	let saving = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state('');
 	let categoryId = $state('');
 	/** The skill it goes in front of, as an option value; '' is the end. */
 	let beforeId = $state('');
@@ -91,7 +92,7 @@
 	function toggle() {
 		open = !open;
 		if (!open) return;
-		error = null;
+		error = '';
 		const home = groups.find((g) => g.skills.some((s) => s.id === anchor))?.id;
 		const start = home ?? suggested;
 		categoryId = String(groups.find((g) => g.id === start)?.id ?? groups[0]?.id ?? '');
@@ -129,16 +130,11 @@
 			use:keepInView
 			use:enhance={() => {
 				saving = true;
-				error = null;
-				return async ({ result, update }) => {
+				error = '';
+				return async ({ result }) => {
+					error = await applyInPlace(result);
 					saving = false;
-					if (result.type === 'failure') {
-						error =
-							(result.data as { error?: string } | undefined)?.error ?? "Couldn't save the word.";
-						return;
-					}
-					open = false;
-					await update({ reset: false });
+					if (!error) open = false;
 				};
 			}}
 			class="absolute top-full left-0 z-50 mt-1 w-64 space-y-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-3 text-left shadow-lg"
@@ -199,7 +195,7 @@
 			{/if}
 
 			{#if error}
-				<p class="text-[10px] text-[var(--dash-error)]">{error}</p>
+				<p role="alert" class="text-[10px] text-[var(--dash-error)]">{error}</p>
 			{/if}
 
 			<div class="flex items-center justify-end gap-1.5 pt-1">

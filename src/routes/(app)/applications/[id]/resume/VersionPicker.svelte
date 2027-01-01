@@ -101,6 +101,8 @@
 			app.cv_type_sent !== docType
 	);
 
+	let problem = $state('');
+
 	/**
 	 * Where to look at a candidate document before committing to it.
 	 *
@@ -137,7 +139,11 @@
 		you're sending.
 	</p>
 {/if}
-<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
+<form
+	method="POST"
+	action="?/setCvSent"
+	use:enhance={() => handleCvSubmit((text) => (problem = text))}
+>
 	<input type="hidden" name="cv_type_sent" value={docType} />
 	<PresentationControls {choice} {templates} {availableLocales} />
 	{#if asOther}
@@ -207,4 +213,7 @@
 			</button>
 		{/if}
 	</div>
+	{#if problem}
+		<p role="alert" class="mt-2 text-xs text-[var(--dash-error)]">{problem}</p>
+	{/if}
 </form>

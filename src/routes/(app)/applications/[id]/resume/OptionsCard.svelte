@@ -7,7 +7,7 @@
 	 * The host page must expose `setCvSent`, `clearCvSent`, `generatePdfs`,
 	 * `promoteTailored` and `discardTailored`.
 	 */
-	import { enhance } from '$app/forms';
+	import { enhance, type ActionResult } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import {
 		faBoxArchive,
@@ -18,6 +18,7 @@
 	} from '@fortawesome/free-solid-svg-icons';
 	import { BASE_LOCALE } from '#lib/resume-translations.ts';
 	import Card from '../../../components/Card.svelte';
+	import { applyInPlace } from '../../../components/form-answer';
 	import DocTypeSwitch from './DocTypeSwitch.svelte';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
 	import type { DocumentForJobData } from './document-for-job';
@@ -78,12 +79,21 @@
 	 */
 	let confirming = $state<'delete' | 'clear' | null>(null);
 
+	let problem = $state('');
+	const say = (text: string) => (problem = text);
+	function ask(about: typeof confirming) {
+		confirming = about;
+		say('');
+	}
+
 	/** Either one changes which version there is, so the options are done with. */
 	function closing() {
 		working = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		say('');
+		return async ({ result }: { result: ActionResult }) => {
+			say(await applyInPlace(result));
 			working = false;
+			if (problem) return;
 			confirming = null;
 			choice.cancelPicking();
 		};
@@ -122,7 +132,7 @@
 		{#if app.cv_version_sent && recordedHasPdf}
 			<!-- Every change made here prints it again by itself. This is for what
 			     changed elsewhere: a template edited, a translation corrected. -->
-			<form method="POST" action="?/generatePdfs" use:enhance={handleMakePdf}>
+			<form method="POST" action="?/generatePdfs" use:enhance={() => handleMakePdf(say)}>
 				<button
 					type="submit"
 					disabled={makingPdf}
@@ -152,7 +162,7 @@
 			</form>
 			<button
 				type="button"
-				onclick={() => (confirming = 'delete')}
+				onclick={() => ask('delete')}
 				disabled={working}
 				class="{action} hover:text-[var(--dash-error)]"
 			>
@@ -162,7 +172,7 @@
 		{:else if recorded}
 			<button
 				type="button"
-				onclick={() => (confirming = 'clear')}
+				onclick={() => ask('clear')}
 				title="Forget what was recorded here"
 				class="{action} hover:text-[var(--dash-error)]"
 			>
@@ -185,7 +195,7 @@
 			<form
 				method="POST"
 				action={deleting ? '?/discardTailored' : '?/clearCvSent'}
-				use:enhance={() => (deleting ? closing() : handleClear())}
+				use:enhance={() => (deleting ? closing() : handleClear(say))}
 			>
 				<button
 					type="submit"
@@ -197,11 +207,14 @@
 			</form>
 			<button
 				type="button"
-				onclick={() => (confirming = null)}
+				onclick={() => ask(null)}
 				class="text-xs text-[var(--dash-text-secondary)] hover:underline"
 			>
 				Never mind
 			</button>
 		</div>
+	{/if}
+	{#if problem}
+		<p role="alert" class="mt-2 text-xs text-[var(--dash-error)]">{problem}</p>
 	{/if}
 </Card>

@@ -1,9 +1,10 @@
-import { deserialize, type ActionResult } from '$app/forms';
+import { deserialize } from '$app/forms';
 import { refreshAll } from '$app/navigation';
 import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 import type { VersionMark } from '#lib/texts/text-marks.ts';
 import { type AssistantRequest, assistantRequest } from '#lib/texts/assistant-requests.ts';
 import { askAssistant, openAssistant } from './agent-chat-state.svelte';
+import { saveProblem } from './form-answer';
 
 /**
  * What the page of a text gives its timeline (ConversationTimeline): saving,
@@ -39,12 +40,6 @@ export interface TextEditorOptions {
 
 /** A step the server refused for what the text looks like now, which the page may not show yet. */
 class OutOfDateError extends Error {}
-
-/** Why a form action did not save, for the user: what it said, or that it didn't work. */
-export function saveProblem(result: ActionResult | null): string {
-	const reason = result?.type === 'failure' ? result.data?.error : null;
-	return typeof reason === 'string' ? reason : "That change couldn't be saved. Please try again.";
-}
 
 export function textEditor(options: TextEditorOptions) {
 	const { ensureExists = async () => options.id() } = options;

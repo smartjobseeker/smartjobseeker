@@ -4,14 +4,16 @@ import type { WordingState } from '#lib/field-variants.ts';
 
 // What reaches the action is the form's fields, asserted here; the answer is
 // handed to the callback the way the framework does.
-type Submitted = () => (event: { result: object; update: () => Promise<void> }) => Promise<void>;
+type Submitted = () => (event: { result: object }) => Promise<void>;
 let submitted: Submitted;
 vi.mock('$app/forms', () => ({
 	enhance: (_form: HTMLFormElement, callback: Submitted) => {
 		submitted = callback;
 		return { destroy: () => {} };
-	}
+	},
+	applyAction: async () => {}
 }));
+vi.mock('$app/navigation', () => ({ refreshAll: async () => {} }));
 
 const { default: JobWording } = await import('./JobWording.svelte');
 
@@ -181,10 +183,17 @@ describe('JobWording', () => {
 	test('keeps what was typed when it could not be saved', async () => {
 		mount();
 		await type('Python Tech Lead');
-		const answer = submitted();
-		await answer({ result: { type: 'failure', data: { error: 'No.' } }, update: async () => {} });
+		await submitted()({ result: { type: 'failure', data: { error: 'No.' } } });
 		expect(screen.getByRole('alert').textContent).toBe('No.');
 		expect(text().textContent).toBe('Python Tech Lead');
 		expect(onclose).not.toHaveBeenCalled();
+	});
+
+	test('closes once it is saved', async () => {
+		mount();
+		await type('Python Tech Lead');
+		await submitted()({ result: { type: 'success', status: 200 } });
+		expect(onclose).toHaveBeenCalledOnce();
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 });

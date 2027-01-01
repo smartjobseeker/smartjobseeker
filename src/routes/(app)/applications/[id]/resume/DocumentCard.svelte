@@ -76,6 +76,12 @@
 	const { docType, docLabel, pickerBase, recorded, choseTailored, saving, handleCvSubmit } =
 		$derived(choice);
 
+	/** Why it did not go back to the tailored version, until something else is saved. */
+	let problem = $derived.by(() => {
+		void app;
+		return '';
+	});
+
 	/** Recorded as sent, and deleted from Resumes & CVs since. */
 	let versionGone = $derived(!!app.cv_version_sent && !choice.nameOf(app.cv_version_sent));
 
@@ -121,7 +127,11 @@
 
 	{#if tailored && setAside}
 		<div class="mt-3 flex flex-wrap items-center gap-2">
-			<form method="POST" action="?/setCvSent" use:enhance={handleCvSubmit}>
+			<form
+				method="POST"
+				action="?/setCvSent"
+				use:enhance={() => handleCvSubmit((text) => (problem = text))}
+			>
 				<input type="hidden" name="version_slug" value={tailored.slug} />
 				<input type="hidden" name="cv_type_sent" value={app.cv_type_sent} />
 				<input type="hidden" name="template" value={app.cv_template_sent ?? ''} />
@@ -136,6 +146,9 @@
 			</form>
 			{@render switcher()}
 		</div>
+		{#if problem}
+			<p role="alert" class="mt-2 text-xs text-[var(--dash-error)]">{problem}</p>
+		{/if}
 	{:else if hasJob}
 		<TailorAgain
 			{run}

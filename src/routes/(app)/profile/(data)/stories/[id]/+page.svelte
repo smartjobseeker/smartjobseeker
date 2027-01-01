@@ -10,12 +10,8 @@
 	import EditableHeading from '../../../../components/EditableHeading.svelte';
 	import ConfirmModal from '../../../components/ConfirmModal.svelte';
 	import DeleteEntry from '../../../components/DeleteEntry.svelte';
-	import {
-		refreshAfterSave,
-		saveProblem,
-		textEditor,
-		turnLabels
-	} from '../../../../components/text-editor';
+	import { saveProblem } from '../../../../components/form-answer';
+	import { refreshAfterSave, textEditor, turnLabels } from '../../../../components/text-editor';
 	import ConversationTimeline from '#lib/components/conversation/ConversationTimeline.svelte';
 	import StarEditor from './StarEditor.svelte';
 	import { STORY_CATEGORIES } from '#lib/interview/story-categories.ts';
