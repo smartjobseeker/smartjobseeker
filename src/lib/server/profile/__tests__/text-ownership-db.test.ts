@@ -35,6 +35,7 @@ async function load() {
 		overlay: await import('../overlay-history.ts'),
 		texts: await import('../translations.ts'),
 		variants: await import('../field-variants.ts'),
+		versions: await import('../versions.ts'),
 		status: await import('../../applications/status.ts'),
 		changes: await import('../../mcp/call/read-changes.ts'),
 		historyRoute: await import('../../../../routes/api/field-history/[entity]/[id]/+server.ts'),
@@ -267,6 +268,37 @@ describeDb('whose texts a request reaches', () => {
 			const { rows } = await client.query('select id from profile_field_variants order by id');
 			expect(rows.map((row) => row.id)).toEqual([21, 23, 24]);
 		});
+	});
+
+	it('keeps a wording that a deleted version had picked for the one built on it', async () => {
+		await client.query(
+			`insert into profile_version_extensions (extender_id, extended_id) values (12, 11)`
+		);
+		await client.query(
+			`insert into profile_version_overrides (version_id, entity_type, entity_id, action, source) values
+				(11, 'profile_field_variant', 21, 'include', 'ai')`
+		);
+		await sjs.versions.deleteVersion(ALEX, 11);
+		const { rows } = await client.query(
+			`select version_id, entity_id, action, source from profile_version_overrides`
+		);
+		expect(rows).toEqual([{ version_id: 12, entity_id: 21, action: 'include', source: 'user' }]);
+	});
+
+	it('leaves a version its own text when the deleted one had picked another', async () => {
+		await client.query(
+			`insert into profile_version_extensions (extender_id, extended_id) values (12, 11)`
+		);
+		await client.query(
+			`insert into profile_version_overrides (version_id, entity_type, entity_id, action, source) values
+				(11, 'profile_field_variant', 21, 'include', 'user'),
+				(12, 'profile_field_variant', 23, 'include', 'ai')`
+		);
+		await sjs.versions.deleteVersion(ALEX, 11);
+		const { rows } = await client.query(
+			`select version_id, entity_id from profile_version_overrides`
+		);
+		expect(rows).toEqual([{ version_id: 12, entity_id: 23 }]);
 	});
 
 	it('exports and keeps the shared wordings of one profile, not what one version says', async () => {

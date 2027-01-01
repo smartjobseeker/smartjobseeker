@@ -15,6 +15,7 @@ const {
 	mockRemoveNamed,
 	mockAnonymity,
 	mockHold,
+	mockKeepHidden,
 	state
 } = vi.hoisted(() => ({
 	mockFindFirst: vi.fn(),
@@ -25,6 +26,7 @@ const {
 	mockRemoveNamed: vi.fn(),
 	mockAnonymity: vi.fn(),
 	mockHold: vi.fn(),
+	mockKeepHidden: vi.fn(),
 	state: { inTransaction: false }
 }));
 
@@ -78,6 +80,7 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 
 vi.mock('../version-tags', () => ({ retagVersionSlug: mockRetag }));
 vi.mock('../anonymity', () => ({ holdVersions: mockHold, versionAnonymity: mockAnonymity }));
+vi.mock('../hidden-by-base', () => ({ keepHiddenWithout: mockKeepHidden }));
 vi.mock('../stored-version-pdfs', () => ({ removeNamedPdfs: mockRemoveNamed }));
 
 import {
@@ -222,6 +225,16 @@ describe('deleteVersion', () => {
 		expect(changed.map((w) => w.values)).toEqual([
 			{ toggles: ['hide:email', 'hide:phone', 'remote-without-place'] }
 		]);
+	});
+
+	it('keeps the items hidden that were hidden through it, before it is gone', async () => {
+		mockFindFirst.mockResolvedValueOnce(frontend);
+		mockKeepHidden.mockImplementationOnce(async () => {
+			expect(state.inTransaction).toBe(true);
+			expect(writes.filter((w) => w.op === 'delete')).toEqual([]);
+		});
+		await deleteVersion(1, 7);
+		expect(mockKeepHidden).toHaveBeenCalledWith(1, 7);
 	});
 
 	it('unpublishes it, unlinks it, and retires its slug into the version named', async () => {

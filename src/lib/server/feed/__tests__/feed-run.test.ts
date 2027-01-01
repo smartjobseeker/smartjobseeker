@@ -11,6 +11,8 @@ import { LLMQuotaExceededError } from '#lib/server/llm/index.ts';
 
 const mocks = vi.hoisted(() => ({
 	hits: [] as Record<string, unknown>[],
+	/** The jobs that postings have by now, by the posting's id. */
+	jobsNow: [] as { jobId: number | null }[],
 	parse: vi.fn(),
 	upsertJob: vi.fn(),
 	charge: vi.fn(),
@@ -42,7 +44,10 @@ vi.mock('#lib/server/db/index.ts', async () => {
 			search_tasks: { findFirst: async () => task },
 			search_task_runs: { findFirst: async () => ({ triggered_by: mocks.triggeredBy }) }
 		},
-		insert: () => ({ values: async () => {} }),
+		select: () => ({ from: () => ({ where: async () => mocks.jobsNow.splice(0, 1) }) }),
+		insert: () => ({
+			values: () => ({ onConflictDoNothing: () => ({ returning: async () => [{ id: 1 }] }) })
+		}),
 		update: () => ({ set: () => ({ where: async () => {} }) })
 	};
 	return { and, eq, inArray, sql, dbDirect, db: dbDirect };
@@ -156,6 +161,18 @@ describe('what the search did besides', () => {
 			missed: [],
 			notes: ['Left out 2 jobs.']
 		});
+	});
+});
+
+describe('a posting another profile took since this run began', () => {
+	it('gives the job it has now, and is not read a second time', async () => {
+		// Asked before a model reads it, and again once it was read.
+		mocks.jobsNow = [{ jobId: 800 }, { jobId: null }, { jobId: 801 }];
+		await expect(runFeedImport(ctx)).resolves.toEqual({ jobsProcessed: 3 });
+
+		expect(mocks.itemCompleted).toHaveBeenNthCalledWith(1, 40, 1, 800, false);
+		expect(mocks.parse).toHaveBeenCalledTimes(2);
+		expect(mocks.upsertJob.mock.calls.map((call) => call[3])).toEqual([801, null]);
 	});
 });
 

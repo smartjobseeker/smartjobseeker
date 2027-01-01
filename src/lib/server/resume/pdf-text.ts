@@ -17,14 +17,11 @@
  *   one page that never finishes;
  * - memory, as a ceiling on the thread's heap.
  *
- * The thread's code is a string, started with `eval`, so that it does not
- * depend on how the caller was bundled: the app build, the dev server, a
- * script under tsx and the tests all start the same thing. It loads pdf-parse
- * from the path resolved here.
+ * The thread itself is `text-thread.ts`, which a DOCX is read on as well.
  */
 
 import { createRequire } from 'node:module';
-import { Worker } from 'node:worker_threads';
+import { readOnThread, type ThreadText } from './text-thread';
 
 export interface PdfTextLimits {
 	/** Pages read before the rest is left out. */
@@ -44,28 +41,8 @@ export const DEFAULT_PDF_LIMITS: PdfTextLimits = {
 	maxHeapMb: 512
 };
 
-export interface PdfText {
-	text: string;
-	/** True when a limit ended the reading before the last page. */
-	truncated: boolean;
-}
-
-/** A PDF that could not be read at all; the message is for the person who sent it. */
-export class PdfTextError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = 'PdfTextError';
-	}
-}
-
 /** Pages per call into pdf-parse, and so how often the limits are looked at. */
 const PAGES_PER_BATCH = 20;
-
-/**
- * Documents read at once. Each is a thread with a heap of its own, and the
- * box this runs on is small, so the third waits for one of the first two.
- */
-const MAX_CONCURRENT = 2;
 
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require('node:worker_threads');
@@ -99,11 +76,6 @@ const { parentPort, workerData } = require('node:worker_threads');
 });
 `;
 
-type WorkerMessage =
-	| { type: 'text'; text: string }
-	| { type: 'done'; truncated: boolean }
-	| { type: 'error'; message: string };
-
 let pdfParseEntry: string | null = null;
 
 /** Where pdf-parse's CommonJS build is, found once. */
@@ -112,89 +84,25 @@ function resolvePdfParse(): string {
 	return pdfParseEntry;
 }
 
-let running = 0;
-const waiting: (() => void)[] = [];
-
-async function takeSlot(): Promise<void> {
-	if (running < MAX_CONCURRENT) {
-		running++;
-		return;
-	}
-	// The slot is handed over by `releaseSlot`, so `running` stays as it is.
-	await new Promise<void>((resolve) => waiting.push(resolve));
-}
-
-function releaseSlot(): void {
-	const next = waiting.shift();
-	if (next) next();
-	else running--;
-}
-
-function readInWorker(bytes: Uint8Array, limits: PdfTextLimits): Promise<PdfText> {
-	return new Promise<PdfText>((resolve, reject) => {
-		const parts: string[] = [];
-		let settled = false;
-
-		const worker = new Worker(WORKER_SOURCE, {
-			eval: true,
-			workerData: {
-				entry: resolvePdfParse(),
-				bytes,
-				maxPages: limits.maxPages,
-				maxChars: limits.maxChars,
-				batch: PAGES_PER_BATCH
-			},
-			transferList: [bytes.buffer as ArrayBuffer],
-			resourceLimits: { maxOldGenerationSizeMb: limits.maxHeapMb }
-		});
-
-		const finish = (outcome: PdfText | PdfTextError) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timer);
-			void worker.terminate();
-			if (outcome instanceof PdfTextError) reject(outcome);
-			else resolve(outcome);
-		};
-
-		/** A limit ended the reading: keep what there is, or say why there is nothing. */
-		const cutShort = (why: string) => {
-			if (parts.length > 0) finish({ text: parts.join(''), truncated: true });
-			else finish(new PdfTextError(why));
-		};
-
-		const timer = setTimeout(() => cutShort('The PDF took too long to read.'), limits.maxMillis);
-
-		worker.on('message', (message: WorkerMessage) => {
-			if (message.type === 'text') parts.push(message.text);
-			else if (message.type === 'done') {
-				finish({ text: parts.join(''), truncated: message.truncated });
-			} else finish(new PdfTextError(message.message));
-		});
-		worker.on('error', (err: NodeJS.ErrnoException) => {
-			if (err.code === 'ERR_WORKER_OUT_OF_MEMORY') {
-				cutShort('The PDF needs more memory to read than a document may take.');
-			} else finish(new PdfTextError('The PDF could not be read.'));
-		});
-		worker.on('exit', () => cutShort('The PDF could not be read.'));
-	});
-}
-
 /**
- * Read a PDF's text. Throws `PdfTextError` when nothing could be read; a
+ * Read a PDF's text. Throws `TextThreadError` when nothing could be read; a
  * document that passed a limit comes back with `truncated` set.
  */
 export async function extractPdfText(
 	buffer: Uint8Array,
 	limits: PdfTextLimits = DEFAULT_PDF_LIMITS
-): Promise<PdfText> {
-	// A copy, because the bytes are moved to the thread and the caller may
-	// still hold the buffer (the upload routes store it after reading it).
-	const bytes = new Uint8Array(buffer);
-	await takeSlot();
-	try {
-		return await readInWorker(bytes, limits);
-	} finally {
-		releaseSlot();
-	}
+): Promise<ThreadText> {
+	return await readOnThread({
+		kind: 'PDF',
+		source: WORKER_SOURCE,
+		bytes: buffer,
+		data: {
+			entry: resolvePdfParse(),
+			maxPages: limits.maxPages,
+			maxChars: limits.maxChars,
+			batch: PAGES_PER_BATCH
+		},
+		maxMillis: limits.maxMillis,
+		maxHeapMb: limits.maxHeapMb
+	});
 }

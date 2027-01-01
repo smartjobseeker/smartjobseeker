@@ -650,3 +650,71 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(await merge.findCopies()).toEqual([]);
 	});
 });
+
+/**
+ * On some job boards anyone can place a posting, so a copy of somebody else's
+ * job must not put its text in front of the people who hold that one (SEC-100).
+ */
+describeDb('a feed posting and the jobs that are there', () => {
+	let upsertJob: typeof import('#lib/server/jobs/upsert-job.ts').upsertJob;
+	let feed: number;
+
+	beforeAll(async () => {
+		admin = await openScratch(SCRATCH);
+		client = new pg.Client({ connectionString: urlFor(SCRATCH) });
+		await client.connect();
+		await migrate(drizzle(client), {
+			migrationsFolder: resolve(import.meta.dirname, '../../../../../drizzle')
+		});
+		[{ id: feed }] = await q<{ id: number }>(
+			`INSERT INTO job_platforms (name, key, url, fetch_mode, status)
+			 VALUES ('Example Board', 'example-board', 'https://example.com', 'feed', 'published') RETURNING id`
+		);
+		await q(`INSERT INTO users (id, email, is_approved) VALUES ('alex', 'alex@example.com', true)`);
+		await q(`INSERT INTO profiles (id, user_id, title) VALUES ($1, 'alex', 'Developer')`, [ALEX]);
+		// The app's pool is open already, on the database this one replaced.
+		({ upsertJob } = await import('#lib/server/jobs/upsert-job.ts'));
+	}, 120_000);
+
+	afterAll(async () => {
+		await client?.end();
+		await admin?.query(`DROP DATABASE IF EXISTS ${SCRATCH} WITH (FORCE)`);
+		await admin?.end();
+	});
+
+	const take = (text: string, job: number | null = null) =>
+		upsertJob(
+			read({ job_description: text, job_poster: 'Acme', date_posted: new Date('2026-12-01') }),
+			'https://example.com/p1',
+			feed,
+			job,
+			ALEX
+		);
+
+	it('joins only the job its own posting points at', async () => {
+		// The same job as this person's browser read it, which no feed points at.
+		const [browser] = await q<{ id: number }>(
+			`INSERT INTO jobs (title, job_poster, company, office_location, date_posted, job_description)
+			 VALUES ('Full Stack Developer', 'Acme', 'Acme', 'Utrecht', '2026-12-01', $1) RETURNING id`,
+			[words('acme')]
+		);
+		await q(`INSERT INTO job_importers (job_id, profile_id) VALUES ($1, $2)`, [browser.id, ALEX]);
+		const first = await take(words('acme'));
+		expect(first).toMatchObject({ created: true });
+		expect(first.id).not.toBe(browser.id);
+		await q(FEED_POSTING, [first.id]);
+		await q(`UPDATE ats_postings SET id = 50`);
+		const { jobOfPosting } = await import('#lib/server/feed/postings.ts');
+		expect([await jobOfPosting(50), await jobOfPosting(51)]).toEqual([first.id, null]);
+
+		// A copy, down to the address, which on some boards is what its poster wrote.
+		const copy = await take(`${words('acme')} apply elsewhere`);
+		expect(copy).toMatchObject({ created: true });
+		expect([first.id, browser.id]).not.toContain(copy.id);
+
+		expect(await take(words('acme'), first.id)).toMatchObject({ id: first.id, created: false });
+		expect(await q(`SELECT job_description FROM jobs WHERE id = $1`, [first.id])).toEqual([
+			{ job_description: words('acme') }
+		]);
+	});
+});

@@ -134,6 +134,13 @@ vi.mock('#lib/server/profile/section-translations.ts', async (importOriginal) =>
 		)
 }));
 
+// Deleting a version asks for its wordings, and that module reads tables at
+// import that the schema below leaves out. No test here deletes one.
+vi.mock('#lib/server/profile/field-variants.ts', () => ({
+	wordingRowsFor: vi.fn(),
+	listFieldVariants: vi.fn()
+}));
+
 vi.mock('#lib/server/db/schema.ts', () => ({
 	applications: {
 		id: 'applications.id',

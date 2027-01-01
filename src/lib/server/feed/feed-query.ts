@@ -305,9 +305,7 @@ function asDate(x: Date | string | null | undefined): Date | null {
 /**
  * The provider's typed fields win over the model's guesses; the model fills
  * what no provider carries (skills, responsibilities, soft skills, the company
- * description). `job_poster` is the company, which is also what keeps
- * `upsertJob`'s content key (title + poster + date + location) from merging a
- * feed posting with a board listing of the same job.
+ * description). `job_poster` is the company.
  */
 export function postingToJobData(posting: FeedPosting, parsed: ParsedJobDescription | null) {
 	const hours =

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { withDeclaredSize } from '../documents/fixtures/build';
-import { assertDocxWithinLimits, DOCX_MAX_XML_BYTES, extractTextFromFile } from './text-extractor';
+import {
+	assertDocxWithinLimits,
+	DEFAULT_DOCX_LIMITS,
+	DOCX_MAX_XML_BYTES,
+	extractDocxText,
+	extractTextFromFile
+} from './text-extractor';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -48,6 +54,35 @@ describe('DOCX', () => {
 		await expect(assertDocxWithinLimits(file)).rejects.toThrow(
 			'The DOCX file is damaged and could not be opened.'
 		);
+	});
+
+	describe('made to be slow', () => {
+		// 27 MB of XML in 700,000 paragraphs, from an upload of well under a MB.
+		const slow = docx({ 'word/document.xml': documentXml(Array(700_000).fill('x')) });
+
+		it('does not hold the calling thread while it is read', async () => {
+			const file = await slow;
+			let longest = 0;
+			let last = performance.now();
+			const ticking = setInterval(() => {
+				longest = Math.max(longest, performance.now() - last);
+				last = performance.now();
+			}, 10);
+			const started = performance.now();
+			await extractDocxText(file, { ...DEFAULT_DOCX_LIMITS, maxMillis: 2000 }).catch(() => null);
+			clearInterval(ticking);
+			expect(longest).toBeLessThan((performance.now() - started) / 2);
+		});
+
+		it('is stopped after its time, and past its memory', async () => {
+			const file = await slow;
+			await expect(
+				extractDocxText(file, { ...DEFAULT_DOCX_LIMITS, maxMillis: 50 })
+			).rejects.toThrow('The DOCX took too long to read.');
+			await expect(
+				extractDocxText(file, { ...DEFAULT_DOCX_LIMITS, maxHeapMb: 40 })
+			).rejects.toThrow('needs more memory');
+		});
 	});
 
 	it('refuses a file that is not an archive', async () => {

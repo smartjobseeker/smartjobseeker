@@ -267,7 +267,11 @@ async function recordImport(jobId: number, profileId: number): Promise<void> {
  * @param jobData Job data extracted by the scraper
  * @param sourceUrl URL where the job was found (can be null if not determinable)
  * @param platformId ID of the job platform (from job_platforms table)
- * @param existingJobId Optional job ID for direct update (bypasses content matching)
+ * @param existingJobId Optional job ID for direct update (bypasses content matching).
+ *   The only way a feed posting finds a job: the one its `ats_postings` row points
+ *   at. On some job boards anyone can place a posting, and a copy of a job would
+ *   put its own text in front of everyone who holds that one (SEC-100). So a job
+ *   that two sites list is there twice.
  * @param listedAs What the list it was found on links to it by, as `postingKey`
  *   gives it. Some lists use another number than the posting's own address, and
  *   the next import knows the job by what the list says. It is only remembered:
@@ -405,7 +409,7 @@ export async function upsertJob(
 	} else if (!fromFeed && importedByProfileId) {
 		existing = await findHeldPosting(posting, numericPlatformId, importedByProfileId);
 	}
-	if (!existing && !existingJobId) {
+	if (!existing && !existingJobId && !fromFeed) {
 		// Match by content: title + job_poster + date_posted + office_location
 		// Office location can be null for remote jobs or when info is absent - null matches null.
 		// Two companies can agree on all four, so a row that is visibly another
@@ -437,9 +441,9 @@ export async function upsertJob(
 		// and an import nobody is named for finds none.
 		const sameDay = await db.query.jobs.findMany({
 			where: and(
-				fromFeed ? undefined : heldBy(importedByProfileId ?? null),
+				heldBy(importedByProfileId ?? null),
 				eq(jobsTable.created_manually, false),
-				fromFeed ? feedRow : sql`NOT ${feedRow}`,
+				sql`NOT ${feedRow}`,
 				eq(jobsTable.title, title),
 				eq(jobsTable.job_poster, effectiveJobPoster),
 				sql`${jobsTable.date_posted} = ${datePostedString}`,

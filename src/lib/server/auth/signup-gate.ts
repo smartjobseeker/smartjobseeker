@@ -30,6 +30,7 @@ import {
 	domainMoveRateLimiter,
 	emailChangeRateLimiter,
 	passwordTryRateLimiter,
+	signupDomainMailboxRateLimiter,
 	signupDomainRateLimiter,
 	signupMailboxRateLimiter
 } from '#lib/server/middleware/rate-limit.ts';
@@ -131,12 +132,17 @@ export async function guardSignup(ctx: SignupGateContext): Promise<void> {
 /**
  * Count one more account on a mail domain, and whether it had room today. Only
  * for an address that was just confirmed: counted when an account was asked for,
- * ten made-up addresses would close a domain to everyone on it (SEC-088).
+ * ten made-up addresses would close a domain to everyone on it (SEC-088). One
+ * mailbox counts once a day, and only when it had room: a refusal is no pass.
  */
 async function domainHasRoom(address: string): Promise<boolean> {
 	const domain = registeredDomain(address);
 	if (!domain || isPublicMailProvider(domain)) return true;
-	return await signupDomainRateLimiter.consumeKey(domain);
+	const mailbox = mailboxOf(address);
+	if (!(await signupDomainMailboxRateLimiter.consumeKey(mailbox))) return true;
+	const room = await signupDomainRateLimiter.consumeKey(domain);
+	if (!room) await signupDomainMailboxRateLimiter.giveBack(mailbox);
+	return room;
 }
 
 /**

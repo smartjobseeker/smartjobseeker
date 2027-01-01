@@ -61,7 +61,7 @@ import { assertStillOpen, PostingClosedError } from '#lib/server/ats/still-open.
 import { upsertJob } from '#lib/server/jobs/upsert-job.ts';
 import { describeCriteria, feedCriteriaFrom, postingToJobData, withReach } from './feed-query.js';
 import { findJobs } from './find-jobs.js';
-import type { Hit } from './postings.js';
+import { jobOfPosting, type Hit } from './postings.js';
 
 export interface FeedRunResult {
 	jobsProcessed: number;
@@ -149,14 +149,17 @@ export async function promote(
 	profileId: number,
 	platformId: number
 ): Promise<{ jobId: number; created: boolean; linked: boolean }> {
-	if (hit.job_id) {
+	// Asked again: the run listed its postings at its start, and another profile's
+	// run can have read this one since.
+	const jobId = hit.job_id ?? (await jobOfPosting(hit.id));
+	if (jobId) {
 		const linked = await db
 			.insert(job_importers)
-			.values({ job_id: hit.job_id, profile_id: profileId })
+			.values({ job_id: jobId, profile_id: profileId })
 			.onConflictDoNothing({ target: [job_importers.job_id, job_importers.profile_id] })
 			.returning({ id: job_importers.id });
-		if (linked.length) await triggerMatchForImport(profileId, hit.job_id);
-		return { jobId: hit.job_id, created: false, linked: linked.length > 0 };
+		if (linked.length) await triggerMatchForImport(profileId, jobId);
+		return { jobId, created: false, linked: linked.length > 0 };
 	}
 
 	await assertStillOpen(hit);
@@ -187,7 +190,7 @@ export async function promote(
 		postingToJobData(hit, parsed),
 		hit.source_url,
 		platformId,
-		null,
+		await jobOfPosting(hit.id),
 		profileId
 	);
 	await db

@@ -19,6 +19,7 @@ import {
 import { ANONYMOUS_TOGGLE } from '#lib/resume-anonymity.ts';
 import { isReservedVersionSlug, isTailoredSlug } from '#lib/version-overrides.ts';
 import { holdVersions, versionAnonymity } from './anonymity';
+import { keepHiddenWithout } from './hidden-by-base';
 import { removeNamedPdfs } from './stored-version-pdfs';
 import { retagVersionSlug } from './version-tags';
 
@@ -193,8 +194,8 @@ export async function renameVersion(
  * or with none given stay off every document; see versionDeleteImpact for the
  * list to decide on. Applications sent with it keep that record: deleting a
  * document does not un-send it. A version that was anonymous, or hid a contact
- * detail, only because it builds on this one goes on doing so, by its own
- * setting from then on.
+ * detail or an item, only because it builds on this one goes on doing so, by its
+ * own setting from then on.
  */
 export async function deleteVersion(
 	profileId: number,
@@ -241,6 +242,7 @@ export async function deleteVersion(
 	await inDirectTransaction(async () => {
 		await holdVersions(profileId, 'update');
 		const before = await versionAnonymity(profileId);
+		await keepHiddenWithout(profileId, id);
 		await db
 			.delete(profile_version_extensions)
 			.where(

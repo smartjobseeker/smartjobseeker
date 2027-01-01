@@ -2,13 +2,22 @@
  * Searching `ats_postings`, the jobs the sweeps store: which ones a feed task
  * imports, and how many there are before it exists.
  */
-import { dbDirect as db, sql } from '#lib/server/db/index.ts';
-import type { ats_postings } from '#lib/server/db/schema.ts';
+import { dbDirect as db, eq, sql } from '#lib/server/db/index.ts';
+import { ats_postings } from '#lib/server/db/schema.ts';
 import { titleLevelWords } from '../job/title-level.js';
 import type { FeedCriteria, FeedPreferences } from './feed-query.js';
 import { searchWords } from './search-words.js';
 
 export type Hit = typeof ats_postings.$inferSelect;
+
+/** The job a posting was read into, asked now: another profile can have taken it. */
+export async function jobOfPosting(postingId: number): Promise<number | null> {
+	const [posting] = await db
+		.select({ jobId: ats_postings.job_id })
+		.from(ats_postings)
+		.where(eq(ats_postings.id, postingId));
+	return posting?.jobId ?? null;
+}
 
 function sqlList(values: string[]) {
 	return sql.join(

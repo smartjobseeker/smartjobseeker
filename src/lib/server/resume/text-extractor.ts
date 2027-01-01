@@ -3,15 +3,17 @@
  * Supports PDF, DOCX, and HTML files
  *
  * Every file here comes from outside, so each format is read inside limits of
- * its own: a PDF on a thread that can be stopped (`pdf-text.ts`), a DOCX only
- * after its archive has been measured (`assertDocxWithinLimits`), and HTML in
- * one pass (`html/to-text.ts`).
+ * its own: a PDF on a thread that can be stopped (`pdf-text.ts`), a DOCX on one
+ * too, after its archive has been measured (`assertDocxWithinLimits`), and HTML
+ * in one pass (`html/to-text.ts`).
  */
 
+import { createRequire } from 'node:module';
 import JSZip from 'jszip';
 import { htmlToPlainText } from '../html/to-text';
 import { declaredSize, measureEntry } from '../utils/zip-inflate';
 import { extractPdfText } from './pdf-text';
+import { readOnThread, type ThreadText } from './text-thread';
 
 const SUPPORTED_MIME_TYPES = [
 	'application/pdf',
@@ -87,14 +89,37 @@ export async function assertDocxWithinLimits(buffer: Buffer): Promise<void> {
 	}
 }
 
+export const DEFAULT_DOCX_LIMITS = { maxMillis: 30_000, maxHeapMb: 512 };
+
+const DOCX_THREAD_SOURCE = `
+const { parentPort, workerData } = require('node:worker_threads');
+require(workerData.entry)
+	.extractRawText({ buffer: Buffer.from(workerData.bytes) })
+	.then(
+		({ value }) => {
+			parentPort.postMessage({ type: 'text', text: value });
+			parentPort.postMessage({ type: 'done', truncated: false });
+		},
+		(err) => parentPort.postMessage({ type: 'error', message: String((err && err.message) || err) })
+	);
+`;
+
 /**
- * Extract text from a DOCX buffer
+ * Text of a DOCX. mammoth builds a tree of all its XML, which within the size
+ * limits above can still take seconds and hundreds of MB (SEC-008).
  */
-async function extractFromDocx(buffer: Buffer): Promise<string> {
+export async function extractDocxText(
+	buffer: Buffer,
+	limits = DEFAULT_DOCX_LIMITS
+): Promise<ThreadText> {
 	await assertDocxWithinLimits(buffer);
-	const mammoth = await import('mammoth');
-	const result = await mammoth.extractRawText({ buffer });
-	return result.value;
+	return await readOnThread({
+		kind: 'DOCX',
+		source: DOCX_THREAD_SOURCE,
+		bytes: buffer,
+		data: { entry: createRequire(import.meta.url).resolve('mammoth') },
+		...limits
+	});
 }
 
 /** Elements whose end is the end of a line of text. */
@@ -153,7 +178,7 @@ export async function extractTextWithStatus(
 			({ text, truncated } = await extractPdfText(buffer));
 			break;
 		case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-			text = await extractFromDocx(buffer);
+			({ text, truncated } = await extractDocxText(buffer));
 			break;
 		case 'text/html':
 			text = extractFromHtml(buffer);

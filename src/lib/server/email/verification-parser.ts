@@ -5,6 +5,7 @@
  * Uses pattern matching first (fast, no cost), falls back to LLM if needed.
  */
 
+import { type AnyNode, hasChildren, isText } from 'domhandler';
 import { loadHtml } from '../html/load';
 import { htmlToPlainText } from '../html/to-text';
 
@@ -27,6 +28,10 @@ export interface ParsedVerification {
 const MAX_PATTERN_CHARS = 20_000;
 const MAX_HTML_CHARS = 1_000_000;
 const MAX_SUBJECT_CHARS = 500;
+/** How many links of a message are weighed, and how much text in and around each. */
+const MAX_LINKS = 300;
+const MAX_LINK_TEXT_CHARS = 2_000;
+const MAX_LINK_TEXT_NODES = 1_000;
 
 /** One address as it stands in text: from its scheme to the next space, quote or bracket. */
 const URL_RUN = /https?:\/\/[^\s"'<>]+/gi;
@@ -387,6 +392,26 @@ interface ScoredLink {
 }
 
 /**
+ * The start of an element's text. Links can share one parent that holds the
+ * whole message, and reading all of it for each of 40,000 links held the app
+ * for a minute (SEC-083).
+ */
+function startOfText(node: AnyNode | null): string {
+	let text = '';
+	const todo = node ? [node] : [];
+	for (let seen = 0; todo.length > 0 && seen < MAX_LINK_TEXT_NODES; seen++) {
+		const next = todo.pop()!;
+		if (isText(next)) text += next.data.slice(0, MAX_LINK_TEXT_CHARS);
+		if (text.length >= MAX_LINK_TEXT_CHARS) break;
+		if (hasChildren(next)) {
+			const children = next.children.slice(0, MAX_LINK_TEXT_NODES);
+			for (let i = children.length - 1; i >= 0; i--) todo.push(children[i]);
+		}
+	}
+	return text.trim().toLowerCase();
+}
+
+/**
  * Extract and score all href URLs from HTML using Cheerio.
  * Each link is scored based on multiple signals:
  * - URL keywords (verify, confirm, auth, token, etc.)
@@ -402,11 +427,11 @@ function extractLinksFromHtml(html: string): string[] {
 		const $ = loadHtml(html);
 		const scored: ScoredLink[] = [];
 
-		$('a[href]').each((_, el) => {
+		for (const el of $('a[href]').slice(0, MAX_LINKS)) {
 			const $el = $(el);
 			const href = $el.attr('href');
-			if (!href || !href.startsWith('http')) return;
-			if (!isValidUrl(href) || isExcludedUrl(href)) return;
+			if (!href || !href.startsWith('http')) continue;
+			if (!isValidUrl(href) || isExcludedUrl(href)) continue;
 
 			let score = 0;
 
@@ -414,7 +439,7 @@ function extractLinksFromHtml(html: string): string[] {
 			if (isVerificationUrl(href)) score += 10;
 
 			// Anchor text signals
-			const text = $el.text().trim().toLowerCase();
+			const text = startOfText(el);
 			const ctaPatterns = [
 				/verify/i,
 				/confirm/i,
@@ -448,11 +473,11 @@ function extractLinksFromHtml(html: string): string[] {
 			if (/\/comm\/feed|\/comm\/in\//i.test(href)) score -= 5;
 
 			// Context: check if nearby text mentions verification
-			const parentText = $el.parent().text().trim().toLowerCase();
+			const parentText = startOfText(el.parent);
 			if (/verify|confirm|code|pin|security|identity/i.test(parentText)) score += 3;
 
 			scored.push({ url: href, score });
-		});
+		}
 
 		// Sort by score descending, return URLs
 		scored.sort((a, b) => b.score - a.score);

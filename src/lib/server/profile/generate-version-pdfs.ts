@@ -2,11 +2,13 @@ import { launchBrowser } from '#lib/server/browser/utils.ts';
 import { dbDirect as db, inDirectTransaction } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
-import { createProfileExport } from '#lib/server/profile/exports.ts';
+import { createProfileExport, dropOlderVersionPdfs } from '#lib/server/profile/exports.ts';
 import { holdVersions, keepsMoreBack, versionAnonymity } from '#lib/server/profile/anonymity.ts';
 import { printKeepingEntriesWhole } from '#lib/server/profile/page-breaks.ts';
 import { buildExportUrl } from '#lib/server/utils/export-url-builder.ts';
 import { authenticateRenderPage } from '#lib/server/profile/render-auth.ts';
+import { getResumeTemplate } from '#lib/server/profile/resume-templates.ts';
+import { isKnownLocale } from '#lib/resume-translations.ts';
 
 const APP_INTERNAL_URL = 'http://localhost:5173';
 
@@ -165,6 +167,15 @@ async function printVersion(
 	const named = async () =>
 		[...(await versionAnonymity(profileId))].find(([, v]) => v.slug === versionSlug) ?? [];
 	const [versionId] = await named();
+	// An application's record of what was sent names all three, and an import
+	// writes that record: each new name would be one more pair of files (SEC-021).
+	if (
+		!versionId ||
+		(template && !(await getResumeTemplate(profileId, template))) ||
+		(locale && !isKnownLocale(locale))
+	) {
+		throw new Error(`"${versionSlug}" is no version of this profile in that template and language`);
+	}
 
 	const context = await launchBrowser({ headless: true, owner: owner.user_id });
 	// From here on it reads what it prints, so a change after this needs a new one.
@@ -243,6 +254,14 @@ async function printVersion(
 					sourceUrl
 				});
 			});
+
+			await dropOlderVersionPdfs({
+				profileId,
+				exportType: doc.type,
+				exportFormat: versionSlug,
+				template,
+				locale
+			}).catch((err) => console.error('[generate-version-pdfs] Older PDFs not removed:', err));
 
 			console.log(
 				`[generate-version-pdfs] ${doc.display} PDF saved (${(buffer.length / 1024).toFixed(1)} KB)`
