@@ -51,7 +51,7 @@ describe('ScoreButton', () => {
 		expect(open()).toEqual([
 			'Work mode Remote',
 			'Pay $15 – $30 / hour Pays 35% of your ask',
-			'Location Veldhoven Not recognised',
+			"Location Veldhoven Couldn't tell which country this is",
 			'Level Not stated'
 		]);
 	});

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { abroadExamples, locationPart, needsOffice, type JobPlace, type Reach } from '../reach';
+import {
+	abroadExamples,
+	barePlaceText,
+	locationPart,
+	needsOffice,
+	type JobPlace,
+	type Reach
+} from '../reach';
 
 /** Lives in Haarlem and wants remote or hybrid work, 75 km around. */
 const reach: Reach = {
@@ -95,5 +102,39 @@ describe('abroadExamples', () => {
 
 	it('still gives two when nearly every country was picked', () => {
 		expect(abroadExamples(['CA', 'US', 'GB', 'AU', 'IN'])).toHaveLength(2);
+	});
+});
+
+describe('a note about a remote job elsewhere', () => {
+	it.each([
+		['Dallas, TX (Remote)', 'Dallas, TX'],
+		['LATAM - Remote', 'LATAM'],
+		['New York, NY or Remote', 'New York, NY'],
+		['Remote (Canada)', 'Canada'],
+		['Remote in the US', 'US']
+	])('%s does not say remote twice', (office_location, place) => {
+		expect(locationPart(job({ office_location }), reach, null).note).toBe(
+			`Remote, but listed for ${place}`
+		);
+	});
+
+	it('names the country when only the map knows it', () => {
+		const zurich = job({ office_location: 'Zürich Metropolitan Area (Remote)' });
+		expect(needsOffice(zurich, reach)).toBe(true);
+		expect(locationPart(zurich, reach, { lat: 47.37, lon: 8.55, country: 'CH' }).note).toBe(
+			'Remote, but listed for Zürich Metropolitan Area, Switzerland'
+		);
+	});
+});
+
+describe('barePlaceText', () => {
+	it.each([
+		['Zürich Metropolitan Area (Remote)', 'Zürich'],
+		['San Francisco Bay Area', 'San Francisco'],
+		['Greater Boston Area', 'Boston'],
+		['Veldhoven', null],
+		['Remote', null]
+	])('%s is looked up as %s', (text, bare) => {
+		expect(barePlaceText(text)).toBe(bare);
 	});
 });

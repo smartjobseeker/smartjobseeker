@@ -77,7 +77,9 @@
 		}
 		if (part.fit !== null) return part.key === 'location' ? null : part.note;
 		if (!value) return 'Not stated';
-		return part.key === 'pay' ? "Can't be compared with your ask" : 'Not recognised';
+		if (part.key === 'pay') return "Can't be compared with your ask";
+		if (part.key === 'location') return "Couldn't tell which country this is";
+		return 'Not recognised';
 	}
 </script>
 
