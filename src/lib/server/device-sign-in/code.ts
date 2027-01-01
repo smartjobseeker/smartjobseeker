@@ -19,6 +19,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import { users } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { accountBlock } from '#lib/server/auth/account-block.ts';
+import { TooManyDevices } from '#lib/server/auth/api-key.ts';
 import { createDerivedKey } from '#lib/server/mcp/device-enrolment.ts';
 import { verifierMatches } from '#lib/server/mcp/oauth/secrets.ts';
 
@@ -100,7 +101,13 @@ export async function redeemDeviceCode(
 	}
 
 	// Its owner pressed Allow in the app a moment ago, so there is nothing to confirm.
-	const created = await createDerivedKey(grant, CODE_MAX_AGE_MS, { awaitsConfirmation: false });
+	let created: { id: number; key: string } | null;
+	try {
+		created = await createDerivedKey(grant, CODE_MAX_AGE_MS, { awaitsConfirmation: false });
+	} catch (err) {
+		if (err instanceof TooManyDevices) return { ok: false, status: 409, error: err.message };
+		throw err;
+	}
 	if (!created) return { ok: false, status: 409, error: `This sign-in was already used. ${AGAIN}` };
 	return { ok: true, id: created.id, key: created.key, name: grant.name };
 }

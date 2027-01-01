@@ -214,6 +214,22 @@ describeDb('whose rows a write may touch', () => {
 		});
 	});
 
+	describe('the devices of an account', () => {
+		it('have a number, which another account does not share', async () => {
+			process.env.SJS_CREDENTIALS_KEY ??= 'a'.repeat(64);
+			await client.query('TRUNCATE api_keys CASCADE');
+			const made = await Promise.allSettled(
+				Array.from({ length: deviceKeys.MAX_DEVICES + 3 }, (_, i) =>
+					deviceKeys.createApiKey('alex', `Device ${i}`)
+				)
+			);
+			const refused = made.filter((m) => m.status === 'rejected');
+			expect(refused).toHaveLength(3);
+			expect(refused[0].reason).toBeInstanceOf(deviceKeys.TooManyDevices);
+			await expect(deviceKeys.createApiKey('robin', 'Laptop')).resolves.toBeTruthy();
+		});
+	});
+
 	describe('a change waiting for approval', () => {
 		const statuses = async () =>
 			(await client.query('SELECT id, status FROM capability_requests ORDER BY id')).rows.map(

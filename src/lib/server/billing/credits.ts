@@ -137,7 +137,7 @@ export async function chargeCredits(
 export async function countFailedCredits(
 	_userId: string,
 	_amount: number,
-	_opts: { background?: boolean } = {}
+	_opts: { background?: boolean; costUsd?: number | null } = {}
 ): Promise<boolean> {
 	return false;
 }
