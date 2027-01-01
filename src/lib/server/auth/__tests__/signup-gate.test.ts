@@ -16,14 +16,16 @@ const registrationOpen = vi.hoisted(() => vi.fn());
 const autoApproveSignups = vi.hoisted(() => vi.fn());
 const verifyTurnstileToken = vi.hoisted(() => vi.fn());
 const termsVersion = vi.hoisted(() => vi.fn());
+const requireSignupPlace = vi.hoisted(() => vi.fn());
 const TERMS_VERSION = '2026-11-13';
 
 vi.mock('#lib/server/auth/registration.ts', () => ({ autoApproveSignups, registrationOpen }));
 vi.mock('#lib/server/auth/turnstile.ts', () => ({ verifyTurnstileToken }));
 vi.mock('#lib/server/legal/texts.ts', () => ({ termsVersion }));
+vi.mock('#lib/server/auth/signup-room.ts', () => ({ requireSignupPlace }));
 
 const {
-	approvesOnSignup,
+	approvesOnConfirm,
 	guardConfirmedAddress,
 	guardEmailChange,
 	guardSignup,
@@ -88,6 +90,8 @@ describe('guardSignup', () => {
 		it('refuses when Turnstile does not verify', async () => {
 			verifyTurnstileToken.mockResolvedValue({ success: false, errorCodes: ['bad-request'] });
 			await expect(guardSignup(fromHttp())).rejects.toThrow('Captcha verification failed');
+			// Only a sign-up that passed everything else takes one of the day's places.
+			expect(requireSignupPlace).not.toHaveBeenCalled();
 		});
 
 		it('passes when registration is open and Turnstile verifies', async () => {
@@ -175,28 +179,15 @@ describe('guardSignup', () => {
 	});
 });
 
-describe('approvesOnSignup', () => {
-	const signup = { path: '/sign-up/email', request: new Request('https://example.test') };
-
-	it('approves a signup over HTTP when the setting is auto', () => {
-		autoApproveSignups.mockReturnValue(true);
-		expect(approvesOnSignup(signup)).toBe(true);
-	});
-
-	it('leaves it waiting when the setting is manual', () => {
-		autoApproveSignups.mockReturnValue(false);
-		expect(approvesOnSignup(signup)).toBe(false);
-	});
-
-	it('never approves an in-process create (invites, demo accounts)', () => {
-		autoApproveSignups.mockReturnValue(true);
-		expect(approvesOnSignup({ path: '/sign-up/email' })).toBe(false);
-		expect(approvesOnSignup(null)).toBe(false);
-	});
-
-	it('never approves a user created by another endpoint', () => {
-		autoApproveSignups.mockReturnValue(true);
-		expect(approvesOnSignup({ ...signup, path: '/sign-in/social' })).toBe(false);
+describe('approvesOnConfirm', () => {
+	it.each([
+		[true, true, true],
+		[true, false, false],
+		[false, true, false]
+	])('with registration open %s and approval by itself %s is %s', (open, auto, approves) => {
+		registrationOpen.mockReturnValue(open);
+		autoApproveSignups.mockReturnValue(auto);
+		expect(approvesOnConfirm()).toBe(approves);
 	});
 });
 

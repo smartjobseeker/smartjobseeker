@@ -1,5 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { redirectIfAuthenticated } from '#lib/server/auth/guards.ts';
+import { addressToConfirm } from '#lib/server/auth/confirm-link.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { featureTeaserFor, safeRedirectPath } from '#lib/feature-teasers.ts';
 import { supportAddress } from '#lib/server/support/address.ts';
@@ -10,7 +11,11 @@ export const load: PageServerLoad = async (event) => {
 	// site: the value is put in the address bar by whoever wrote the link.
 	const wanted = safeRedirectPath(event.url.searchParams.get('redirect'));
 	const redirectTo = wanted || '/home';
-	redirectIfAuthenticated(event, redirectTo);
+	// The link that confirms the address of a new account opens this page. It is
+	// for that account, whoever this browser is signed in as.
+	const token = event.url.searchParams.get('confirm');
+	const address = await addressToConfirm(token);
+	if (!address) redirectIfAuthenticated(event, redirectTo);
 
 	return {
 		redirectTo,
@@ -18,10 +23,9 @@ export const load: PageServerLoad = async (event) => {
 		wanted,
 		teaser: featureTeaserFor(wanted),
 		registrationOpen: registrationOpen(),
-		// The email confirmation link lands here (signup's `callbackURL`), and
-		// better-auth appends `error` to it when the token was bad.
-		verified: event.url.searchParams.has('verified'),
-		verifyError: event.url.searchParams.get('error'),
+		// The address is confirmed by signing in with this token (auth/confirm-link.ts).
+		confirm: token && address ? { token, email: address } : null,
+		confirmFailed: token !== null && !address,
 		// An invite was just taken up (`/signup/invite`, `/invite/[token]`): the
 		// account exists and has the password just chosen.
 		invited: event.url.searchParams.has('invited'),

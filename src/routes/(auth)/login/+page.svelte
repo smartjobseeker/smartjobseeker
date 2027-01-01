@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { authClient } from '#lib/auth-client.ts';
-	import { NOT_CONFIRMED, sendNewConfirmLink } from '#lib/confirm-address.ts';
+	import { CONFIRM_HEADER, NOT_CONFIRMED, sendNewConfirmLink } from '#lib/confirm-address.ts';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { track } from '#lib/tools/analytics.ts';
 	import FeatureTeaserCard from '#lib/components/site/FeatureTeaserCard.svelte';
@@ -15,9 +16,10 @@
 	const signupQuery = $derived(data.wanted ? `?redirect=${encodeURIComponent(data.wanted)}` : '');
 	// Arriving from the confirmation mail means the account exists: asking
 	// them to create one would only send them round again.
-	const offerSignup = $derived(data.registrationOpen && !data.verified);
+	const offerSignup = $derived(data.registrationOpen && !data.confirm && !data.confirmFailed);
 
-	let email = $state('');
+	// Filled in once: the link in the mail is a page load of its own.
+	let email = $state(untrack(() => data.confirm?.email ?? ''));
 	let password = $state('');
 	let error = $state('');
 	// A new confirmation link is on its way: news, not an error.
@@ -91,10 +93,10 @@
 		loading = true;
 
 		try {
-			const result = await authClient.signIn.email({
-				email,
-				password
-			});
+			const result = await authClient.signIn.email(
+				{ email, password },
+				data.confirm ? { headers: { [CONFIRM_HEADER]: data.confirm.token } } : {}
+			);
 
 			// The password was right, so this is the account's owner, and the link
 			// from signing up has probably run out.
@@ -210,8 +212,10 @@
 				>
 					{#if step === 'code'}
 						Enter your code
+					{:else if data.confirm}
+						Confirm your email address
 					{:else if data.teaser}
-						{data.verified ? 'Sign in to continue' : 'Already have an account?'}
+						{data.confirmFailed ? 'Sign in to continue' : 'Already have an account?'}
 					{:else}
 						Sign in to your account
 					{/if}
@@ -230,6 +234,15 @@
 							six-digit code it shows for Smart Job Seeker.
 						{/if}
 					</p>
+				{:else if data.confirm}
+					<p
+						class="mt-2 text-center text-sm text-[var(--dash-text-secondary)] {data.teaser
+							? 'lg:text-left'
+							: ''}"
+					>
+						Sign in with the password you chose, and your address is confirmed. If it isn't
+						accepted, reset it below and then sign in.
+					</p>
 				{:else if data.teaser}
 					<p class="mt-2 text-center text-sm text-[var(--dash-text-secondary)] lg:text-left">
 						Sign in and you'll go straight to {data.teaser.title}.
@@ -241,17 +254,11 @@
 				<div class="rounded-md bg-[var(--dash-success-light)] p-4" role="status">
 					<p class="text-sm text-[var(--dash-success)]">{linkSent}</p>
 				</div>
-			{:else if data.verified && data.verifyError}
+			{:else if data.confirmFailed}
 				<div class="rounded-md bg-[var(--dash-error-light)] p-4">
 					<p class="text-sm text-[var(--dash-error)]">
 						That confirmation link has expired or was already used. Sign in, and if your address
 						still needs confirming we'll send you a new one.
-					</p>
-				</div>
-			{:else if data.verified}
-				<div class="rounded-md bg-[var(--dash-success-light)] p-4">
-					<p class="text-sm text-[var(--dash-success)]">
-						Your email address is confirmed. Sign in to continue.
 					</p>
 				</div>
 			{:else if data.invited}
@@ -398,7 +405,7 @@
 								<Spinner size="w-4 h-4" class="mr-2" />
 								Signing in...
 							{:else}
-								Sign in
+								{data.confirm ? 'Confirm and sign in' : 'Sign in'}
 							{/if}
 						</button>
 					</div>

@@ -42,7 +42,7 @@ describe('signing in with an unconfirmed address', () => {
 	async function signIn() {
 		await b.page.locator('#email').fill(EMAIL);
 		await b.page.locator('#password').fill('testpassword123');
-		await b.page.getByRole('button', { name: 'Sign in' }).click();
+		await b.page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	}
 
 	it('sends a link that lets the account in', async () => {
@@ -53,17 +53,19 @@ describe('signing in with an unconfirmed address', () => {
 
 		const [[html]] = sql(`SELECT replace(html, E'\\n', ' ') FROM sent_emails
 			WHERE user_id = ${literal(ID)} AND type = 'verification'`);
-		const link = new URL(
-			html.match(/href="([^"]*verify-email[^"]*)"/)![1].replaceAll('&amp;', '&')
-		);
+		const link = new URL(html.match(/href="([^"]*confirm=[^"]*)"/)![1].replaceAll('&amp;', '&'));
 		// The mail names the public address; the browser here is on the container's.
 		await b.page.goto(link.pathname + link.search);
-
-		await b.page.getByText('Your email address is confirmed.').waitFor({ timeout: 10000 });
-		expect(new URL(b.page.url()).searchParams.get('redirect')).toBe('/jobs');
-
 		await b.page.waitForLoadState('networkidle');
-		await signIn();
+
+		// Opening it confirms nothing: that takes the password.
+		const verified = () => sql(`SELECT "emailVerified" FROM users WHERE id = ${literal(ID)}`)[0][0];
+		expect(verified()).toBe('f');
+		expect(await b.page.locator('#email').inputValue()).toBe(EMAIL);
+		await b.page.locator('#password').fill('testpassword123');
+		await b.page.getByRole('button', { name: 'Confirm and sign in' }).click();
+
 		await b.page.waitForURL((u) => u.pathname !== '/login', { timeout: 10000 });
+		expect(verified()).toBe('t');
 	});
 });

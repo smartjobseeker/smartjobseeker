@@ -437,6 +437,58 @@ export async function claimDeviceInvite(token: string): Promise<ClaimedDeviceInv
 	};
 }
 
+// --- An invite taken up by a new account -----------------------------------
+//
+// The account was made for an address somebody typed, so until that address is
+// confirmed the invite is kept with the account and nothing is shared. The
+// sender hears nothing before then either: what they saw at once told them
+// whether the address had an account already (SEC-119).
+
+const HELD_INVITE_PREFIX = 'device-invite-held:';
+/** As long as an account may take over confirming its address. */
+const HELD_INVITE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Keep a claimed invite for the account that was just made with it. */
+export async function holdInvite(
+	invite: Pick<ClaimedDeviceInvite, 'inviterId' | 'apiKeyId'>,
+	userId: string
+): Promise<void> {
+	const now = new Date();
+	const payload: DeviceInvitePayload = {
+		token: '',
+		kind: 'device-share',
+		inviterId: invite.inviterId,
+		apiKeyId: invite.apiKeyId
+	};
+	await db.insert(verifications).values({
+		id: crypto.randomUUID(),
+		identifier: `${HELD_INVITE_PREFIX}${userId}`,
+		value: JSON.stringify(payload),
+		expiresAt: new Date(now.getTime() + HELD_INVITE_TTL_MS),
+		createdAt: now,
+		updatedAt: now
+	});
+}
+
+const heldBy = (userId: string) =>
+	and(
+		eq(verifications.identifier, `${HELD_INVITE_PREFIX}${userId}`),
+		gt(verifications.expiresAt, new Date())
+	);
+
+/** Who sent the invite an account was made with, while it waits for the address. */
+export async function heldInviteFrom(userId: string): Promise<string | null> {
+	const row = await db.query.verifications.findFirst({ where: heldBy(userId) });
+	return (row && readInvite(row.value)?.inviterId) ?? null;
+}
+
+/** The address is confirmed: share what the invite was for. */
+export async function shareHeldInvite(userId: string): Promise<void> {
+	const [row] = await db.delete(verifications).where(heldBy(userId)).returning();
+	const invite = row && readInvite(row.value);
+	if (invite) await shareClaimedDevice(invite, userId);
+}
+
 /** What `acceptDeviceInvite` does once it holds the invite: the contact and the share. */
 export async function shareClaimedDevice(
 	invite: Pick<ClaimedDeviceInvite, 'inviterId' | 'apiKeyId'>,

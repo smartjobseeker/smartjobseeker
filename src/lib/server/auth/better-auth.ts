@@ -11,22 +11,29 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
-import { legal_acceptances, users, verifications } from '#lib/server/db/schema.ts';
+import { legal_acceptances, users } from '#lib/server/db/schema.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { sendEmail } from '#lib/server/email/index.ts';
-import { instanceName } from '#lib/server/email/layout.ts';
+import { appLink, instanceName } from '#lib/server/email/layout.ts';
 import { passwordResetMail, signupNotice, welcomeMail } from '#lib/server/auth/account-emails.ts';
 import { isReservedAddress } from '#lib/server/email/reserved-address.ts';
 import { claimRequestsFor } from '#lib/server/contacts.ts';
+import { heldInviteFrom, inviterIsAdmin, shareHeldInvite } from '#lib/server/device-shares.ts';
+import { dropDevices, revokeKeys } from '#lib/server/account/revoke-keys.ts';
 import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
 import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
+import { confirmPath, tokenClaims } from '#lib/server/auth/confirm-link.ts';
+import { takeSignupPlace } from '#lib/server/auth/signup-room.ts';
+import { registrationOpen } from '#lib/server/auth/registration.ts';
+import { CONFIRM_HEADER } from '#lib/confirm-address.ts';
 import {
-	approvesOnSignup,
+	approvesOnConfirm,
 	confirmEmailChange,
 	countPasswordTry,
 	guardEmailChange,
 	guardConfirmedAddress,
 	guardSignup,
+	guardUserFields,
 	isOutdatedEmailChange,
 	lookalikeSignupFields,
 	movesToTakenMailbox,
@@ -43,17 +50,21 @@ import {
 } from '#lib/server/auth/second-factor.ts';
 import { trustedProxies } from '#lib/server/net/forwarded-address.ts';
 
-/** The welcome to a new account, and the note to the admin that it exists. */
-async function sendSignupMails(
-	user: { id: string; email: string; name: string },
-	approved: boolean
-): Promise<void> {
-	// Skip welcome/admin emails for invited users (they already got an invite email)
-	const invite = await db.query.verifications.findFirst({
-		where: eq(verifications.identifier, `invite:${user.email}`)
-	});
-	if (invite) return;
-
+/**
+ * The welcome to an account whose address was just confirmed, and the note to the
+ * admin that it exists. Not when it is made: a sign-up sends one mail, to an
+ * address nobody has confirmed (SEC-110).
+ */
+async function sendWelcome(user: {
+	id: string;
+	email: string;
+	name: string;
+	is_approved?: boolean | null;
+}): Promise<void> {
+	// Not for an address that cannot take mail: a seeded user, a test account. The
+	// note would go to a real inbox for each of them, on every seed run.
+	if (isReservedAddress(user.email)) return;
+	const approved = user.is_approved === true;
 	await sendEmail(welcomeMail(user, approved)).catch((err) =>
 		console.error('[auth] Failed to send welcome email:', err)
 	);
@@ -67,20 +78,66 @@ async function sendSignupMails(
 }
 
 /**
- * Whether an account that was approved by itself, or by a device invite, has to
- * wait for a person after all. Tells the operator when it does.
+ * Whether a new account is approved now that its address is confirmed; undefined
+ * leaves it as it is. Past its mail domain's number for the day it waits for a
+ * person, whatever approved it before.
  */
-async function holdForApproval(email: string): Promise<boolean> {
+async function approvalOnConfirm(email: string, room: boolean): Promise<boolean | undefined> {
 	const user = await db.query.users.findFirst({ where: eq(users.email, email) });
-	if (!user?.is_approved || user.is_staff || user.is_admin) return false;
-	const to = getEnv('SJS_ADMIN_EMAIL', '');
-	if (to) {
-		const notice = signupNotice(user, { to, instance: instanceName(), approved: false });
-		void sendEmail(notice).catch((err) =>
-			console.error('[auth] Failed to tell of an account that waits:', err)
-		);
+	if (!user || user.is_staff || user.is_admin) return undefined;
+	if (!room) return false;
+	if (approvesOnConfirm()) return true;
+	// A device invite is its sender's word for the person, which counts as long as
+	// it could make an account at all (`/invite/[token]`).
+	const inviter = await heldInviteFrom(user.id);
+	if (inviter && (registrationOpen() || (await inviterIsAdmin(inviter)))) return true;
+	return undefined;
+}
+
+/** What `confirmOnSignIn` needs of better-auth's endpoint context. */
+interface SignInContext {
+	headers?: Headers | null;
+	body?: { email?: unknown; password?: unknown } | null;
+	context: {
+		password: { verify: (data: { hash: string; password: string }) => Promise<boolean> };
+		internalAdapter: {
+			findUserByEmail: (
+				email: string,
+				options: { includeAccounts: boolean }
+			) => Promise<{
+				user: { emailVerified: boolean };
+				accounts: { providerId: string; password?: string | null }[];
+			} | null>;
+		};
+	};
+}
+
+/**
+ * Confirm the address of a new account as it signs in from the page its link
+ * opens: by someone who has both the mail and the password (confirm-link.ts).
+ * Whatever is wrong is left to the sign-in, which goes on after this and refuses
+ * an address that is still not confirmed.
+ */
+async function confirmOnSignIn(ctx: SignInContext): Promise<void> {
+	const token = ctx.headers?.get(CONFIRM_HEADER);
+	const claims = tokenClaims(token);
+	const { email, password } = ctx.body ?? {};
+	if (!token || !claims || claims.updateTo) return;
+	if (typeof email !== 'string' || typeof password !== 'string') return;
+	if (email.trim().toLowerCase() !== claims.email) return;
+
+	const found = await ctx.context.internalAdapter.findUserByEmail(claims.email, {
+		includeAccounts: true
+	});
+	const hash = found?.accounts.find((account) => account.providerId === 'credential')?.password;
+	if (!hash || found?.user.emailVerified) return;
+	if (!(await ctx.context.password.verify({ hash, password }))) return;
+	try {
+		await auth.api.verifyEmail({ query: { token } });
+	} catch (err) {
+		// A link that ran out or was made up. Anything else is a fault of ours.
+		if (!(err instanceof APIError)) throw err;
 	}
-	return true;
 }
 
 export const auth = betterAuth({
@@ -152,7 +209,16 @@ export const auth = betterAuth({
 	 */
 	hooks: {
 		before: createAuthMiddleware(async (ctx) => {
+			if (ctx.path === '/sign-up/email' || ctx.path === '/update-user') {
+				guardUserFields(ctx.body);
+			}
 			if (ctx.path === '/sign-up/email') await guardSignup(ctx);
+			if (ctx.path === '/sign-in/email') await confirmOnSignIn(ctx);
+			// The link itself confirms nothing: it goes to the page where somebody
+			// signs in to do that. Our mails name that page; this is for the rest.
+			if (ctx.path === '/verify-email' && ctx.request) {
+				throw ctx.redirect(confirmPath(String(ctx.query?.token ?? ''), ctx.query?.callbackURL));
+			}
 			// A demo account is a throwaway copy behind a link that expires. With
 			// an address and a password of the visitor's own it would be an account
 			// they could come back to by signing in, past the link. Two-step
@@ -256,14 +322,20 @@ export const auth = betterAuth({
 	emailVerification: {
 		// Both signup verification and an email change arrive here; the stored
 		// address is what tells them apart. See verification-email.ts.
-		sendVerificationEmail: async ({ user, url }) => {
+		sendVerificationEmail: async ({ user, url, token }, request) => {
 			// An invite that was taken up proved the mailbox already (signup-mail.ts).
 			if (signupMailHeld()) return;
+			// Another link needs no session, so it takes from the same number as a
+			// sign-up. It is never refused for it: sign-ups are.
+			if (request && new URL(request.url).pathname.endsWith('/send-verification-email')) {
+				await takeSignupPlace();
+			}
 			const stored = await db.query.users.findFirst({
 				where: eq(users.id, user.id),
 				columns: { email: true }
 			});
-			await sendEmail(verificationMail(user, url, stored?.email ?? null));
+			const link = appLink(confirmPath(token, new URL(url).searchParams.get('callbackURL')));
+			await sendEmail(verificationMail(user, link, stored?.email ?? null));
 			// And a word to the address being left, which otherwise hears nothing.
 			const notice = emailChangeNotice(user, stored?.email ?? null);
 			if (notice) {
@@ -309,8 +381,20 @@ export const auth = betterAuth({
 		 * for up to a week on the old password's strength.
 		 */
 		revokeSessionsOnPasswordReset: true,
-		sendResetPassword: async ({ user, url }) => {
-			await sendEmail(passwordResetMail(user, url));
+		/**
+		 * And takes its device and app keys away: each was made by somebody with
+		 * the old password, and works without a session (SEC-111).
+		 */
+		onPasswordReset: async ({ user }) => {
+			const devices = await revokeKeys(user.id);
+			void dropDevices(devices);
+		},
+		// Straight to the page. better-auth's own link goes on to whatever page the
+		// request for the mail named, and anyone can send that (SEC-123).
+		sendResetPassword: async ({ user, token }) => {
+			await sendEmail(
+				passwordResetMail(user, appLink(`/reset-password?token=${encodeURIComponent(token)}`))
+			);
 		}
 	},
 
@@ -324,10 +408,10 @@ export const auth = betterAuth({
 		user: {
 			update: {
 				before: async (data, ctx) => {
-					const crowded = await guardConfirmedAddress(data, ctx);
-					if (crowded && (await holdForApproval(crowded.waits))) {
-						return { data: { is_approved: false } };
-					}
+					const confirmed = await guardConfirmedAddress(data, ctx);
+					if (!confirmed) return;
+					const is_approved = await approvalOnConfirm(confirmed.email, confirmed.room);
+					if (is_approved !== undefined) return { data: { is_approved } };
 				},
 				// Tell the account when its two-step sign-in is turned on or off, so
 				// that neither happens without its owner hearing of it.
@@ -342,6 +426,15 @@ export const auth = betterAuth({
 						await claimRequestsFor(user.id).catch((err) =>
 							console.error('[auth] Failed to hand over waiting contact requests:', err)
 						);
+						// A new account's first confirmation, and not a change of address.
+						if (!tokenClaims(ctx.query?.token)?.updateTo) {
+							await shareHeldInvite(user.id).catch((err) =>
+								console.error('[auth] Failed to share the device of an invite:', err)
+							);
+							void sendWelcome(user).catch((err) =>
+								console.error('[auth] Failed to send the signup mails:', err)
+							);
+						}
 					}
 					const change = secondFactorChangeOn(
 						ctx?.path,
@@ -358,16 +451,14 @@ export const auth = betterAuth({
 				}
 			},
 			create: {
-				// Where `SJS_REGISTRATION_APPROVAL=auto`, a stranger's signup starts
-				// approved; the email verification still stands in front of it.
-				// A stranger's signup also records the terms it agreed to.
+				// A stranger's signup records the terms it agreed to. It is approved, if
+				// at all, when its address is confirmed (`approvalOnConfirm`).
 				before: async (user, ctx) => {
 					await refuseSecondAccount(user.email, ctx);
 					return {
 						data: {
 							...user,
-							...signupTermsFields(ctx),
-							...(approvesOnSignup(ctx) ? { is_approved: true } : {})
+							...signupTermsFields(ctx)
 						}
 					};
 				},
@@ -386,18 +477,6 @@ export const auth = betterAuth({
 							accepted_at: terms_accepted_at ?? new Date()
 						});
 					}
-
-					// No welcome and no notice to the admin for an address that cannot
-					// take mail: a demo copy (see lib/server/demo), a seeded user, a
-					// test account. The notice would go to a real inbox for each of
-					// them, on every seed run.
-					if (isReservedAddress(user.email)) return;
-
-					// Not awaited: the answer to a signup must not take longer for an
-					// address that is new than for one that has an account (SEC-036).
-					void sendSignupMails(user, user.is_approved === true).catch((err) =>
-						console.error('[auth] Failed to send the signup mails:', err)
-					);
 				}
 			}
 		}

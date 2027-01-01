@@ -11,7 +11,7 @@ import { sent_emails } from '#lib/server/db/schema.ts';
 import { mailboxOf } from './mailbox.ts';
 import { isReservedAddress } from './reserved-address.ts';
 import { htmlToText } from '#lib/utils/html-to-text.ts';
-import { authMailRateLimiter } from '#lib/server/middleware/rate-limit.ts';
+import { authMailRateLimiter, confirmMailRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 
 /**
  * The global endpoint hands a request to the region nearest to where it came
@@ -93,9 +93,11 @@ export async function sendEmail(options: {
 		);
 	}
 
+	const mailbox = mailboxOf(options.to);
 	if (
-		COUNTED_PER_RECIPIENT.has(options.type) &&
-		!(await authMailRateLimiter.consumeKey(`${options.type}:${mailboxOf(options.to)}`))
+		(COUNTED_PER_RECIPIENT.has(options.type) &&
+			!(await authMailRateLimiter.consumeKey(`${options.type}:${mailbox}`))) ||
+		(options.type === 'verification' && !(await confirmMailRateLimiter.consumeKey(mailbox)))
 	) {
 		console.warn(`[email] Not sending a ${logLabel(options)}: too many to this address`);
 		await logEmail(options, 'skipped', 'Too many mails of this kind to this address');

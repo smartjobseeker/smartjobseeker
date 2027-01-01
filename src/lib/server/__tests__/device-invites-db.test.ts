@@ -117,6 +117,36 @@ describeDb('device invites', () => {
 		expect(await shares.cancelDeviceInvite(id, 'owner')).toBe(false);
 	});
 
+	it('share nothing and say nothing until the address of the new account is confirmed', async () => {
+		const claimed = (await shares.claimDeviceInvite(await invite()))!;
+		await shares.holdInvite(claimed, 'two');
+		const told = async () =>
+			(await client.query(`SELECT 1 FROM notifications WHERE user_id = 'owner'`)).rowCount;
+		expect(await sharedWith()).toEqual([]);
+		expect(await told()).toBe(0);
+		// To its sender it is a link that was used.
+		expect(await shares.listOpenDeviceInvites('owner')).toEqual([]);
+		expect(await shares.heldInviteFrom('two')).toBe('owner');
+		expect(await shares.heldInviteFrom('one')).toBeNull();
+
+		await shares.shareHeldInvite('one');
+		expect(await sharedWith()).toEqual([]);
+		await shares.shareHeldInvite('two');
+		expect(await sharedWith()).toEqual(['two']);
+		expect(await told()).toBe(1);
+		expect(await shares.heldInviteFrom('two')).toBeNull();
+	});
+
+	it('take every key of an account away, and only its own', async () => {
+		const { revokeKeys } = await import('#lib/server/account/revoke-keys.ts');
+		await client.query(
+			`INSERT INTO api_keys (id, user_id, name, key_hash) VALUES (51, 'one', 'Laptop', 'y')`
+		);
+		expect(await revokeKeys('owner')).toEqual([DEVICE]);
+		const left = await client.query('SELECT id FROM api_keys WHERE NOT revoked');
+		expect(left.rows).toEqual([{ id: 51 }]);
+	});
+
 	it('leave what else is kept in that table alone', async () => {
 		await client.query(
 			`INSERT INTO verifications (id, identifier, value, "expiresAt")

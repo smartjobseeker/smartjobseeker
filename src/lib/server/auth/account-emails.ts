@@ -38,7 +38,7 @@ export function passwordResetMail(user: { id: string; email: string }, url: stri
 	};
 }
 
-/** What a new account hears first. `approved`: nothing left to wait for but its own address. */
+/** To an account whose address was just confirmed. `approved`: it can be used right away. */
 export function welcomeMail(user: { id: string; email: string }, approved: boolean): AccountMail {
 	return {
 		to: user.email,
@@ -46,12 +46,10 @@ export function welcomeMail(user: { id: string; email: string }, approved: boole
 		html: mailHtml({
 			title: `Thanks for joining ${APP_NAME}!`,
 			body: approved
-				? `<p>One thing before you're in: <strong>confirm your email address</strong>. We've sent a separate message with the link, and you can sign in once you've followed it.</p>`
-				: `<p>Two things before you're in:</p>
-        <ol>
-          <li><strong>Confirm your email address.</strong> We've sent a separate message with the link. You can't sign in until you've followed it.</li>
-          <li><strong>Wait for your place.</strong> We're letting people in gradually. You'll get an email the moment your account is activated.</li>
-        </ol>
+				? `<p>Your email address is confirmed and your account is ready.</p>
+        ${button(appLink('/home'), 'Open the app')}
+        <p>New here? <a href="${appLink('/guide/how-it-works')}">How it works</a> shows what to do first.</p>`
+				: `<p>Your email address is confirmed. What's left is to <strong>wait for your place</strong>: we're letting people in gradually, and you'll get an email the moment your account is activated.</p>
         <p>There's nothing else you need to do.</p>`
 		}),
 		type: 'welcome',
@@ -66,7 +64,8 @@ export function welcomeMail(user: { id: string; email: string }, approved: boole
  */
 export function accountExistsMail(
 	account: { id: string; email: string },
-	asked: string
+	asked: string,
+	opts: { fromInvite?: boolean } = {}
 ): AccountMail {
 	return {
 		to: asked,
@@ -76,6 +75,11 @@ export function accountExistsMail(
 			body: `<p>Someone, probably you, asked to use <strong>${escapeHtml(asked)}</strong> for a ${APP_NAME} account. This mailbox already has one, and there is one account per mailbox.</p>
         <p>Sign in with <strong>${escapeHtml(account.email)}</strong>. If you don't know the password any more, choose "Forgot password" on that page.</p>
         ${button(appLink('/login'), 'Sign in')}
+        ${
+					opts.fromInvite
+						? `<p>You were using an invite to somebody's device. That link works once: ask them for a new one, and open it while you are signed in.</p>`
+						: ''
+				}
         <p>If you didn't ask for this, you can ignore this email.</p>`
 		}),
 		type: 'account_exists',

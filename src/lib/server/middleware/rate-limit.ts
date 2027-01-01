@@ -11,6 +11,7 @@
 
 import { consumeTokenBucket } from './redis-rate-limit';
 import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
+import { getEnv } from '#lib/tools/get-env.ts';
 
 interface TokenBucket {
 	tokens: number;
@@ -418,6 +419,54 @@ export const domainMoveRateLimiter = new RateLimiter({
 	name: 'domain_move',
 	maxTokens: 3,
 	refillRate: 3 / 86400
+});
+
+/**
+ * New accounts on all mail domains that are not a large public provider,
+ * together. A domain costs about a dollar, so the number per domain is a price
+ * and not a stop (SEC-112). Counted where the domain is, and past it an account
+ * waits for approval the same way.
+ */
+export const signupOwnDomainsRateLimiter = new RateLimiter({
+	name: 'signup_own_domains',
+	maxTokens: 30,
+	refillRate: 30 / 86400
+});
+
+/** Sign-ups the whole service takes in a day (`auth/signup-room.ts`). */
+export const SIGNUPS_PER_DAY = Math.max(
+	1,
+	parseInt(String(getEnv('SJS_SIGNUPS_PER_DAY', '100')), 10) || 100
+);
+export const signupsRateLimiter = new RateLimiter({
+	name: 'signups',
+	maxTokens: SIGNUPS_PER_DAY,
+	refillRate: SIGNUPS_PER_DAY / 86400
+});
+
+/** Half of that, to tell the operator before sign-ups are refused. */
+export const signupsHalfwayRateLimiter = new RateLimiter({
+	name: 'signups_halfway',
+	maxTokens: Math.ceil(SIGNUPS_PER_DAY / 2),
+	refillRate: SIGNUPS_PER_DAY / 2 / 86400
+});
+
+/** What the operator is told about them, keyed on what it says: once a day. */
+export const signupNoticeRateLimiter = new RateLimiter({
+	name: 'signup_notice',
+	maxTokens: 1,
+	refillRate: 1 / 86400
+});
+
+/**
+ * Confirmation links to one address, keyed on the recipient by `sendEmail`, on
+ * top of `authMailRateLimiter`: anyone can ask for another one without signing
+ * in, and at its rate one unconfirmed account is good for 120 mails a day.
+ */
+export const confirmMailRateLimiter = new RateLimiter({
+	name: 'confirm_mail',
+	maxTokens: 10,
+	refillRate: 10 / 86400
 });
 
 /**

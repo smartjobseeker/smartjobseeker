@@ -4,13 +4,14 @@ import {
 	acceptDeviceInvite,
 	claimDeviceInvite,
 	getDeviceInvite,
-	inviterIsAdmin,
-	shareClaimedDevice
+	holdInvite,
+	inviterIsAdmin
 } from '#lib/server/device-shares.ts';
-import { createOrLinkAccount } from '#lib/server/auth/invite-account.ts';
+import { createOrLinkAccount, hashPassword } from '#lib/server/auth/invite-account.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { isAddress } from '#lib/server/email/mailbox.ts';
-import { claimMailbox } from '#lib/server/auth/signup-gate.ts';
+import { claimMailbox, tellMailbox } from '#lib/server/auth/signup-gate.ts';
+import { SIGNUPS_FULL_MESSAGE, takeSignupPlace } from '#lib/server/auth/signup-room.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { acceptedTermsField, recordTermsAcceptance } from '#lib/server/legal/record.ts';
@@ -106,11 +107,9 @@ export const actions: Actions = {
 		// this would be the way around it (SEC-025). A mail domain's number for the
 		// day is counted when the address is confirmed.
 		const mailbox = await claimMailbox(email);
-		if (!mailbox.free) {
+		if (!mailbox.free && !mailbox.holder) {
 			return fail(400, {
-				error: mailbox.holder
-					? 'This mailbox already has an account. Please log in first, then open this link again to accept.'
-					: 'An account is being made for this mailbox already. Please try again in a minute.'
+				error: 'An account is being made for this mailbox already. Please try again in a minute.'
 			});
 		}
 
@@ -122,15 +121,24 @@ export const actions: Actions = {
 			return fail(400, { error: 'This invite link is invalid or has expired.' });
 		}
 
+		// Each of these sends a mail, like a sign-up.
+		if (!(await takeSignupPlace())) {
+			await claimed.putBack();
+			return fail(429, { error: SIGNUPS_FULL_MESSAGE });
+		}
+
+		// The page says the same as for a new account, after the same work, and the
+		// mailbox hears that it has one: whoever typed the address may not be the
+		// one who reads its mail (SEC-119).
+		if (mailbox.holder) {
+			await hashPassword(password);
+			tellMailbox(mailbox.holder, email, { fromInvite: true });
+			redirect(302, '/login?invited=1');
+		}
+
 		let userId: string;
 		try {
-			// The host's invite is the approval in the shared-device model, so the
-			// new account is approved immediately (no admin gate, no staff/admin).
-			({ userId } = await createOrLinkAccount({
-				email,
-				password,
-				flags: { is_approved: true }
-			}));
+			({ userId } = await createOrLinkAccount({ email, password }));
 		} catch (e: unknown) {
 			await claimed.putBack();
 			const message = e instanceof Error ? e.message : 'Failed to create account';
@@ -139,10 +147,9 @@ export const actions: Actions = {
 
 		await recordTermsAcceptance(userId);
 
-		const result = await shareClaimedDevice(claimed, userId);
-		if (!result.success) {
-			return fail(400, { error: result.error });
-		}
+		// The host's invite is the approval in the shared-device model. Both it and
+		// the device come once the address is confirmed (auth/better-auth.ts).
+		await holdInvite(claimed, userId);
 
 		redirect(302, '/login?invited=1');
 	}
