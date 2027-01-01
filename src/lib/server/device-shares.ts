@@ -662,7 +662,12 @@ async function endDeviceShares(apiKeyIds: number[], userId: string): Promise<voi
 		.delete(device_shares)
 		.where(and(inArray(device_shares.api_key_id, apiKeyIds), eq(device_shares.shared_with, userId)))
 		.returning({ apiKeyId: device_shares.api_key_id });
-	await Promise.all(ended.map(({ apiKeyId }) => endDeviceUse(apiKeyId, userId)));
+	await Promise.all(
+		ended.map(async ({ apiKeyId }) => {
+			await endDeviceUse(apiKeyId, userId);
+			await unpinTasksFromDevice(apiKeyId, userId);
+		})
+	);
 }
 
 /**

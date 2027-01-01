@@ -3,7 +3,11 @@
  * repo): the worker that runs a feed search task, the worker that sweeps one
  * board into the corpus, and the nightly tick that fills the board queue.
  */
-import { Worker } from 'bullmq';
+import { DelayedError, Worker } from 'bullmq';
+import { eq } from 'drizzle-orm';
+import { dbDirect as db } from '#lib/server/db/index.ts';
+import { profiles, search_tasks } from '#lib/server/db/schema.ts';
+import { createTurns } from '#lib/server/utils/slots.ts';
 import { runFeedImport } from '#lib/server/feed/feed-run.ts';
 import {
 	ATS_BOARD_CONCURRENCY,
@@ -30,6 +34,19 @@ import {
 } from './run-recovery.ts';
 import { isBenignWorkerError, type WorkerRuntime } from './runtime.ts';
 
+/** One feed import of an account at a time; its next one is tried again this much later. */
+const feedTurns = createTurns(1);
+const TURN_RETRY_MS = 15_000;
+
+async function taskAccount(searchTaskId: number): Promise<string | null> {
+	const [row] = await db
+		.select({ userId: profiles.user_id })
+		.from(search_tasks)
+		.innerJoin(profiles, eq(profiles.id, search_tasks.profile_id))
+		.where(eq(search_tasks.id, searchTaskId));
+	return row?.userId ?? null;
+}
+
 /**
  * The `feed-import` worker. A search task on a feed platform
  * (`job_platforms.fetch_mode = 'feed'`): no browser, the run queries the ATS
@@ -37,9 +54,10 @@ import { isBenignWorkerError, type WorkerRuntime } from './runtime.ts';
  * never waits behind a browser session, and so the cancel checker can address
  * it.
  *
- * How many go at once is a setting, one by default. A feed run is a corpus
+ * How many go at once is a setting, two by default, and never two of one
+ * account, so that nobody holds up everybody else. A feed run is a corpus
  * query and then model calls for the postings it promotes, so more lanes cost
- * provider rate, not CPU. One lane is plenty for a handful of accounts; at a
+ * provider rate, not CPU. Two lanes are plenty for a handful of accounts; at a
  * few hundred the day's feed runs add up to hours of work and bunch up at the
  * popular hours, which is when to raise it. The active runs are tracked by the
  * processor itself, per job, so the cancel checker can stop any of them.
@@ -53,22 +71,29 @@ export function createFeedWorker(rt: WorkerRuntime): {
 	const active: ActiveRuns = new Map();
 	const worker = new Worker<RunJobData, RunJobResult>(
 		'feed-import',
-		async (job, _token, signal) => {
+		async (job, token, signal) => {
 			const jobId = job.id!;
 			console.log(
 				`\n📡 [Feed Import] Processing job ${jobId}: search ${job.data.searchTaskId}, run ${job.data.runId}`
 			);
 			if (await cancelUnpaidRun(job.data.runId)) return { jobsProcessed: 0 };
+			const owner = await taskAccount(job.data.searchTaskId);
+			const leave = owner ? feedTurns.enter(owner) : () => {};
+			if (!leave) {
+				await job.moveToDelayed(Date.now() + TURN_RETRY_MS, token);
+				throw new DelayedError();
+			}
 			active.set(jobId, { runId: job.data.runId, jobId });
 			try {
 				return await asBackgroundWork(() => runFeedImport(job.data, signal ?? undefined));
 			} finally {
 				active.delete(jobId);
+				leave();
 			}
 		},
 		{
 			connection: rt.connection,
-			concurrency: laneCount(process.env.SJS_FEED_IMPORT_CONCURRENCY),
+			concurrency: laneCount(process.env.SJS_FEED_IMPORT_CONCURRENCY, 2),
 			maxStalledCount: MAX_STALLS,
 			autorun: false
 		}

@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
 import { profileHost } from '#lib/other-profiles.ts';
 import { getPlatformLogo } from '#lib/server/platform-logo.ts';
+import { siteLogoRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 
 /**
  * GET /api/site-logo/<host>
@@ -13,13 +14,17 @@ import { getPlatformLogo } from '#lib/server/platform-logo.ts';
  * shows a globe instead. Signed-in users only: nothing public shows these.
  */
 export const GET: RequestHandler = async ({ params, locals }) => {
-	requireAuth(locals);
+	const user = requireAuth(locals);
 
 	// A host and nothing more, with a name in it: an address like 10.0.0.1 has
 	// no logo and is nothing to tell Google about.
 	const host = profileHost(params.host);
 	if (!host || params.host.toLowerCase() !== host || !/\.[a-z][a-z0-9-]+$/.test(host)) {
 		error(404, 'No logo for this site');
+	}
+
+	if (!(await siteLogoRateLimiter.consumeKey(user.id))) {
+		error(429, 'Too many logos asked for. Please try again later.');
 	}
 
 	const logo = await getPlatformLogo(host);
