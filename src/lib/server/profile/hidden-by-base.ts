@@ -5,7 +5,8 @@
  *
  * A row is hidden in two ways, and each is kept in its own: a tag `!slug` gets
  * the same tag for the version that stays, and a version's own decision to
- * leave a row out becomes a decision of the version that stays.
+ * leave a row out becomes a decision of the version that stays. A row one of
+ * them had put on in spite of its tag prints now, so that one gets no tag.
  */
 import { eq } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -33,6 +34,8 @@ export interface KeptHidden {
 	lostSlugs: string[];
 	/** Rows an earlier version left out, which nothing else would leave out now. */
 	leftOut: Decision[];
+	/** Rows that a decision puts on now (`overrideKey`), whatever their tags say. */
+	putOn: Set<string>;
 }
 
 /** The decision that counts for each row: the first one along the chain. */
@@ -66,6 +69,7 @@ export function keptHidden(versions: VersionWithDecisions[], deletedId: number):
 		.map(({ id, slug }) => {
 			const before = versionChain(versions, id);
 			const after = versionChain(remaining, id);
+			const was = decisionsAlong(before, byId);
 			const now = decisionsAlong(after, byId);
 			return {
 				versionId: id,
@@ -73,9 +77,12 @@ export function keptHidden(versions: VersionWithDecisions[], deletedId: number):
 				lostSlugs: before
 					.filter((lost) => !after.includes(lost))
 					.flatMap((lost) => byId.get(lost)?.slug ?? []),
-				leftOut: [...decisionsAlong(before, byId)]
-					.filter(([key, was]) => was.action === 'exclude' && now.get(key)?.action !== 'exclude')
-					.map(([, was]) => was)
+				leftOut: [...was]
+					.filter(([key, { action }]) => action === 'exclude' && now.get(key)?.action !== 'exclude')
+					.map(([, decision]) => decision),
+				putOn: new Set(
+					[...was].filter(([, { action }]) => action === 'include').map(([key]) => key)
+				)
 			};
 		});
 }
@@ -90,8 +97,8 @@ export async function keepHiddenWithout(profileId: number, deletedId: number): P
 			overrides: { columns: { entity_type: true, entity_id: true, action: true, reason: true } }
 		}
 	});
-	for (const { versionId, slug, lostSlugs, leftOut } of keptHidden(versions, deletedId)) {
-		if (slug) await hideWhereHidden(profileId, lostSlugs, slug);
+	for (const { versionId, slug, lostSlugs, leftOut, putOn } of keptHidden(versions, deletedId)) {
+		if (slug) await hideWhereHidden(profileId, lostSlugs, slug, putOn);
 		if (leftOut.length === 0) continue;
 		const now = new Date();
 		await db

@@ -29,6 +29,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import { createProfileFilter } from '#lib/components/ProfileDisplay/profile-filter.ts';
 import { keepHiddenWithout, keptHidden, type VersionWithDecisions } from '../hidden-by-base';
+import { overrideKey } from '#lib/version-overrides.ts';
 import { retireVersionTag } from '#lib/profile-visibility.ts';
 
 const ROLE = 'work_experience';
@@ -61,6 +62,7 @@ function without(deleted: Version, versions: Version[], rows: Row[]) {
 	return {
 		rows: rows.map(({ id, tags }) => {
 			const added = kept
+				.filter(({ putOn }) => !putOn.has(overrideKey(ROLE, id)))
 				.filter(({ lostSlugs }) => lostSlugs.some((slug) => tags.includes(`!${slug}`)))
 				.map(({ slug }) => `!${slug}`);
 			return { id, tags: retireVersionTag([...tags, ...added], deleted.slug) };
@@ -117,8 +119,17 @@ describe('what a version hid through one that is deleted', () => {
 				version(2, 'child', [1], decided('include', 2, 4))
 			],
 			['child']
+		],
+		[
+			'one that put a row on which another kept off',
+			[
+				version(3, 'root'),
+				version(1, 'base', [3], decided('include', 1, 2, 3)),
+				version(2, 'child', [1])
+			],
+			['child']
 		]
-	])('stays hidden: %s', (_what, versions, watched) => {
+	])('stays as it was: %s', (_what, versions, watched) => {
 		const base = versions.find((v) => v.slug === 'base')!;
 		const after = without(base, versions, rows);
 		for (const slug of watched) {
@@ -134,7 +145,7 @@ describe('what a version hid through one that is deleted', () => {
 			version(6, 'apart')
 		];
 		expect(keptHidden(versions, 1)).toEqual([
-			{ versionId: 2, slug: 'child', lostSlugs: ['base'], leftOut: [] }
+			{ versionId: 2, slug: 'child', lostSlugs: ['base'], leftOut: [], putOn: new Set() }
 		]);
 	});
 });
@@ -148,7 +159,12 @@ describe('keepHiddenWithout', () => {
 	it('writes the tags and the decisions of the version that stays', async () => {
 		const updates: unknown[][] = [];
 		mockVersions.mockResolvedValue([
-			version(1, 'base', [], decided('exclude', 4)),
+			version(
+				1,
+				'base',
+				[],
+				[...decided('exclude', 4), { entity_type: 'education', entity_id: 5, action: 'include' }]
+			),
 			version(2, 'child', [1])
 		]);
 		mockRaw.mockImplementation(async (query: SQL) => {
@@ -160,11 +176,15 @@ describe('keepHiddenWithout', () => {
 				{ id: 1, tags: ['cv', '! Base'] },
 				{ id: 2, tags: ['base'] },
 				{ id: 3, tags: ['!base', '!child'] },
-				{ id: 4, tags: ['!other'] }
+				{ id: 4, tags: ['!other'] },
+				{ id: 5, tags: ['!base'] }
 			];
 		});
 
 		await keepHiddenWithout(9, 1);
+
+		const { sql, params } = new PgDialect().sqlToQuery(mockVersions.mock.calls[0][0].where);
+		expect([sql, params]).toEqual([expect.stringContaining('"profile_id" = $1'), [9]]);
 
 		expect(updates).toEqual([[JSON.stringify(['cv', '! Base', '!child']), 1]]);
 		expect(inserted).toEqual([

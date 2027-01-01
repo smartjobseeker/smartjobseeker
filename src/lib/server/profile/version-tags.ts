@@ -15,6 +15,7 @@ import {
 	retireVersionTag,
 	tagSlug
 } from '#lib/profile-visibility.ts';
+import { OVERRIDE_ENTITIES, overrideKey, type OverrideEntity } from '#lib/version-overrides.ts';
 
 function asStringArray(value: unknown): string[] {
 	return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
@@ -27,6 +28,8 @@ function asStringArray(value: unknown): string[] {
  */
 const TAGGED_TABLES: {
 	table: string;
+	/** What a version's own decision about one of its rows calls it, where it can have one. */
+	entity?: OverrideEntity;
 	/** What a row is called on a page, and its name, for the impact of a delete. */
 	kind: string;
 	label: SQL;
@@ -34,18 +37,21 @@ const TAGGED_TABLES: {
 }[] = [
 	{
 		table: 'work_experiences',
+		entity: OVERRIDE_ENTITIES.workExperience,
 		kind: 'Role',
 		label: sql`concat_ws(' at ', position, name)`,
 		scope: (p) => sql`profile_id = ${p}`
 	},
 	{
 		table: 'education',
+		entity: OVERRIDE_ENTITIES.education,
 		kind: 'Education',
 		label: sql`coalesce(institution, area)`,
 		scope: (p) => sql`profile_id = ${p}`
 	},
 	{
 		table: 'side_projects',
+		entity: OVERRIDE_ENTITIES.sideProject,
 		kind: 'Side project',
 		label: sql`name`,
 		scope: (p) => sql`profile_id = ${p}`
@@ -58,18 +64,21 @@ const TAGGED_TABLES: {
 	},
 	{
 		table: 'tech_skill_categories',
+		entity: OVERRIDE_ENTITIES.skillCategory,
 		kind: 'Skill group',
 		label: sql`name`,
 		scope: (p) => sql`profile_id = ${p}`
 	},
 	{
 		table: 'tech_skills',
+		entity: OVERRIDE_ENTITIES.skill,
 		kind: 'Skill',
 		label: sql`name`,
 		scope: (p) => sql`category_id IN (SELECT id FROM tech_skill_categories WHERE profile_id = ${p})`
 	},
 	{
 		table: 'work_experience_achievements',
+		entity: OVERRIDE_ENTITIES.achievement,
 		kind: 'Bullet',
 		label: sql`left(description, 90)`,
 		scope: (p) =>
@@ -77,6 +86,7 @@ const TAGGED_TABLES: {
 	},
 	{
 		table: 'work_experience_technologies',
+		entity: OVERRIDE_ENTITIES.technology,
 		kind: 'Technology',
 		label: sql`name`,
 		scope: (p) =>
@@ -84,6 +94,7 @@ const TAGGED_TABLES: {
 	},
 	{
 		table: 'work_experience_projects',
+		entity: OVERRIDE_ENTITIES.roleProject,
 		kind: 'Role project',
 		label: sql`name`,
 		scope: (p) =>
@@ -167,23 +178,28 @@ export async function retagVersionSlug(
 	return touched;
 }
 
-/** Tag every row that is kept off one of these versions (`!slug`) off `on` as well. */
+/**
+ * Tag every row that is kept off one of these versions (`!slug`) off `on` as
+ * well, but for the rows a decision puts on (`overrideKey`).
+ */
 export async function hideWhereHidden(
 	profileId: number,
 	slugs: string[],
-	on: string
+	on: string,
+	putOn: Set<string>
 ): Promise<void> {
 	const from = new Set(slugs.map(tagSlug).filter(Boolean));
 	if (from.size === 0) return;
 	const hides = (tags: string[], which: (slug: string) => boolean) =>
 		tags.some((tag) => isNegated(tag) && which(tagSlug(tag)));
 
-	for (const { table, scope } of TAGGED_TABLES) {
+	for (const { table, entity, scope } of TAGGED_TABLES) {
 		const rows = await queryRawDirect<{ id: number; tags: unknown }>(
 			sql`SELECT id, tags FROM ${sql.raw(table)}
 			     WHERE ${scope(profileId)} AND tags::text LIKE '%!%'`
 		);
 		for (const row of rows) {
+			if (entity && putOn.has(overrideKey(entity, row.id))) continue;
 			const tags = asStringArray(row.tags);
 			if (!hides(tags, (slug) => from.has(slug)) || hides(tags, (slug) => slug === tagSlug(on))) {
 				continue;
