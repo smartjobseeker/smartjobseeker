@@ -16,6 +16,7 @@ const tellOwnerOfWaitingDevice = vi.fn();
 vi.mock('../keys.ts', () => ({ verifyMcpKeyById: (id: number) => verifyMcpKeyById(id) }));
 vi.mock('#lib/server/auth/api-key.ts', () => ({
 	API_KEY_PREFIX: 'sjs_',
+	TooManyDevices: class TooManyDevices extends Error {},
 	insertApiKey: (...args: unknown[]) => insertApiKey(...args),
 	countAwaitingConfirmation: (id: string) => countAwaitingConfirmation(id)
 }));
@@ -209,6 +210,15 @@ describe('redeemEnrolToken', () => {
 		const result = await redeemEnrolToken(signEnrolGrant(GRANT, NOW), NOW + ENROL_MAX_AGE_MS + 1);
 		expect(result).toMatchObject({ ok: false, status: 401 });
 		expect(verifyMcpKeyById).not.toHaveBeenCalled();
+	});
+
+	it('says so when the account has no room for another device', async () => {
+		const { TooManyDevices } = await import('#lib/server/auth/api-key.ts');
+		insertApiKey.mockRejectedValue(new TooManyDevices());
+		expect(await redeemEnrolToken(signEnrolGrant(GRANT))).toMatchObject({
+			ok: false,
+			status: 409
+		});
 	});
 
 	it('passes on an error that is not a spent token', async () => {

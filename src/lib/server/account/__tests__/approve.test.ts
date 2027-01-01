@@ -35,7 +35,7 @@ describe('announceApproval', () => {
 		await announceApproval({ ...user, emailVerified: false });
 		expect(mocks.sendVerificationEmail).toHaveBeenCalledWith(
 			expect.objectContaining({
-				body: { email: user.email, callbackURL: '/login?verified=1' }
+				body: { email: user.email, callbackURL: '/login' }
 			})
 		);
 		expect(mocks.sendVerificationEmail.mock.invocationCallOrder[0]).toBeLessThan(

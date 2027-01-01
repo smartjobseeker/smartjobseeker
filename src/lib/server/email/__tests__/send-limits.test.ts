@@ -24,7 +24,11 @@ vi.mock('#lib/tools/get-env.ts', () => ({
 	getEnv: (key: string, fallback: string) => (key === 'SJS_SMTP2GO_API_KEY' ? 'key' : fallback)
 }));
 
-import { authMailRateLimiter } from '#lib/server/middleware/rate-limit.ts';
+import {
+	authMailRateLimiter,
+	confirmMailRateLimiter,
+	resetMailRateLimiter
+} from '#lib/server/middleware/rate-limit.ts';
 import { sendEmail, type EmailType } from '../index';
 
 const fetchMock = vi.fn();
@@ -37,6 +41,8 @@ beforeEach(() => {
 	logged.length = 0;
 	printed = [];
 	authMailRateLimiter.reset();
+	confirmMailRateLimiter.reset();
+	resetMailRateLimiter.reset();
 	fetchMock.mockReset().mockImplementation(async () => ({
 		ok: true,
 		json: async () => ({ data: { succeeded: 1, failed: 0, email_id: 'abc' } })
@@ -62,6 +68,19 @@ describe('mail to one address', () => {
 				...Array(3).fill('skipped')
 			]);
 			expect(logged.at(-1)!.error).toMatch(/too many/i);
+		}
+	);
+
+	// The hour's number grows back, so on its own it lets a stranger send somebody
+	// a mail every twelve minutes for as long as they like.
+	it.each(['password_reset', 'verification'] as const)(
+		'stops at a handful of %s mails a day',
+		async (type) => {
+			for (let hour = 0; hour < 4; hour++) {
+				authMailRateLimiter.reset();
+				for (let i = 0; i < 3; i++) await mail(type);
+			}
+			expect(fetchMock).toHaveBeenCalledTimes(5);
 		}
 	);
 

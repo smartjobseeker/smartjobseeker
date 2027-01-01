@@ -11,7 +11,6 @@ import {
 	loadDirectiveHistory,
 	loadDirectives,
 	MAX_STATEMENT_CHARS,
-	topicLabel,
 	type DirectiveConsumer
 } from '#lib/server/ai-chat/directives.ts';
 
@@ -62,15 +61,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 					: null
 			};
 		}),
-		history: history.map((entry) => ({
-			id: entry.id,
-			topic: entry.topic,
-			label: topicLabel(entry.topic),
-			statement: entry.statement,
-			statedAt: entry.statedAt,
-			endedAt: entry.endedAt,
-			replaced: entry.supersededBy !== null
-		}))
+		// Only whether there is any: the texts are in Recent Changes, with an undo.
+		hasEarlier: history.length > 0
 	};
 };
 

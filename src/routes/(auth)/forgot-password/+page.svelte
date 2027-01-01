@@ -14,10 +14,7 @@
 		loading = true;
 
 		try {
-			const result = await authClient.requestPasswordReset({
-				email,
-				redirectTo: '/reset-password'
-			});
+			const result = await authClient.requestPasswordReset({ email });
 
 			if (result.error) {
 				error = result.error.message || 'Failed to send reset email';

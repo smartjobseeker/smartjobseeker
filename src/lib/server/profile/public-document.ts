@@ -19,6 +19,7 @@ import {
 	type PageDocument,
 	type RowDecision
 } from '#lib/server/profile/page-profile.ts';
+import { publicPageRobots } from '#lib/server/profile/public-robots.ts';
 import { anonymousTemplate } from '#lib/server/profile/anonymity.ts';
 import {
 	applySkillWords,
@@ -56,7 +57,8 @@ export async function loadPublicDocument(
 	}
 
 	// What a share link opens is not for search engines (SEC-032).
-	if (accessResult.accessType === 'token') setHeaders({ 'X-Robots-Tag': 'noindex, nofollow' });
+	const robots = await publicPageRobots(profile.user_id, accessResult.accessType !== 'token');
+	if (robots) setHeaders({ 'X-Robots-Tag': robots });
 
 	// Increment visit counter if token was used
 	if (accessResult.accessType === 'token' && accessResult.tokenId) {

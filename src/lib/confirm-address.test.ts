@@ -6,10 +6,10 @@ const email = 'alex.morgan@example.com';
 
 describe('confirmedURL', () => {
 	it('lands on the sign-in form, with the page the visitor wanted', () => {
-		expect(confirmedURL()).toBe('/login?verified=1');
-		expect(confirmedURL(null)).toBe('/login?verified=1');
+		expect(confirmedURL()).toBe('/login');
+		expect(confirmedURL(null)).toBe('/login');
 		expect(confirmedURL('/jobs?sort=top&page=2')).toBe(
-			'/login?verified=1&redirect=%2Fjobs%3Fsort%3Dtop%26page%3D2'
+			'/login?redirect=%2Fjobs%3Fsort%3Dtop%26page%3D2'
 		);
 	});
 });
@@ -20,7 +20,7 @@ describe('sendNewConfirmLink', () => {
 		const result = await sendNewConfirmLink(send, email, '/jobs');
 		expect(send).toHaveBeenCalledWith({
 			email,
-			callbackURL: '/login?verified=1&redirect=%2Fjobs'
+			callbackURL: '/login?redirect=%2Fjobs'
 		});
 		expect(result.sent).toBe(true);
 		expect(result.message).toContain(`sent a new link to ${email}`);

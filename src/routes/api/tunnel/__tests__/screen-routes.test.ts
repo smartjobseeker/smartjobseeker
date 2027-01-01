@@ -23,6 +23,7 @@ vi.mock('#lib/server/tunnel-control.ts', async (original) => ({
 import { POST as openVnc } from '../vnc/[apiKeyId]/+server';
 import { POST as sendInput } from '../input/[apiKeyId]/+server';
 import { GET as picture } from '../screencast/[apiKeyId]/+server';
+import { GET as follow } from '../screencast/[apiKeyId]/stream/+server';
 
 const event = (body?: unknown) =>
 	({
@@ -110,6 +111,40 @@ describe('a request whose body is held back until the share is over', () => {
 		sendRest();
 		await expect(answer).rejects.toMatchObject({ status: 403 });
 		expect(mocks.tunnel).not.toHaveBeenCalled();
+	});
+});
+
+describe('how many screens one person follows at once', () => {
+	const opened = () =>
+		follow({ ...(event() as object), url: new URL('https://app.example/stream') } as never);
+
+	it('has an end, and closing one makes room', async () => {
+		mocks.tunnel.mockResolvedValue(new Response(null, { status: 204 }));
+		const streams = [];
+		for (let i = 0; i < 8; i++) streams.push(await opened());
+		await expect(opened()).rejects.toMatchObject({ status: 429 });
+		await streams[0].body!.cancel();
+		await vi.waitFor(async () => streams.push(await opened()));
+		await Promise.all(streams.slice(1).map((stream) => stream.body!.cancel()));
+	});
+
+	it('goes for single pictures too', async () => {
+		let answer = () => {};
+		mocks.tunnel.mockImplementation(
+			() => new Promise((done) => (answer = () => done(new Response(null, { status: 204 }))))
+		);
+		const answers: (() => void)[] = [];
+		const waiting = [];
+		for (let i = 0; i < 3; i++) {
+			waiting.push(picture(event()));
+			await vi.waitFor(() => expect(mocks.tunnel).toHaveBeenCalledTimes(i + 1));
+			answers.push(answer);
+		}
+		await expect(picture(event())).rejects.toMatchObject({ status: 429 });
+		answers.forEach((give) => give());
+		await Promise.all(waiting);
+		mocks.tunnel.mockResolvedValue(new Response(null, { status: 204 }));
+		expect((await picture(event())).status).toBe(204);
 	});
 });
 

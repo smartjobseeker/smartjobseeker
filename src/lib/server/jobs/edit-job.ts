@@ -27,6 +27,12 @@ import { datePostedOrNull, detectPlatformId } from './job-fields';
 /** Matches the `jobs.title` varchar width — a longer value errors at the DB. */
 export const TITLE_MAX_LENGTH = 255;
 
+/** The longest description a person may give a job. What reads one takes no more. */
+export const JOB_TEXT_MAX_CHARS = 100_000;
+
+export const JOB_TEXT_TOO_LONG =
+	'That text is too long. The most a job can hold is 100,000 characters.';
+
 /**
  * The hand-editable job fields, already coerced out of whatever the caller
  * received. Every field is present and authoritative: null means "clear this

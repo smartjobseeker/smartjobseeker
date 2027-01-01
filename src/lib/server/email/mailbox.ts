@@ -5,6 +5,7 @@
  * `name+tag@` arrives at `name@`, so one mailbox has any number of addresses.
  * An allowance or a limit per address is then none at all (SEC-024, SEC-025).
  */
+import { getDomain } from 'tldts';
 import { z } from 'zod';
 
 /**
@@ -76,25 +77,16 @@ export function subdomainOf(mailbox: string): string | null {
 	return parts && NAME_AS_SUBDOMAIN.has(parts.domain) ? `${parts.local}.${parts.domain}` : null;
 }
 
-/** Second levels under a country's own name that anyone registers below: `acme.co.uk`. */
-const SHARED_SECOND_LEVEL = new Set(
-	'ac asso co com edu gob gouv gov gen go idv ind info ltd me mil ne net nom nhs or org plc sch web'.split(
-		' '
-	)
-);
-
 /**
  * The domain somebody registered: `a.acme.io` and `b.acme.io` are one owner's.
- * Read off the name's shape rather than the public suffix list, which is
- * enough for a limit; a name it reads too wide shares that limit.
+ * By the public suffix list, its registries' part only. The names under a host
+ * that gives them away (`name.github.io`) are in its other part, and share the
+ * limit of that host.
  */
 export function registeredDomain(address: string): string | null {
 	const domain = split(address)?.domain;
 	if (!domain) return null;
-	const labels = domain.split('.');
-	const [second, top] = labels.slice(-2);
-	const keep = labels.length > 2 && top.length === 2 && SHARED_SECOND_LEVEL.has(second) ? 3 : 2;
-	return labels.slice(-keep).join('.');
+	return getDomain(domain) ?? domain;
 }
 
 /**

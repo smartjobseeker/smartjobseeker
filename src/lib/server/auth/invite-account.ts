@@ -22,7 +22,7 @@ const scryptAsync = promisify(scrypt);
  * Hash a password using the same algorithm as Better Auth (scrypt).
  * Format: "salt_hex:key_hex" — compatible with Better Auth's default hasher.
  */
-async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string): Promise<string> {
 	const salt = randomBytes(16).toString('hex');
 	const key = (await scryptAsync(password, salt, 64)) as Buffer;
 	return `${salt}:${key.toString('hex')}`;

@@ -341,8 +341,9 @@ async function recordDecision<T>(decision: {
 		throw error;
 	}
 
-	const { inputTokens, outputTokens, totalTokens } = tokensOf(response);
-	const credits = decision.charge === false ? 0 : tokensToCost(totalTokens, 'typesafe', model);
+	const usage = tokensOf(response);
+	const { inputTokens, outputTokens, totalTokens } = usage;
+	const credits = decision.charge === false ? 0 : tokensToCost(usage, 'typesafe', model);
 	await db
 		.update(ai_chats)
 		.set({

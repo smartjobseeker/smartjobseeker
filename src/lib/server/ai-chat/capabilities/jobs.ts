@@ -10,6 +10,8 @@ import {
 	applyJobSkills,
 	applyJobTexts,
 	canEditJob,
+	JOB_TEXT_MAX_CHARS,
+	JOB_TEXT_TOO_LONG,
 	type JobFieldValues,
 	validateJobFields
 } from '#lib/server/jobs/edit-job.ts';
@@ -336,6 +338,11 @@ ${company || '(not set)'}
 			typeof fields.company_description !== 'string'
 		) {
 			return { ok: false, error: 'The company description must be text' };
+		}
+		for (const text of [fields.job_description, fields.company_description]) {
+			if (typeof text === 'string' && text.length > JOB_TEXT_MAX_CHARS) {
+				return { ok: false, error: JOB_TEXT_TOO_LONG };
+			}
 		}
 		return { ok: true };
 	},

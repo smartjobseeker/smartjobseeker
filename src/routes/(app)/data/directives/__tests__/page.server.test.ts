@@ -94,6 +94,12 @@ describe('the topics listed', () => {
 		const style = (await page()).topics.find((t) => t.topic === 'writing_style');
 		expect(style?.usedBy).toEqual([{ key: 'letters', label: 'Letters & cheat sheets' }]);
 	});
+
+	it('says whether anything was replaced or stopped before', async () => {
+		expect((await page()).hasEarlier).toBe(false);
+		state.history = [held('writing_style')];
+		expect((await page()).hasEarlier).toBe(true);
+	});
 });
 
 describe('the buttons', () => {

@@ -35,7 +35,7 @@ vi.mock('#lib/server/llm/typesafe.ts', async (importOriginal) => ({
 }));
 vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/billing/credits.ts')>()),
-	tokensToCost: (tokens: number) => tokens / 1000,
+	tokensToCost: (usage: { totalTokens: number }) => usage.totalTokens / 1000,
 	chargeCredits: async (userId: string, credits: number) => {
 		charges.push({ userId, credits });
 	},

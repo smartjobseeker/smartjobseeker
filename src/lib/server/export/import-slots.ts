@@ -8,8 +8,11 @@ import { createSlots, createTurns } from '#lib/server/utils/slots.ts';
  */
 export const importSlots = createSlots(2);
 
-/** The same for an export, whose archive is built in memory. */
-export const exportSlots = createSlots(2);
+/**
+ * The same for an export, whose archive is built in memory. Taken by account:
+ * they go in turns, and one may have two waiting (SEC-131).
+ */
+export const exportSlots = createSlots(2, { maxWaiting: 2 });
 
 /**
  * The imports an account may have here, waiting ones included. One that waits

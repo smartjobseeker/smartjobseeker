@@ -15,6 +15,8 @@ import { APIError } from 'better-auth/api';
 import { verifyTurnstileToken } from '#lib/server/auth/turnstile.ts';
 import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
 import { autoApproveSignups, registrationOpen } from '#lib/server/auth/registration.ts';
+import { tokenClaims } from '#lib/server/auth/confirm-link.ts';
+import { requireSignupPlace } from '#lib/server/auth/signup-room.ts';
 import { isDisposableEmail } from '#lib/server/auth/disposable-email.ts';
 import { accountAtMailbox } from '#lib/server/auth/account-at-mailbox.ts';
 import { accountExistsMail } from '#lib/server/auth/account-emails.ts';
@@ -32,7 +34,8 @@ import {
 	passwordTryRateLimiter,
 	signupDomainMailboxRateLimiter,
 	signupDomainRateLimiter,
-	signupMailboxRateLimiter
+	signupMailboxRateLimiter,
+	signupOwnDomainsRateLimiter
 } from '#lib/server/middleware/rate-limit.ts';
 
 const TERMS_MESSAGE =
@@ -127,6 +130,42 @@ export async function guardSignup(ctx: SignupGateContext): Promise<void> {
 			message: 'Captcha verification failed. Please reload the page and try again.'
 		});
 	}
+
+	// Last, so that only a sign-up that passed everything else takes a place.
+	await requireSignupPlace();
+}
+
+/** Longer than any name, and shorter than what its column takes. */
+const MAX_NAME_CHARS = 100;
+/** What a mail server takes at most. */
+const MAX_ADDRESS_CHARS = 254;
+export const ADDRESS_TOO_LONG = 'That email address is too long.';
+
+export function addressTooLong(email: string): boolean {
+	return email.length > MAX_ADDRESS_CHARS;
+}
+
+/**
+ * Hold what somebody types about themselves to what their row can take, before
+ * anything is looked up: past it, making the account failed only for an address
+ * that had none, which told the two apart (SEC-118). `image` is the address of a
+ * picture, which nothing here asks for.
+ */
+export function guardUserFields(body: Record<string, unknown> | null | undefined): void {
+	const { name, email, image } = body ?? {};
+	if (typeof name === 'string' && name.length > MAX_NAME_CHARS) {
+		throw new APIError('BAD_REQUEST', {
+			message: `Please use a name of at most ${MAX_NAME_CHARS} characters.`
+		});
+	}
+	// Postgres takes no zero byte, and a line break has no place in a name.
+	if (typeof name === 'string' && /\p{Cc}/u.test(name)) {
+		throw new APIError('BAD_REQUEST', { message: 'That name has a character we cannot use.' });
+	}
+	if (typeof email === 'string' && addressTooLong(email)) {
+		throw new APIError('BAD_REQUEST', { message: ADDRESS_TOO_LONG });
+	}
+	if (image) throw new APIError('BAD_REQUEST', { message: 'A picture cannot be set here.' });
 }
 
 /**
@@ -140,9 +179,13 @@ async function domainHasRoom(address: string): Promise<boolean> {
 	if (!domain || isPublicMailProvider(domain)) return true;
 	const mailbox = mailboxOf(address);
 	if (!(await signupDomainMailboxRateLimiter.consumeKey(mailbox))) return true;
-	const room = await signupDomainRateLimiter.consumeKey(domain);
-	if (!room) await signupDomainMailboxRateLimiter.giveBack(mailbox);
-	return room;
+	// The domain's own number first: a crowded one takes nothing from the others.
+	if (await signupDomainRateLimiter.consumeKey(domain)) {
+		if (await signupOwnDomainsRateLimiter.consumeKey('all')) return true;
+		await signupDomainRateLimiter.giveBack(domain);
+	}
+	await signupDomainMailboxRateLimiter.giveBack(mailbox);
+	return false;
 }
 
 /**
@@ -191,8 +234,12 @@ export async function refuseSecondAccount(
 }
 
 /** Not awaited: how long the mail takes would tell what the answer does not. */
-export function tellMailbox(holder: { id: string; email: string }, asked: string): void {
-	void sendEmail(accountExistsMail(holder, asked)).catch((err) =>
+export function tellMailbox(
+	holder: { id: string; email: string },
+	asked: string,
+	opts: { fromInvite?: boolean } = {}
+): void {
+	void sendEmail(accountExistsMail(holder, asked, opts)).catch((err) =>
 		console.error('[auth] Failed to tell a mailbox about its account:', err)
 	);
 }
@@ -312,10 +359,10 @@ interface ConfirmContext {
 }
 
 /**
- * The last look at an address, when the link to it is followed. Called from the
- * user-update database hook, so after everything better-auth asks of the link:
- * a made-up or used one counts for nothing here. Answers the address of an account
- * that has to wait.
+ * The last look at an address, when it is confirmed. Called from the user-update
+ * database hook, so after everything better-auth asks of the link: a made-up or
+ * used one counts for nothing here. Answers the address of a new account, and
+ * whether its domain had room for it.
  *
  * - A move to a mailbox that has an account by now, or gets one this moment, is
  *   refused (SEC-025, SEC-087). So is one to a domain that had its number.
@@ -325,7 +372,7 @@ interface ConfirmContext {
 export async function guardConfirmedAddress(
 	data: { email?: unknown; emailVerified?: unknown },
 	ctx: ConfirmContext | null
-): Promise<{ waits: string } | undefined> {
+): Promise<{ email: string; room: boolean } | undefined> {
 	if (ctx?.path !== '/verify-email') return;
 	const claims = tokenClaims(ctx.query?.token);
 	if (typeof data.email === 'string') {
@@ -334,7 +381,7 @@ export async function guardConfirmedAddress(
 		return;
 	}
 	if (data.emailVerified !== true || typeof claims?.email !== 'string') return;
-	if (!(await domainHasRoom(claims.email))) return { waits: claims.email };
+	return { email: claims.email, room: await domainHasRoom(claims.email) };
 }
 
 /** What better-auth answers for a link that is worth nothing. */
@@ -365,27 +412,14 @@ export async function isOutdatedEmailChange(ctx: VerifyEmailContext): Promise<bo
 	return Math.floor(new Date(passwordSet).getTime() / 1000) > madeAt;
 }
 
-function tokenClaims(token: unknown): Record<string, unknown> | null {
-	if (typeof token !== 'string') return null;
-	try {
-		return JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
-	} catch {
-		return null;
-	}
-}
-
 /**
- * Whether the account this signup creates starts approved.
- *
- * Only a stranger's signup, over HTTP, and only where the environment says so
- * (`autoApproveSignups`). In-process callers (invites, demo accounts) set
- * `is_approved` themselves straight after creating the user, so they are left
- * as they were. Called from the user-create database hook.
+ * Whether an account whose address was just confirmed is approved with that,
+ * instead of waiting for a person: where the environment says so, and takes
+ * sign-ups. Asked at that moment and not when the account is made, or closing
+ * registration would leave every account that was made and not yet confirmed
+ * approved (SEC-120).
  */
-export function approvesOnSignup(ctx: { path?: string; request?: Request } | null): boolean {
-	if (!ctx?.request || ctx.path !== '/sign-up/email') return false;
-	return autoApproveSignups();
-}
+export const approvesOnConfirm = (): boolean => registrationOpen() && autoApproveSignups();
 
 /**
  * The terms columns a new account starts with: the version `guardSignup`
@@ -412,7 +446,7 @@ export function signupTermsFields(
 export function lookalikeSignupFields(): Record<string, unknown> {
 	const terms = termsVersion();
 	return {
-		is_approved: autoApproveSignups(),
+		is_approved: false,
 		...(terms ? { terms_version: terms, terms_accepted_at: new Date() } : {})
 	};
 }

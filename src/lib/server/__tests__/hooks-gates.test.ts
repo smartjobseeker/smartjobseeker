@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
 	user: null as Record<string, unknown> | null,
 	/** Whose account the signed-in admin has open. */
 	open: null as Record<string, unknown> | null,
-	consumeKey: vi.fn()
+	consumeKey: vi.fn(),
+	/** KB asked of the write budget and of the one for files. */
+	write: vi.fn(),
+	upload: vi.fn()
 }));
 
 vi.mock('#lib/server/auth/better-auth.ts', () => ({
@@ -26,17 +29,24 @@ vi.mock('#lib/server/account/last-seen.ts', () => ({ recordSeen: () => {} }));
 vi.mock('#lib/server/admin-access/request.ts', () => ({ recordOrRefuse: async () => undefined }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	aiRateLimiter: { consumeKey: mocks.consumeKey, retryAfterSeconds: () => 5 },
+	writeBudgetLimiter: { consumeKey: mocks.write },
+	uploadBudgetLimiter: { consumeKey: mocks.upload },
 	createRateLimitResponse: () => new Response('slow down', { status: 429 })
 }));
 
 import { handle } from '../../../hooks.server';
 
 /** Send a request to a route, and say what came of it. */
-async function send(routeId: string, method = 'GET', headers: Record<string, string> = {}) {
+async function send(
+	routeId: string,
+	method = 'GET',
+	headers: Record<string, string> = {},
+	body?: string
+) {
 	const url = new URL('http://localhost:5173/anywhere');
 	const resolve = vi.fn(async () => new Response('the route ran'));
 	const event = {
-		request: new Request(url, { method, headers: { origin: url.origin, ...headers } }),
+		request: new Request(url, { method, body, headers: { origin: url.origin, ...headers } }),
 		url,
 		route: { id: routeId },
 		cookies: {
@@ -66,6 +76,8 @@ beforeEach(() => {
 	mocks.user = active;
 	mocks.open = null;
 	mocks.consumeKey.mockReset().mockResolvedValue(true);
+	mocks.write.mockReset().mockResolvedValue(true);
+	mocks.upload.mockReset().mockResolvedValue(true);
 });
 
 describe('an account that is shut out', () => {
@@ -137,6 +149,39 @@ describe('an admin with somebody’s account open', () => {
 		expect(await send('/api/contacts', 'POST')).toEqual({ ran: true, status: 200 });
 		mocks.open = null;
 		for (const route of lasting) expect((await send(route, 'POST')).ran, route).toBe(true);
+	});
+});
+
+describe('what an account sends us to keep', () => {
+	it('is counted for pages and endpoints alike, and not for reads', async () => {
+		await send('/(app)/settings', 'POST');
+		await send('/api/contacts', 'PATCH');
+		expect(mocks.write.mock.calls).toEqual([
+			['u1', 1],
+			['u1', 1]
+		]);
+		await send('/(app)/settings');
+		expect(mocks.write).toHaveBeenCalledTimes(2);
+	});
+
+	it('comes from a budget of its own where a file is sent', async () => {
+		await send('/(app)/profile/media', 'POST', { 'content-length': `${3 * 1024 * 1024}` }, 'x');
+		expect(mocks.upload).toHaveBeenCalledWith('u1', 3072);
+		expect(mocks.write).not.toHaveBeenCalled();
+	});
+
+	it('is refused before the route runs once there is no room', async () => {
+		mocks.write.mockResolvedValue(false);
+		expect(await send('/api/contacts', 'POST')).toEqual({ ran: false, status: 429 });
+		const action = { 'x-sveltekit-action': 'true' };
+		expect(await send('/(app)/settings', 'POST', action)).toEqual({ ran: false, status: 200 });
+	});
+
+	it('leaves a caller without a session, and a route with a key of its own, alone', async () => {
+		await send('/api/mcp', 'POST');
+		mocks.user = null;
+		await send('/(auth)/login', 'POST');
+		expect(mocks.write).not.toHaveBeenCalled();
 	});
 });
 

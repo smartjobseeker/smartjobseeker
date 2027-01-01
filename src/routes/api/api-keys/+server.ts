@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireAuth } from '#lib/server/utils/api-helpers.ts';
-import { createApiKey, listApiKeys } from '#lib/server/auth/api-key.ts';
+import { createApiKey, listApiKeys, TooManyDevices } from '#lib/server/auth/api-key.ts';
 
 /**
  * GET /api/api-keys — List API keys for the logged-in user.
@@ -27,10 +27,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: 'Name is required' }, { status: 400 });
 	}
 
-	const result = await createApiKey(user.id, name);
-
-	return json({
-		id: result.id,
-		key: result.key
-	});
+	try {
+		const { id, key } = await createApiKey(user.id, name);
+		return json({ id, key });
+	} catch (err) {
+		if (err instanceof TooManyDevices) return json({ error: err.message }, { status: 409 });
+		throw err;
+	}
 };

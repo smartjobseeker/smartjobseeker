@@ -29,7 +29,17 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 	}
 }));
 
-import { generateSlug, ensureUniqueSlug, generateUniqueSlug } from '../slug-generator';
+const room = vi.hoisted(() => ({ left: true }));
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
+	slugChangeRateLimiter: { consumeKey: async () => room.left }
+}));
+
+import {
+	generateSlug,
+	ensureUniqueSlug,
+	generateUniqueSlug,
+	newProfileSlug
+} from '../slug-generator';
 
 describe('generateSlug', () => {
 	it('converts to lowercase', () => {
@@ -150,5 +160,23 @@ describe('generateUniqueSlug', () => {
 		const longName = 'a'.repeat(300);
 		const slug = await generateUniqueSlug(longName);
 		expect(slug.length).toBeLessThanOrEqual(240);
+	});
+});
+
+it('gives a name that cannot be an address one that can', async () => {
+	mockFindFirst.mockResolvedValue(undefined);
+	expect(await generateUniqueSlug('Support')).toBe('profile-support');
+	expect(await generateUniqueSlug('2024')).toBe('profile-2024');
+});
+
+// SEC-127: a number behind the name tells that somebody has a profile under it.
+describe('newProfileSlug', () => {
+	it('is the name, until the account tried many', async () => {
+		vi.clearAllMocks();
+		mockFindFirst.mockResolvedValue(null);
+		room.left = true;
+		expect(await newProfileSlug('Alex Morgan', 'user-1')).toBe('alex-morgan');
+		room.left = false;
+		expect(await newProfileSlug('Alex Morgan', 'user-1')).toMatch(/^profile-[0-9a-f]{8}$/);
 	});
 });

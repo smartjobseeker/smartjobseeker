@@ -31,6 +31,7 @@ import {
 import { hasPrivateCv, themeLayout } from '#lib/portfolio-themes.ts';
 import { featuredKey, siteLists } from '#lib/components/PortfolioSite/site-lists.ts';
 import { parseWorkSlug, workSlides } from '#lib/components/PortfolioSite/showcase/work-slides.ts';
+import { publicPageRobots } from '#lib/server/profile/public-robots.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals, cookies, setHeaders }) => {
@@ -69,11 +70,13 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 	const [work] = workSlides([item], lists.show, lists.work);
 
 	// Reached through a share link or as a preview, a page is noindex as the
-	// site is; published, it may be indexed like the home page.
+	// site is; published, it may be indexed when the home page may.
 	const published = !!profile.public_portfolio_theme_id && !!profile.public_portfolio_version_id;
-	if (!published || site.access.accessType !== 'public') {
-		setHeaders({ 'X-Robots-Tag': 'noindex, nofollow' });
-	}
+	const robots = await publicPageRobots(
+		profile.user_id,
+		published && site.access.accessType === 'public'
+	);
+	if (robots) setHeaders({ 'X-Robots-Tag': robots });
 
 	const gated = gatesContact(theme) ? withoutContact(visible) : null;
 	const slug = profile.slug ?? params.slug;
@@ -90,7 +93,7 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 		locale: translator.locale,
 		versionId: versionId ?? null,
 		work,
-		indexable: published && site.access.accessType === 'public',
+		indexable: !robots,
 		// Back to the cards this page was opened from.
 		backHref: `/p/${encodeURIComponent(slug)}/portfolio${query}#pf-featured`,
 		homeHref: hrefs?.home ?? null,

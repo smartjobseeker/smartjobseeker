@@ -15,8 +15,8 @@ const topic = (name: string, label: string, statement?: string) => ({
 	live: statement ? { statement, statedAt: new Date('2026-12-01'), source: 'written here' } : null
 });
 
-function show(topics: ReturnType<typeof topic>[]) {
-	render(Page, { data: { maxChars: 500, topics, history: [] }, form: null } as unknown as Props);
+function show(topics: ReturnType<typeof topic>[], hasEarlier = false) {
+	render(Page, { data: { maxChars: 500, topics, hasEarlier }, form: null } as unknown as Props);
 }
 
 const field = () => screen.queryByRole<HTMLTextAreaElement>('textbox');
@@ -65,5 +65,15 @@ describe('AI Instructions', () => {
 		show([topic('writing_style', 'Writing style'), topic('positioning', 'Positioning', 'Short.')]);
 		expect(screen.getAllByText('Used for:')).toHaveLength(2);
 		expect(screen.getAllByText('Assistant')).toHaveLength(2);
+	});
+
+	test('links to the earlier versions only when there are any', () => {
+		const link = () => screen.queryByRole('link', { name: /earlier versions/ });
+		show([topic('writing_style', 'Writing style')]);
+		expect(link()).toBeNull();
+		cleanup();
+
+		show([topic('writing_style', 'Writing style')], true);
+		expect(link()!.getAttribute('href')).toContain('/data/ai-changes');
 	});
 });

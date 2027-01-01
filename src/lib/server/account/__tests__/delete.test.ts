@@ -35,6 +35,7 @@ const ops: Op[] = [];
 /** Non-write calls whose ordering matters. */
 const marks: string[] = [];
 
+vi.mock('#lib/server/device-shares.ts', () => ({ unpinTasksFromDevice: vi.fn() }));
 vi.mock('drizzle-orm', () => ({
 	eq: (a: unknown, b: unknown) => ({ op: 'eq', a, b }),
 	and: (...a: unknown[]) => ({ op: 'and', a }),
@@ -56,6 +57,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'feedback_replies',
 		'import_logs',
 		'mcp_keys',
+		'mcp_oauth_codes',
 		'notifications',
 		'profiles',
 		'purchase_withdrawals',

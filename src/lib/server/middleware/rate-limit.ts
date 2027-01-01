@@ -10,7 +10,8 @@
  */
 
 import { consumeTokenBucket } from './redis-rate-limit';
-import { forwardedAddress } from '#lib/server/net/forwarded-address.ts';
+import { addressNetwork, forwardedAddress } from '#lib/server/net/forwarded-address.ts';
+import { getEnv } from '#lib/tools/get-env.ts';
 
 interface TokenBucket {
 	tokens: number;
@@ -82,7 +83,8 @@ class RateLimiter {
 	 * Take a token for an explicit key (see `tryConsumeKey` on why a resolved
 	 * user or key id beats the request's IP), in Redis when it can answer.
 	 */
-	async consumeKey(key: string, tokens: number = 1): Promise<boolean> {
+	async consumeKey(caller: string, tokens: number = 1): Promise<boolean> {
+		const key = addressNetwork(caller);
 		const shared = await consumeTokenBucket(
 			`${this.name}:${key}`,
 			this.maxTokens,
@@ -193,10 +195,22 @@ export const webhookRateLimiter = new RateLimiter({
 	refillRate: 0.5 // 1 request every 2 seconds
 });
 
-export const apiRateLimiter = new RateLimiter({
-	name: 'api',
-	maxTokens: 60, // 60 requests
-	refillRate: 1 // 1 request per second
+/**
+ * How much an account may send us to keep, in KB (write-budget.ts). What people
+ * write is small, but an editor that saves as they type sends the whole text each
+ * time, so this is far above a day of that: 200 MB at once, then 400 MB a day.
+ */
+export const writeBudgetLimiter = new RateLimiter({
+	name: 'write_kb',
+	maxTokens: 200 * 1024,
+	refillRate: (400 * 1024) / 86400
+});
+
+/** The same for the routes that take files, which have a number and a storage limit of their own. */
+export const uploadBudgetLimiter = new RateLimiter({
+	name: 'upload_kb',
+	maxTokens: 1000 * 1024,
+	refillRate: (1000 * 1024) / 86400
 });
 
 /**
@@ -304,6 +318,69 @@ export const deviceSignInRateLimiter = new RateLimiter({
 });
 
 /**
+ * New addresses tried for a profile, keyed on the account. Each answer tells
+ * whether one is taken. Ten at once, then ten a day.
+ */
+export const slugChangeRateLimiter = new RateLimiter({
+	name: 'slug_change',
+	maxTokens: 10,
+	refillRate: 10 / 86400
+});
+
+/**
+ * Look-ups at GitHub, keyed on the account. GitHub counts them all as this
+ * server's: sixty an hour without `SJS_GITHUB_TOKEN`, five thousand with it, and each
+ * asks for two. Filling in a profile takes two look-ups a project.
+ */
+export const repoLookupRateLimiter = new RateLimiter({
+	name: 'repo_lookup',
+	maxTokens: 30,
+	refillRate: 30 / 3600
+});
+
+/**
+ * Logos of the sites on a profile, keyed on the account. Each new name is a
+ * request to the icon service. An editor asks for one per site, and browsers
+ * keep the answer for a week.
+ */
+export const siteLogoRateLimiter = new RateLimiter({
+	name: 'site_logo',
+	maxTokens: 60,
+	refillRate: 1 / 60
+});
+
+/** Reports of public pages by one visitor, far below what all of them may send. */
+export const pageReportRateLimiter = new RateLimiter({
+	name: 'page_report',
+	maxTokens: 5,
+	refillRate: 10 / 86400
+});
+
+/** Reports of one profile's pages by one visitor: one a day, so that nobody takes its share. */
+export const sameReportRateLimiter = new RateLimiter({
+	name: 'same_report',
+	maxTokens: 1,
+	refillRate: 1 / 86400
+});
+
+/** Reports of one profile's pages by everybody. Past these an admin knows. */
+export const reportedProfileRateLimiter = new RateLimiter({
+	name: 'reported_profile',
+	maxTokens: 20,
+	refillRate: 20 / 86400
+});
+
+/**
+ * Reports of public pages that are kept, all of them together: far more than an
+ * admin can read, and few enough not to fill the table.
+ */
+export const pageReportsRateLimiter = new RateLimiter({
+	name: 'page_reports',
+	maxTokens: 300,
+	refillRate: 300 / 86400
+});
+
+/**
  * Reports of a public blog post, keyed on the reporter's address by the
  * caller. Anyone may report, signed in or not, which is what makes it worth
  * a limit: a script filing reports in a loop would bury the real ones in the
@@ -325,6 +402,13 @@ export const inviteSignupRateLimiter = new RateLimiter({
 	name: 'invite_signup',
 	maxTokens: 5,
 	refillRate: 1 / 600
+});
+
+/** Device invites one account makes: each link can make an account, and mail an address. */
+export const deviceInviteRateLimiter = new RateLimiter({
+	name: 'device_invite',
+	maxTokens: 10,
+	refillRate: 10 / 86400
 });
 
 /**
@@ -406,6 +490,86 @@ export const domainMoveRateLimiter = new RateLimiter({
 	name: 'domain_move',
 	maxTokens: 3,
 	refillRate: 3 / 86400
+});
+
+/**
+ * New accounts on all mail domains that are not a large public provider,
+ * together. A domain costs about a dollar, so the number per domain is a price
+ * and not a stop (SEC-112). Counted where the domain is, and past it an account
+ * waits for approval the same way.
+ */
+export const signupOwnDomainsRateLimiter = new RateLimiter({
+	name: 'signup_own_domains',
+	maxTokens: 30,
+	refillRate: 30 / 86400
+});
+
+/** Sign-ups for a day out of a setting: at least one, and 100 when it holds no number. */
+export function signupsPerDay(setting: string): number {
+	const wanted = parseInt(setting, 10);
+	return Number.isNaN(wanted) ? 100 : Math.max(1, wanted);
+}
+
+/** Sign-ups the whole service takes in a day (`auth/signup-room.ts`). */
+export const SIGNUPS_PER_DAY = signupsPerDay(String(getEnv('SJS_SIGNUPS_PER_DAY', '100')));
+export const signupsRateLimiter = new RateLimiter({
+	name: 'signups',
+	maxTokens: SIGNUPS_PER_DAY,
+	refillRate: SIGNUPS_PER_DAY / 86400
+});
+
+/**
+ * Further confirmation links, for the whole service. As many as sign-ups, and
+ * counted apart: anyone can ask for one without signing in, and that must not
+ * use up the sign-ups.
+ */
+export const confirmResendsRateLimiter = new RateLimiter({
+	name: 'confirm_resends',
+	maxTokens: SIGNUPS_PER_DAY,
+	refillRate: SIGNUPS_PER_DAY / 86400
+});
+
+/**
+ * Password resets for the whole service, counted apart for the same reason. Never
+ * fewer than four addresses can use up, or one known address would stop everybody's.
+ */
+export const RESETS_PER_DAY = Math.max(20, SIGNUPS_PER_DAY);
+export const resetMailsRateLimiter = new RateLimiter({
+	name: 'reset_mails',
+	maxTokens: RESETS_PER_DAY,
+	refillRate: RESETS_PER_DAY / 86400
+});
+
+/** Half of the sign-ups, to tell the operator before sign-ups are refused. */
+export const signupsHalfwayRateLimiter = new RateLimiter({
+	name: 'signups_halfway',
+	maxTokens: Math.ceil(SIGNUPS_PER_DAY / 2),
+	refillRate: SIGNUPS_PER_DAY / 2 / 86400
+});
+
+/** What the operator is told about them, keyed on what it says: once a day. */
+export const signupNoticeRateLimiter = new RateLimiter({
+	name: 'signup_notice',
+	maxTokens: 1,
+	refillRate: 1 / 86400
+});
+
+/**
+ * Confirmation links to one address, keyed on the recipient by `sendEmail`, on
+ * top of `authMailRateLimiter`: anyone can ask for another one without signing
+ * in, and at its rate one unconfirmed account is good for 120 mails a day.
+ */
+export const confirmMailRateLimiter = new RateLimiter({
+	name: 'confirm_mail',
+	maxTokens: 5,
+	refillRate: 5 / 86400
+});
+
+/** Password resets mailed to one address, for the same reason. */
+export const resetMailRateLimiter = new RateLimiter({
+	name: 'reset_mail',
+	maxTokens: 5,
+	refillRate: 5 / 86400
 });
 
 /**

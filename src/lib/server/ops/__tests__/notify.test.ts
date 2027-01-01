@@ -110,4 +110,11 @@ describe('notifySupportTeam', () => {
 		expect(mail.html).toContain('<a href="https://jobs.example.com/admin/feedback?ticket=114"');
 		expect(telegramText()).toContain('https://jobs.example.com/admin/feedback?ticket=114');
 	});
+
+	it('keeps a pile of page reports from silencing other tickets', async () => {
+		for (let id = 1; id <= 12; id++) await notifySupportTeam(id, 'new', 'report');
+		expect(sendEmail).toHaveBeenCalledTimes(3);
+		await notifySupportTeam(13, 'new', 'email');
+		expect(sendEmail).toHaveBeenCalledTimes(4);
+	});
 });

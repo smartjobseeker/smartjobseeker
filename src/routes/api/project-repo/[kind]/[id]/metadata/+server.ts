@@ -30,6 +30,7 @@ import {
 	proposalsFor,
 	technologyProposalsFor
 } from '#lib/server/github/repo-metadata.ts';
+import { repoLookupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { tokenForRepo } from '#lib/server/github/app-auth.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -55,6 +56,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const ref = parseGitHubRepoUrl(repoUrl);
 	if (!ref) error(400, 'Not a GitHub repository URL. Only GitHub is supported for now.');
+
+	if (!(await repoLookupRateLimiter.consumeKey(user.id))) {
+		error(429, 'You have looked up many repositories. Please try again in a few minutes.');
+	}
 
 	try {
 		const signal = AbortSignal.timeout(10_000);

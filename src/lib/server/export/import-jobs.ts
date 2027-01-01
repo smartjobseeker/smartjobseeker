@@ -25,6 +25,7 @@
 import { sql } from 'drizzle-orm';
 import { dbDirect } from '#lib/server/db/index.ts';
 import { job_importers, job_platforms, job_statuses, jobs } from '#lib/server/db/schema.ts';
+import { JOB_TEXT_MAX_CHARS } from '#lib/server/jobs/edit-job.ts';
 import { ownManualJobByUrl, seeableJobByUrl } from '#lib/server/jobs/job-access.ts';
 import { JOB_COLUMNS } from './export-columns';
 import { restored } from './export-rows';
@@ -63,6 +64,11 @@ export async function importJob(payload: unknown, ctx: JobImportContext): Promis
 	if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
 	const job = payload as Record<string, unknown>;
 	const values = restored(jobs, JOB_COLUMNS, job);
+	// As long as the app lets either be (jobs/edit-job.ts).
+	for (const field of ['job_description', 'company_description'] as const) {
+		const text = values[field];
+		if (typeof text === 'string') values[field] = text.slice(0, JOB_TEXT_MAX_CHARS);
+	}
 	const url = typeof values.source_url === 'string' && values.source_url ? values.source_url : null;
 	if (!url && !values.title && !values.company && !values.job_description) return null;
 

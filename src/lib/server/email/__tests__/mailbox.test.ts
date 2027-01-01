@@ -73,6 +73,10 @@ describe('registeredDomain', () => {
 		['a@mail.acme.co.uk', 'acme.co.uk'],
 		['a@acme.co.uk', 'acme.co.uk'],
 		['a@co.uk', 'co.uk'],
+		// A name that only looks like a shared second level is one owner's.
+		['a@b.web.nl', 'web.nl'],
+		// Names given away below a host's own domain share that domain.
+		['a@somebody.github.io', 'github.io'],
 		['a@Mail.Acme.COM.', 'acme.com']
 	])('of %s is %s', (address, domain) => {
 		expect(registeredDomain(address)).toBe(domain);

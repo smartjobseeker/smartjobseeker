@@ -30,7 +30,6 @@ import { and, eq, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	account_deletions,
-	api_keys,
 	billing_customers,
 	credential_shares,
 	credit_purchases,
@@ -38,7 +37,6 @@ import {
 	device_shares,
 	feedback_replies,
 	import_logs,
-	mcp_keys,
 	notifications,
 	profiles,
 	purchase_withdrawals,
@@ -57,8 +55,9 @@ import {
 } from '#lib/server/billing/subscription.ts';
 import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
+import { unpinTasksFromDevice } from '#lib/server/device-shares.ts';
 import { endDeviceUse } from '#lib/server/device-use.ts';
-import { disconnectDevice } from '#lib/server/tunnel-control.ts';
+import { dropDevices, revokeKeys } from './revoke-keys.ts';
 import { collectUserFileRefs, reapFileRefs } from '#lib/server/uploads/reap.ts';
 import { requireUploadsReachable } from '#lib/server/uploads/index.ts';
 
@@ -150,18 +149,16 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 
 	// Kill the credentials that bypass the session gate entirely — device keys
 	// and MCP keys authenticate on a bearer token and never reach `locals.user`.
-	const revokedKeys = await db
-		.update(api_keys)
-		.set({ revoked: true })
-		.where(eq(api_keys.user_id, userId))
-		.returning({ id: api_keys.id });
-	await db.update(mcp_keys).set({ revoked: true }).where(eq(mcp_keys.user_id, userId));
+	const revokedKeys = await revokeKeys(userId);
 
 	// Stop granting other people access to this account's devices and logins.
 	const shared = await db
 		.delete(device_shares)
 		.where(eq(device_shares.shared_with, userId))
 		.returning({ apiKeyId: device_shares.api_key_id });
+	// Or its tasks would run there again when the owner shares the device anew,
+	// after a suspension that was lifted (SEC-128).
+	for (const { apiKeyId } of shared) await unpinTasksFromDevice(apiKeyId, userId);
 	await db.delete(credential_shares).where(eq(credential_shares.shared_with, userId));
 	await db
 		.update(demo_links)
@@ -178,10 +175,8 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 			sql`${search_tasks.profile_id} IN (SELECT id FROM ${profiles} WHERE user_id = ${userId})`
 		);
 
-	// Last, since these ask other services, which may be slow. A device key is
-	// checked when the device connects, so a device that is connected now stays
-	// usable on the revoked key until it is dropped.
-	for (const key of revokedKeys) await disconnectDevice(key.id);
+	// Last, since these ask other services, which may be slow.
+	await dropDevices(revokedKeys);
 	for (const { apiKeyId } of shared) await endDeviceUse(apiKeyId, userId);
 }
 

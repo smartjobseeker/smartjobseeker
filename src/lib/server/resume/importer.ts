@@ -4,7 +4,6 @@
  */
 
 import { dbDirect } from '#lib/server/db/index.ts';
-import { eq } from 'drizzle-orm';
 import {
 	profiles,
 	profile_versions,
@@ -33,6 +32,7 @@ import type {
 	SkillCategory,
 	WorkExperience
 } from './types';
+import { newProfileSlug } from '#lib/server/utils/slug-generator.ts';
 import { withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 import { asOtherProfiles } from '#lib/other-profiles.ts';
@@ -67,22 +67,7 @@ export async function createProfileFromResume(
 		};
 	}
 
-	// Generate unique slug
-	const slug = data.basics.name
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/(^-|-$)/g, '');
-
-	let slugSuffix = 0;
-	let finalSlug = slug;
-	while (true) {
-		const existing = await dbDirect.query.profiles.findFirst({
-			where: eq(profiles.slug, finalSlug)
-		});
-		if (!existing) break;
-		slugSuffix++;
-		finalSlug = `${slug}-${slugSuffix}`;
-	}
+	const finalSlug = await newProfileSlug(data.basics.name, userId);
 
 	// Create the profile
 	const [profile] = await withinProfileLimit(userId, () =>

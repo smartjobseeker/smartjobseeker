@@ -10,6 +10,10 @@ profile URL shows it, to anyone, without expiring. It's the link for a portfolio
 site, an email signature or a profile elsewhere. Set neither and that URL
 doesn't work.
 
+Search engines can list what you publish when you have a paid plan. On the free
+plan they are asked not to, and your link works the same for everyone you give it
+to.
+
 The address itself is set under **Profile URL** on [Share Links](/profile/share).
 Changing it breaks every link you sent before, public and private.
 

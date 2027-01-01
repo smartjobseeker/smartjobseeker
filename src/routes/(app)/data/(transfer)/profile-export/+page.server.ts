@@ -1,4 +1,5 @@
 import { exportSlots } from '#lib/server/export/import-slots.ts';
+import { TooManyWaitingError } from '#lib/server/utils/slots.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
@@ -112,7 +113,13 @@ export const actions: Actions = {
 		// The search settings travel unless the person unticked them.
 		const includeSettings = formData.get('includeSettings') !== 'false';
 
-		const release = await exportSlots.take();
+		let release: () => void;
+		try {
+			release = await exportSlots.take(user.id);
+		} catch (e) {
+			if (!(e instanceof TooManyWaitingError)) throw e;
+			return fail(429, { error: 'Your other exports are still running. Please wait for them.' });
+		}
 		try {
 			// Build export data
 			const options = { includeMedia: format === 'zip', includeDocuments, jobs, includeSettings };

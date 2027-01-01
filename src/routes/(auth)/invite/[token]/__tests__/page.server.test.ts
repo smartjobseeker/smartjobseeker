@@ -13,7 +13,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockInvite = vi.fn();
 const mockClaim = vi.fn();
-const mockShare = vi.fn();
+const mockHold = vi.fn();
+const mockHash = vi.fn();
+const mockTell = vi.fn();
+const mockPlace = vi.fn();
 const mockAccept = vi.fn();
 const mockInviterIsAdmin = vi.fn();
 const mockCreate = vi.fn();
@@ -21,23 +24,37 @@ const mockMailbox = vi.fn();
 const mockOpen = vi.fn();
 const mockLimit = vi.fn();
 const mockTerms = vi.fn();
+const mockHuman = vi.fn();
 
 vi.mock('#lib/server/auth/signup-gate.ts', () => ({
-	claimMailbox: (...a: unknown[]) => mockMailbox(...a)
+	ADDRESS_TOO_LONG: 'too long',
+	addressTooLong: (email: string) => email.length > 254,
+	claimMailbox: (...a: unknown[]) => mockMailbox(...a),
+	tellMailbox: (...a: unknown[]) => mockTell(...a)
+}));
+vi.mock('#lib/server/auth/signup-room.ts', () => ({
+	SIGNUPS_FULL_MESSAGE: 'full',
+	takeSignupPlace: () => mockPlace()
 }));
 vi.mock('#lib/server/device-shares.ts', () => ({
 	getDeviceInvite: () => mockInvite(),
 	claimDeviceInvite: () => mockClaim(),
-	shareClaimedDevice: (...a: unknown[]) => mockShare(...a),
+	holdInvite: (...a: unknown[]) => mockHold(...a),
 	acceptDeviceInvite: (...a: unknown[]) => mockAccept(...a),
 	inviterIsAdmin: () => mockInviterIsAdmin()
 }));
 vi.mock('#lib/server/auth/invite-account.ts', () => ({
-	createOrLinkAccount: (...a: unknown[]) => mockCreate(...a)
+	createOrLinkAccount: (...a: unknown[]) => mockCreate(...a),
+	hashPassword: (...a: unknown[]) => mockHash(...a)
 }));
 vi.mock('#lib/server/auth/registration.ts', () => ({ registrationOpen: () => mockOpen() }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	inviteSignupRateLimiter: { consumeKey: () => mockLimit() }
+}));
+vi.mock('#lib/server/auth/turnstile.ts', () => ({
+	turnstileConfigured: () => true,
+	turnstileSiteKey: () => 'site-key',
+	verifyTurnstileToken: (...a: unknown[]) => mockHuman(...a)
 }));
 vi.mock('#lib/server/legal/record.ts', () => ({
 	acceptedTermsField: () => true,
@@ -72,24 +89,25 @@ const redirectTo = (location: string) => expect.objectContaining({ status: 302, 
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockLimit.mockResolvedValue(true);
+	mockHuman.mockResolvedValue({ success: true });
 	mockOpen.mockReturnValue(true);
 	mockInviterIsAdmin.mockResolvedValue(false);
 	mockMailbox.mockResolvedValue({ free: true, holder: null });
 	mockInvite.mockResolvedValue({ inviterId: 'host', apiKeyId: 3 });
 	mockClaim.mockResolvedValue({ inviterId: 'host', apiKeyId: 3, putBack });
 	mockCreate.mockResolvedValue({ userId: 'new-user' });
-	mockShare.mockResolvedValue({ success: true });
+	mockPlace.mockResolvedValue(true);
 });
 
 describe('a new account from a device invite', () => {
-	it('makes the account, approved, and shares the device', async () => {
+	it('makes the account, and keeps the invite until the address is confirmed', async () => {
 		await expect(submit()).rejects.toEqual(redirectTo('/login?invited=1'));
-		expect(mockCreate).toHaveBeenCalledWith(
-			expect.objectContaining({ flags: { is_approved: true } })
-		);
-		// The address was typed here, so its own link confirms it.
-		expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('mailboxProven');
-		expect(mockShare).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 3 }), 'new-user');
+		// Not approved, and the address was typed here, so its own link confirms it.
+		expect(mockCreate).toHaveBeenCalledWith({
+			email: 'alex.morgan@example.com',
+			password: 'long-enough-password'
+		});
+		expect(mockHold).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 3 }), 'new-user');
 		expect(putBack).not.toHaveBeenCalled();
 	});
 
@@ -101,11 +119,30 @@ describe('a new account from a device invite', () => {
 		expect(mockCreate).not.toHaveBeenCalled();
 	});
 
+	// It mails an address somebody typed, as the sign-up page does.
+	it('asks for the same check as the sign-up page', async () => {
+		mockHuman.mockResolvedValue({ success: false });
+		expect(await submit({ 'cf-turnstile-response': 'from-the-widget' })).toMatchObject({
+			status: 400
+		});
+		expect(mockHuman).toHaveBeenCalledWith('from-the-widget', '203.0.113.9');
+		expect(mockMailbox).not.toHaveBeenCalled();
+		expect(mockClaim).not.toHaveBeenCalled();
+		expect(mockCreate).not.toHaveBeenCalled();
+	});
+
 	it('puts the link back when the account could not be made', async () => {
-		mockCreate.mockRejectedValue(new Error('Could not create the account'));
-		expect(await submit()).toMatchObject({ status: 400 });
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		mockCreate.mockRejectedValue(new Error('value too long for type character varying(255)'));
+		expect(await submit()).toEqual(
+			expect.objectContaining({
+				status: 400,
+				data: { error: 'The account could not be made. Please try again.' }
+			})
+		);
+		error.mockRestore();
 		expect(putBack).toHaveBeenCalledTimes(1);
-		expect(mockShare).not.toHaveBeenCalled();
+		expect(mockHold).not.toHaveBeenCalled();
 	});
 
 	it('refuses past the limit before it looks anything up', async () => {
@@ -120,11 +157,34 @@ describe('a new account from a device invite', () => {
 		expect(mockClaim).not.toHaveBeenCalled();
 	});
 
-	it('never re-keys an account that already exists, nor makes its mailbox a second', async () => {
-		mockMailbox.mockResolvedValue({ free: false, holder: { id: 'someone', email: 'a@acme.io' } });
-		expect(await submit({ email: 'alex+two@acme.io' })).toMatchObject({ status: 400 });
+	it('never re-keys an account that already exists, and says nothing of it on the page', async () => {
+		const holder = { id: 'someone', email: 'a@acme.io' };
+		mockMailbox.mockResolvedValue({ free: false, holder });
+		await expect(submit({ email: 'alex+two@acme.io' })).rejects.toEqual(
+			redirectTo('/login?invited=1')
+		);
 		expect(mockMailbox).toHaveBeenCalledWith('alex+two@acme.io');
+		// As with a new account: the link is used up, and a password was hashed.
+		expect(mockClaim).toHaveBeenCalledOnce();
+		expect(putBack).not.toHaveBeenCalled();
+		expect(mockHash).toHaveBeenCalledOnce();
+		expect(mockTell).toHaveBeenCalledWith(holder, 'alex+two@acme.io', { fromInvite: true });
+		expect(mockCreate).not.toHaveBeenCalled();
+		// Its sender sees an invite that waits, as they do for a new account.
+		expect(mockHold).toHaveBeenCalledWith(expect.objectContaining({ apiKeyId: 3 }), null);
+	});
+
+	it('refuses an address that is too long before it looks anything up', async () => {
+		const email = `${'a'.repeat(300)}@acme.io`;
+		expect(await submit({ email })).toMatchObject({ status: 400, data: { error: 'too long' } });
+		expect(mockMailbox).not.toHaveBeenCalled();
 		expect(mockClaim).not.toHaveBeenCalled();
+	});
+
+	it('makes nothing once the sign-ups of the day are used up, and keeps the link', async () => {
+		mockPlace.mockResolvedValue(false);
+		expect(await submit()).toMatchObject({ status: 429 });
+		expect(putBack).toHaveBeenCalledOnce();
 		expect(mockCreate).not.toHaveBeenCalled();
 	});
 

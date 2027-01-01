@@ -6,6 +6,7 @@ import { createHash, createHmac } from 'node:crypto';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { users } from '#lib/server/db/schema.ts';
 
 const insertApiKey = vi.fn();
 let owner: Record<string, unknown> | undefined;
@@ -14,8 +15,10 @@ let asked: SQL | undefined;
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		select: () => ({
-			from: () => ({
+			from: (table: unknown) => ({
 				where: (condition: SQL) => {
+					// The password's own lookup has a database test (code-db.test.ts).
+					if (table !== users) return { limit: async () => [] };
 					asked = condition;
 					return { limit: async () => (owner ? [owner] : []) };
 				}
@@ -26,6 +29,7 @@ vi.mock('#lib/server/db/index.ts', () => ({
 vi.mock('#lib/server/mcp/keys.ts', () => ({ verifyMcpKeyById: vi.fn() }));
 vi.mock('#lib/server/auth/api-key.ts', () => ({
 	API_KEY_PREFIX: 'sjs_',
+	TooManyDevices: class TooManyDevices extends Error {},
 	insertApiKey: (...args: unknown[]) => insertApiKey(...args)
 }));
 
@@ -154,6 +158,17 @@ describe('redeemDeviceCode', () => {
 		const result = await redeemDeviceCode({ code: signDeviceCode(GRANT), verifier: VERIFIER });
 		expect(result).toMatchObject({ ok: false, status: 403 });
 		expect(insertApiKey).not.toHaveBeenCalled();
+	});
+
+	it('says so when the account has no room for another device', async () => {
+		const { TooManyDevices } = await import('#lib/server/auth/api-key.ts');
+		insertApiKey.mockRejectedValue(new TooManyDevices());
+		expect(
+			await redeemDeviceCode({ code: signDeviceCode(GRANT), verifier: VERIFIER })
+		).toMatchObject({
+			ok: false,
+			status: 409
+		});
 	});
 
 	it('passes on an error that is not a used code', async () => {

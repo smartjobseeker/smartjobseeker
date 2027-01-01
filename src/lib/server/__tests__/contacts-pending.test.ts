@@ -65,6 +65,7 @@ vi.mock('#lib/server/db/index.ts', () => {
 vi.mock('#lib/server/notifications.ts', () => ({ createNotification: vi.fn(async () => ({})) }));
 
 const { listContacts, sendContactRequest } = await import('../contacts');
+const { createNotification } = await import('#lib/server/notifications.ts');
 
 const ROBIN = {
 	id: 'u-2',
@@ -194,6 +195,20 @@ describe('sendContactRequest', () => {
 			image: null
 		});
 		expect(h.inserted[0]).toEqual({ requester_id: 'u-1', recipient_email: 'nobody@example.com' });
+	});
+
+	it('names the sender to the other by their address, never by what they call themselves', async () => {
+		vi.mocked(createNotification).mockClear();
+		h.usersFindFirst
+			.mockResolvedValueOnce({ id: 'u-2' })
+			.mockResolvedValueOnce({ name: 'You won, open example.org', email: 'alex@example.com' });
+		h.contactsFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+		await sendContactRequest('u-1', 'robin.hayes@example.com');
+		await vi.waitFor(() =>
+			expect(createNotification).toHaveBeenCalledWith(
+				expect.objectContaining({ title: 'alex@example.com sent you a contact request' })
+			)
+		);
 	});
 
 	it('says a request is pending when one to the address is still open', async () => {

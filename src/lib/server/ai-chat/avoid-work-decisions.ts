@@ -17,7 +17,10 @@ import type { SystemOneRequest, SystemOneResponse } from '#lib/server/llm/typesa
 /** Pinned, as MATCH_SCORE_MODEL is: the cutoff was read off this version's answers. */
 export const AVOID_WORK_MODEL = 'jev-1.13.0';
 
-/** How much of the description is kept when the whole posting is over Jev's limit. */
+/**
+ * How much of each text is sent. Few postings are longer, and someone who adds a
+ * job by hand can make its text as long as they like while the house pays.
+ */
 export const AVOID_WORK_DESCRIPTION_CUT = 6_000;
 
 export interface AvoidWorkPosting {
@@ -39,22 +42,18 @@ export function avoidWorkQuestion(kind: string): string {
 /** The request for one job. Keyed by place, since a kind is free text. */
 export function avoidWorkRequest(
 	posting: AvoidWorkPosting,
-	kinds: readonly string[],
-	cut = false
+	kinds: readonly string[]
 ): SystemOneRequest {
 	const { title, company, description, company_description } = posting;
+	const start = (text: string | null) => text?.slice(0, AVOID_WORK_DESCRIPTION_CUT) ?? null;
 	return {
 		model: AVOID_WORK_MODEL,
 		state: {
 			job: {
 				title,
 				company,
-				description: cut
-					? (description?.slice(0, AVOID_WORK_DESCRIPTION_CUT) ?? null)
-					: description,
-				company_description: cut
-					? (company_description?.slice(0, AVOID_WORK_DESCRIPTION_CUT) ?? null)
-					: company_description
+				description: start(description),
+				company_description: start(company_description)
 			}
 		},
 		questions: Object.fromEntries(

@@ -81,7 +81,10 @@ export async function listJobPlatforms(key: ReadActor): Promise<ToolResult> {
 	if (!userId) return fail(NO_PROFILE);
 
 	const sites = await sitesOffered(userId, key.profileId);
-	const records = await siteRecords(sites.map((site) => site.id));
+	const records = await siteRecords(
+		sites.map((site) => site.id),
+		userId
+	);
 
 	const platforms = sites.map((site) => {
 		const missing = filtersOf(site.unsupported_filters);

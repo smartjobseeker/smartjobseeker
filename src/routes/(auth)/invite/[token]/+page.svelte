@@ -4,6 +4,7 @@
 	import { enhance } from '$app/forms';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import TermsCheckbox from '#lib/components/legal/TermsCheckbox.svelte';
+	import TurnstileCheck from '../../TurnstileCheck.svelte';
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let email = $state('');
@@ -11,10 +12,15 @@
 	let confirmPassword = $state('');
 	let loading = $state(false);
 	let acceptedTerms = $state(false);
+	let turnstileToken = $state('');
+	let turnstileCheck: TurnstileCheck | undefined = $state();
+
+	const needsCheck = $derived(data.valid && !data.loggedIn && data.turnstileSiteKey !== null);
 
 	function handleSubmit() {
 		return async ({ update }: { update: () => Promise<void> }) => {
 			await update();
+			turnstileCheck?.reset();
 			loading = false;
 		};
 	}
@@ -138,12 +144,22 @@
 					{#if data.termsVersion}
 						<TermsCheckbox version={data.termsVersion} bind:checked={acceptedTerms} />
 					{/if}
+
+					{#if data.turnstileSiteKey}
+						<TurnstileCheck
+							siteKey={data.turnstileSiteKey}
+							bind:token={turnstileToken}
+							bind:this={turnstileCheck}
+						/>
+					{/if}
 				{/if}
 
 				<div>
 					<button
 						type="submit"
-						disabled={loading || (!data.loggedIn && data.termsVersion !== null && !acceptedTerms)}
+						disabled={loading ||
+							(!data.loggedIn && data.termsVersion !== null && !acceptedTerms) ||
+							(needsCheck && !turnstileToken)}
 						class="flex w-full justify-center rounded-md border border-transparent bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--dash-primary-hover)] focus:ring-2 focus:ring-[var(--dash-primary)] focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						{#if loading}

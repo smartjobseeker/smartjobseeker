@@ -91,6 +91,7 @@
 		feature: 'Feature',
 		ui: 'UI / Design',
 		question: 'Question',
+		report: 'Report of a page',
 		other: 'Other'
 	};
 
@@ -99,6 +100,7 @@
 		feature: 'bg-blue-100 text-blue-700',
 		ui: 'bg-purple-100 text-purple-700',
 		question: 'bg-amber-100 text-amber-700',
+		report: 'bg-red-100 text-red-700',
 		other: 'bg-gray-100 text-gray-600'
 	};
 
@@ -344,7 +346,7 @@
 								<span>
 									{entry.contact_name
 										? `${entry.contact_name} <${entry.contact_email}>`
-										: entry.contact_email}
+										: (entry.contact_email ?? 'no address given')}
 								</span>
 								{#if entry.account}
 									<!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -356,7 +358,7 @@
 										account: {entry.account.name || entry.account.email}
 									</a>
 									<!-- eslint-enable svelte/no-navigation-without-resolve -->
-								{:else}
+								{:else if entry.contact_email && entry.category !== 'report'}
 									<span>no account with this address</span>
 								{/if}
 							{:else}
@@ -532,7 +534,11 @@
 								<input type="hidden" name="id" value={entry.id} />
 								<p class="text-xs text-[var(--dash-text-muted)]">
 									{#if entry.channel === 'email'}
-										Emailed to {entry.contact_email} from the support address. They can answer by replying.
+										{#if entry.contact_email}
+											Emailed to {entry.contact_email} from the support address. They can answer by replying.
+										{:else}
+											They left no address, so this can't be sent.
+										{/if}
 									{:else}
 										Shown to the user in the app, with a notification.
 									{/if}

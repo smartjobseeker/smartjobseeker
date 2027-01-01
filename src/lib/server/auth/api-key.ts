@@ -8,7 +8,7 @@
 
 import crypto from 'crypto';
 import { db } from '#lib/server/db/index.ts';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { api_keys } from '#lib/server/db/schema.ts';
 import { getErrorMessage } from '#lib/server/utils/errors.ts';
 import { decryptCredential, encryptCredential } from './crypto';
@@ -18,6 +18,23 @@ export const API_KEY_PREFIX = 'sjs_';
 
 /** Length of random bytes for key generation (32 bytes = 64 hex chars) */
 const KEY_LENGTH_BYTES = 32;
+
+/**
+ * How many devices one account may have, revoked ones included: those can be
+ * turned on again. Every device that is connected is a socket and a browser
+ * the worker may have to drive (SEC-114).
+ */
+export const MAX_DEVICES = 15;
+
+/** Said to the person, so its message is theirs to read. */
+export class TooManyDevices extends Error {
+	constructor() {
+		super(
+			`An account can have ${MAX_DEVICES} devices. Delete one you no longer use on the My Devices page first.`
+		);
+		this.name = 'TooManyDevices';
+	}
+}
 
 /** Result of API key verification */
 export interface ApiKeyVerificationResult {
@@ -170,7 +187,7 @@ export async function createApiKey(
  * enrolment, which derives its key from the token so that a second trade of the
  * same token lands on the same `key_hash` and is refused by its unique index
  * (`mcp/device-enrolment.ts`). That refusal is a Postgres 23505, left to the
- * caller to tell apart.
+ * caller to tell apart. Past MAX_DEVICES it throws TooManyDevices.
  */
 export async function insertApiKey(
 	userId: string,
@@ -180,18 +197,28 @@ export async function insertApiKey(
 	/** Unusable until the owner confirms it: see the column in the schema. */
 	awaitsConfirmation = false
 ): Promise<{ id: number; key: string }> {
-	const [created] = await db
-		.insert(api_keys)
-		.values({
-			user_id: userId,
-			name,
-			key_hash: hashApiKey(key),
-			key_encrypted: encryptCredential(key),
-			expires_at: expiresAt,
-			revoked: awaitsConfirmation,
-			awaits_confirmation: awaitsConfirmation
-		})
-		.returning({ id: api_keys.id });
+	// One at a time per account, so two at once are not both the last one.
+	const created = await db.transaction(async (tx) => {
+		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`device-keys:${userId}`}))`);
+		const [{ value: devices }] = await tx
+			.select({ value: count() })
+			.from(api_keys)
+			.where(eq(api_keys.user_id, userId));
+		if (devices >= MAX_DEVICES) throw new TooManyDevices();
+		const [row] = await tx
+			.insert(api_keys)
+			.values({
+				user_id: userId,
+				name,
+				key_hash: hashApiKey(key),
+				key_encrypted: encryptCredential(key),
+				expires_at: expiresAt,
+				revoked: awaitsConfirmation,
+				awaits_confirmation: awaitsConfirmation
+			})
+			.returning({ id: api_keys.id });
+		return row;
+	});
 
 	return { id: created.id, key };
 }

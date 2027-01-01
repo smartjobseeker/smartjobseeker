@@ -6,6 +6,7 @@ import { getLatestExportWithFile, legacyExportFormat } from '#lib/server/profile
 import { checkProfileAccess, getVersionSlugById } from '#lib/server/profile/access-control.ts';
 import { incrementTokenVisit } from '#lib/server/auth/token-validation.ts';
 import { templateForStorage } from '#lib/resume-templates.ts';
+import { publicPageRobots } from '#lib/server/profile/public-robots.ts';
 import { isAnonymousChain } from '#lib/server/profile/anonymity.ts';
 import { BASE_LOCALE, isKnownLocale } from '#lib/resume-translations.ts';
 
@@ -114,8 +115,8 @@ export const GET: RequestHandler = async ({ params, url, locals, request }) => {
 	const etag = `"${exportWithFile.export.file_id}"`;
 	const cacheControl = 'private, no-cache, must-revalidate';
 	// What a share link opens is not for search engines (SEC-032).
-	const robots: Record<string, string> =
-		accessResult.accessType === 'token' ? { 'X-Robots-Tag': 'noindex, nofollow' } : {};
+	const robotsTag = await publicPageRobots(profile.user_id, accessResult.accessType !== 'token');
+	const robots: Record<string, string> = robotsTag ? { 'X-Robots-Tag': robotsTag } : {};
 
 	if (request.headers.get('if-none-match') === etag) {
 		return new Response(null, {

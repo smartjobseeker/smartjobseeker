@@ -38,6 +38,7 @@ import { portfolioSeoUrls } from '#lib/portfolio-seo.ts';
 import { getBaseUrl } from '#lib/server/utils/export-url-builder.ts';
 import { listPublishedPosts, pickTeasers, postsByProject } from '#lib/server/posts/public.ts';
 import { subjectLabels } from '#lib/server/posts/subject-labels.ts';
+import { publicPageRobots } from '#lib/server/profile/public-robots.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals, cookies, setHeaders }) => {
@@ -51,9 +52,11 @@ export const load: PageServerLoad = async ({ params, url, locals, cookies, setHe
 	// Reached through a share link or as a preview, the site is not for search
 	// engines, as its work pages and blog are not (SEC-032).
 	const published = !!profile.public_portfolio_theme_id && !!profile.public_portfolio_version_id;
-	if (!published || accessResult.accessType !== 'public') {
-		setHeaders({ 'X-Robots-Tag': 'noindex, nofollow' });
-	}
+	const robots = await publicPageRobots(
+		profile.user_id,
+		published && accessResult.accessType === 'public'
+	);
+	if (robots) setHeaders({ 'X-Robots-Tag': robots });
 
 	// The same three overlays the documents apply, in the same order — see
 	// server/profile/field-variants.ts.

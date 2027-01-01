@@ -1,9 +1,11 @@
 /**
- * How many jobs may be checked for one account in a UTC day
+ * How much may be spent on checking jobs for one account in a UTC day
  * (avoid-work-store.ts). The house pays for those checks, so without a limit
  * someone could keep changing the list and use up the daily budget everyone's
  * AI features share (llm/spend-limit.ts).
  *
+ * Counted in tokens, which is what a check costs: one of a long posting against
+ * ten kinds of work is many times one of a short posting against a single kind.
  * Counted per account and not per profile, since an account can add profiles.
  * What is over the limit stays unchecked, which costs a job nothing, and goes on
  * the next day. Like the budget itself it fails open: without Redis nobody is
@@ -12,32 +14,43 @@
 import { failOpen } from '../queue/redis-fail-open.js';
 
 /** Six times through the fullest list there is (1,700 jobs), some 70 cents. */
-export const DAILY_CHECKS_PER_ACCOUNT = 10_000;
+export const DAILY_TOKENS_PER_ACCOUNT = 17_000_000;
+
+/**
+ * And for all accounts together, some three dollars: many accounts that each use
+ * their share would otherwise take the day's budget from every other feature.
+ */
+export const DAILY_TOKENS_TOGETHER = 70_000_000;
 
 /** One hash a day, a field per account. */
-const dayKey = () => 'avoid-work:checks:' + new Date().toISOString().slice(0, 10);
+const dayKey = () => 'avoid-work:tokens:' + new Date().toISOString().slice(0, 10);
 
 const KEY_TTL_SECONDS = 2 * 86400;
 
-/** The accounts that had their checks for today. */
-export async function accountsOverAllowance(): Promise<string[]> {
+/** The accounts that had their share for today, and whether all of them together had. */
+export async function usedUpToday(): Promise<{ accounts: string[]; together: boolean }> {
 	const counts = await failOpen('[Avoided work] hgetall', 'holding nobody back', (client) =>
 		client.hgetall(dayKey())
 	);
-	return Object.entries(counts ?? {})
-		.filter(([, count]) => Number(count) >= DAILY_CHECKS_PER_ACCOUNT)
-		.map(([account]) => account);
+	const used = Object.entries(counts ?? {}).map(([account, tokens]) => ({
+		account,
+		tokens: Number(tokens)
+	}));
+	return {
+		accounts: used
+			.filter(({ tokens }) => tokens >= DAILY_TOKENS_PER_ACCOUNT)
+			.map(({ account }) => account),
+		together: used.reduce((sum, { tokens }) => sum + tokens, 0) >= DAILY_TOKENS_TOGETHER
+	};
 }
 
-/** Count the calls made for these jobs, one entry per call, by whose job it was. */
-export async function countChecks(accounts: string[]): Promise<void> {
-	if (accounts.length === 0) return;
-	const perAccount = new Map<string, number>();
-	for (const account of accounts) perAccount.set(account, (perAccount.get(account) ?? 0) + 1);
+/** Count what was used, per account. */
+export async function countTokens(used: ReadonlyMap<string, number>): Promise<void> {
+	if (used.size === 0) return;
 	const key = dayKey();
 	await failOpen('[Avoided work] hincrby', 'leaving these checks uncounted', (client) => {
 		const batch = client.multi();
-		for (const [account, count] of perAccount) batch.hincrby(key, account, count);
+		for (const [account, tokens] of used) batch.hincrby(key, account, tokens);
 		return batch.expire(key, KEY_TTL_SECONDS).exec();
 	});
 }

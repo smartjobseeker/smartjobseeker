@@ -84,7 +84,10 @@ export const load: PageServerLoad = async ({ parent }) => {
 	// to be here: a curated-listing site's landing page *is* the job list, and the
 	// scraper falls back to `url` for it.
 	const offered = await sitesOffered(user.id, profileId);
-	const records = await siteRecords(offered.map((site) => site.id));
+	const records = await siteRecords(
+		offered.map((site) => site.id),
+		user.id
+	);
 	const importablePlatforms = offered.map(
 		({ id, key, name, url, search_page_url, login_page_url, sign_in_first, fetch_mode }) => ({
 			id,

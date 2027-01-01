@@ -280,27 +280,3 @@ export function buildProfileUpdateData(p: ExportedProfileData, name: string) {
 		date_updated: new Date()
 	};
 }
-
-/**
- * Generate a unique slug from a name
- */
-export async function generateUniqueSlug(name: string): Promise<string> {
-	const baseSlug = name
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/(^-|-$)/g, '');
-
-	let slugSuffix = 0;
-	let finalSlug = baseSlug;
-
-	while (true) {
-		const existing = await dbDirect.query.profiles.findFirst({
-			where: eq(profiles.slug, finalSlug)
-		});
-		if (!existing) break;
-		slugSuffix++;
-		finalSlug = `${baseSlug}-${slugSuffix}`;
-	}
-
-	return finalSlug;
-}

@@ -134,8 +134,8 @@ describe('a call that comes to nothing', () => {
 		await expect(call()).rejects.toThrow();
 		await expect(asBackgroundWork(() => call())).rejects.toThrow();
 		const kinds = countFailedCredits.mock.calls.map(([, , opts]) => opts);
-		expect(kinds[0]).toEqual({ background: false });
-		expect(kinds.at(-1)).toEqual({ background: true });
+		expect(kinds[0]).toEqual({ background: false, costUsd: expect.any(Number) });
+		expect(kinds.at(-1)).toEqual({ background: true, costUsd: expect.any(Number) });
 	});
 
 	it('counts nothing when the provider is down', async () => {

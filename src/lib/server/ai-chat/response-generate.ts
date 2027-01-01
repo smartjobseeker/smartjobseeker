@@ -71,7 +71,7 @@ export async function generateAiChatResponse(aiChatId: number): Promise<{
 			provider: writingProvider,
 			model: writingModel
 		};
-		const creditsCost = usage ? tokensToCost(usage.totalTokens, ranOn.provider, ranOn.model) : 0;
+		const creditsCost = usage ? tokensToCost(usage, ranOn.provider, ranOn.model) : 0;
 
 		// Update the response field + token usage
 		await db
