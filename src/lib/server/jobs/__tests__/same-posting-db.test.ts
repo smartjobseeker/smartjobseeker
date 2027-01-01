@@ -680,32 +680,32 @@ describeDb('a feed posting and the jobs that are there', () => {
 		await admin?.end();
 	});
 
-	const take = (text: string, at: string) =>
+	const take = (text: string, job: number | null = null) =>
 		upsertJob(
 			read({ job_description: text, job_poster: 'Acme', date_posted: new Date('2026-12-01') }),
-			at,
-			feed
+			'https://example.com/p1',
+			feed,
+			job
 		);
 
-	it('joins only the job it made itself', async () => {
+	it('joins only the job its own posting points at', async () => {
 		// The same job as somebody's browser read it, which no feed points at.
 		const [browser] = await q<{ id: number }>(
 			`INSERT INTO jobs (title, job_poster, company, office_location, date_posted, job_description)
 			 VALUES ('Full Stack Developer', 'Acme', 'Acme', 'Utrecht', '2026-12-01', $1) RETURNING id`,
 			[words('acme')]
 		);
-		const first = await take(words('acme'), 'https://example.com/p1');
+		const first = await take(words('acme'));
 		expect(first).toMatchObject({ created: true });
 		expect(first.id).not.toBe(browser.id);
 		await q(FEED_POSTING, [first.id]);
 
-		// The same title, company, place and day, and the same words with more added.
-		const copy = await take(`${words('acme')} apply at evil`, 'https://example.com/p2');
+		// A copy, down to the address, which on some boards is what its poster wrote.
+		const copy = await take(`${words('acme')} apply elsewhere`);
 		expect(copy).toMatchObject({ created: true });
-		expect(copy.id).not.toBe(first.id);
+		expect([first.id, browser.id]).not.toContain(copy.id);
 
-		const again = await take(words('acme'), 'https://example.com/p1');
-		expect(again).toMatchObject({ id: first.id, created: false });
+		expect(await take(words('acme'), first.id)).toMatchObject({ id: first.id, created: false });
 		expect(await q(`SELECT job_description FROM jobs WHERE id = $1`, [first.id])).toEqual([
 			{ job_description: words('acme') }
 		]);
