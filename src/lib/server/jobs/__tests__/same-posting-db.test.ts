@@ -670,6 +670,8 @@ describeDb('a feed posting and the jobs that are there', () => {
 			`INSERT INTO job_platforms (name, key, url, fetch_mode, status)
 			 VALUES ('Example Board', 'example-board', 'https://example.com', 'feed', 'published') RETURNING id`
 		);
+		await q(`INSERT INTO users (id, email, is_approved) VALUES ('alex', 'alex@example.com', true)`);
+		await q(`INSERT INTO profiles (id, user_id, title) VALUES ($1, 'alex', 'Developer')`, [ALEX]);
 		// The app's pool is open already, on the database this one replaced.
 		({ upsertJob } = await import('#lib/server/jobs/upsert-job.ts'));
 	}, 120_000);
@@ -685,20 +687,25 @@ describeDb('a feed posting and the jobs that are there', () => {
 			read({ job_description: text, job_poster: 'Acme', date_posted: new Date('2026-12-01') }),
 			'https://example.com/p1',
 			feed,
-			job
+			job,
+			ALEX
 		);
 
 	it('joins only the job its own posting points at', async () => {
-		// The same job as somebody's browser read it, which no feed points at.
+		// The same job as this person's browser read it, which no feed points at.
 		const [browser] = await q<{ id: number }>(
 			`INSERT INTO jobs (title, job_poster, company, office_location, date_posted, job_description)
 			 VALUES ('Full Stack Developer', 'Acme', 'Acme', 'Utrecht', '2026-12-01', $1) RETURNING id`,
 			[words('acme')]
 		);
+		await q(`INSERT INTO job_importers (job_id, profile_id) VALUES ($1, $2)`, [browser.id, ALEX]);
 		const first = await take(words('acme'));
 		expect(first).toMatchObject({ created: true });
 		expect(first.id).not.toBe(browser.id);
 		await q(FEED_POSTING, [first.id]);
+		await q(`UPDATE ats_postings SET id = 50`);
+		const { jobOfPosting } = await import('#lib/server/feed/postings.ts');
+		expect([await jobOfPosting(50), await jobOfPosting(51)]).toEqual([first.id, null]);
 
 		// A copy, down to the address, which on some boards is what its poster wrote.
 		const copy = await take(`${words('acme')} apply elsewhere`);
