@@ -56,6 +56,12 @@
 					If an account exists with that email, we've sent you a password reset link. Check your
 					inbox.
 				</p>
+				<!-- sendEmail holds mail back after five in an hour (authMailRateLimiter), and a
+				     stranger can ask for those too. One still goes out every twelve minutes and a
+				     link works for an hour, so the newest one always works. -->
+				<p class="mt-2 text-sm text-green-700 dark:text-green-400">
+					Nothing new after several tries? Use the newest link you have: it works for an hour.
+				</p>
 			</div>
 			<div class="text-center">
 				<a
