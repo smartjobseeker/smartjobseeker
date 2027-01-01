@@ -7,7 +7,6 @@
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 	import {
 		faBullseye,
-		faChevronRight,
 		faClipboardList,
 		faComments,
 		faEnvelopeOpenText,
@@ -110,12 +109,12 @@
 	<title>AI Instructions - Smart Job Seeker</title>
 </svelte:head>
 
-{#snippet badge(topic: string, size: string, iconSize: string)}
+{#snippet badge(topic: string)}
 	<span
-		class="flex shrink-0 items-center justify-center rounded-lg {size} {look(topic).tone}"
+		class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {look(topic).tone}"
 		aria-hidden="true"
 	>
-		<FontAwesomeIcon icon={look(topic).icon} class={iconSize} />
+		<FontAwesomeIcon icon={look(topic).icon} class="h-4 w-4" />
 	</span>
 {/snippet}
 
@@ -232,7 +231,7 @@
 			<li>
 				<Card padding="md" class="flex h-full flex-col gap-3">
 					<div class="flex items-start gap-3">
-						{@render badge(topic.topic, 'h-9 w-9', 'h-4 w-4')}
+						{@render badge(topic.topic)}
 						<div class="min-w-0 flex-1">
 							<div class="flex flex-wrap items-center justify-between gap-x-2">
 								<h2 class="font-semibold text-[var(--dash-text)]">{topic.label}</h2>
@@ -282,42 +281,12 @@
 		{/each}
 	</ul>
 
-	{#if data.history.length > 0}
-		<details class="group">
-			<summary
-				class="flex w-fit cursor-pointer list-none items-center gap-2 rounded-lg py-1 text-sm font-medium text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] [&::-webkit-details-marker]:hidden"
-			>
-				<FontAwesomeIcon
-					icon={faChevronRight}
-					class="h-3 w-3 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-				/>
-				Earlier instructions
-				<span class="rounded-full bg-[var(--dash-bg-inset)] px-2 py-0.5 text-xs tabular-nums">
-					{data.history.length}
-				</span>
-			</summary>
-			<ul class="mt-3 space-y-4">
-				{#each data.history as entry (entry.id)}
-					<li class="flex items-start gap-3">
-						{@render badge(entry.topic, 'h-7 w-7', 'h-3 w-3')}
-						<div class="min-w-0 text-sm">
-							<p class="whitespace-pre-line text-[var(--dash-text)]">{entry.statement}</p>
-							<p class="mt-0.5 text-xs text-[var(--dash-text-secondary)]">
-								{entry.label}, {day(entry.statedAt)}{#if entry.endedAt}, {entry.replaced
-										? 'replaced'
-										: 'stopped'}
-									{day(entry.endedAt)}{/if}
-							</p>
-						</div>
-					</li>
-				{/each}
-			</ul>
-			<a
-				href={resolve('/(app)/data/ai-changes')}
-				class="mt-3 inline-block text-sm text-[var(--dash-primary)] underline-offset-2 hover:underline"
-			>
-				Undo a change in Recent Changes
-			</a>
-		</details>
+	{#if data.hasEarlier}
+		<a
+			href={resolve('/(app)/data/ai-changes')}
+			class="inline-block text-sm text-[var(--dash-primary)] underline-offset-2 hover:underline"
+		>
+			See earlier versions in Recent Changes
+		</a>
 	{/if}
 </div>
