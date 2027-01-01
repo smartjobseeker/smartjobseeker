@@ -77,16 +77,21 @@ describe('what the log has of an alert', () => {
 		expect(logged()).not.toMatch(/Alex|alex/);
 	});
 
-	it('is all of it when no channel took it, and nothing when one did', async () => {
+	it('is the subject and the page when no channel took it', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failing = {
+			subject: 'A withdrawal',
+			body: 'By Alex Morgan, alex@example.com',
+			link: { url: 'https://jobs.example.com/admin/users/7', label: 'Open the account' }
+		};
 		sendEmail.mockRejectedValue(new Error('no key'));
-		await sendOpsNotice(notice);
-		expect(logged()).not.toMatch(/Alex|alex/);
+		await sendOpsNotice(failing);
+		expect(logged()).not.toContain('A withdrawal');
 
 		fetchMock.mockResolvedValue({ ok: false, status: 500 });
-		await sendOpsNotice(notice);
-		expect(logged()).toContain('Withdrawal by Alex Morgan');
-		expect(logged()).toContain('alex@example.com');
+		await sendOpsNotice(failing);
+		expect(logged()).toContain('A withdrawal https://jobs.example.com/admin/users/7');
+		expect(logged()).not.toMatch(/Alex|alex/);
 	});
 
 	it('is all of it when there is no channel', async () => {

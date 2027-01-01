@@ -2,9 +2,9 @@
  * Where an operator alert goes: email to SJS_ADMIN_EMAIL, and Telegram when a
  * bot is configured. Either may be missing; with neither, the alert is logged
  * in full, which is still where a self-hoster tailing the worker will see it.
- * So is one that no channel took. Otherwise the log only has that there was
- * one: the text can name a person, and an erased account's lines stay in the
- * log (SEC-017).
+ * Otherwise the log only has that there was one: the text can name a person,
+ * and an erased account's lines stay in the log (SEC-017). Of one that no
+ * channel took it has the subject and the page, which say what to look at.
  *
  * Telegram is there because email is the wrong channel for "the site is on
  * fire": it is read in batches, and the mail itself goes out through the same
@@ -20,7 +20,10 @@ import { sendEmail } from '#lib/server/email/index.ts';
 import { button, instanceName, linkify, mailHtml } from '#lib/server/email/layout.ts';
 
 export interface OpsNotice {
-	/** One line: the email subject, and the first line of the Telegram text. */
+	/**
+	 * One line: the email subject, and the first line of the Telegram text. It can
+	 * end up in the log, so it names nobody: that is for the body.
+	 */
 	subject: string;
 	/** Plain text detail. A web address in it becomes a link in the mail. */
 	body: string;
@@ -48,8 +51,7 @@ export async function sendOpsNotice(notice: OpsNotice): Promise<void> {
 	const chatId = getEnv('SJS_ALERT_TELEGRAM_CHAT_ID', '');
 
 	const configured = !!adminEmail || (!!token && !!chatId);
-	const inFull = `🚨 [Ops] ${subject}\n${text}`;
-	console.warn(configured ? '🚨 [Ops] Sending an alert' : inFull);
+	console.warn(configured ? '🚨 [Ops] Sending an alert' : `🚨 [Ops] ${subject}\n${text}`);
 
 	const sends: Promise<void>[] = [];
 	if (adminEmail) {
@@ -78,5 +80,7 @@ export async function sendOpsNotice(notice: OpsNotice): Promise<void> {
 			console.error(`❌ [Ops] Alert channel failed: ${message}`);
 		}
 	}
-	if (configured && results.every((r) => r.status === 'rejected')) console.warn(inFull);
+	if (configured && results.every((r) => r.status === 'rejected')) {
+		console.warn(`🚨 [Ops] No channel took: ${subject} ${notice.link?.url ?? ''}`.trimEnd());
+	}
 }
