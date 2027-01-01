@@ -650,3 +650,56 @@ describeDb('an import and the jobs it brought in before', () => {
 		expect(await merge.findCopies()).toEqual([]);
 	});
 });
+
+/**
+ * On some job boards anyone can place a posting, so a copy of somebody else's
+ * job must not put its text in front of the people who hold that one (SEC-100).
+ */
+describeDb('a feed posting and the jobs that are there', () => {
+	let upsertJob: typeof import('#lib/server/jobs/upsert-job.ts').upsertJob;
+	let feed: number;
+
+	beforeAll(async () => {
+		admin = await openScratch(SCRATCH);
+		client = new pg.Client({ connectionString: urlFor(SCRATCH) });
+		await client.connect();
+		await migrate(drizzle(client), {
+			migrationsFolder: resolve(import.meta.dirname, '../../../../../drizzle')
+		});
+		[{ id: feed }] = await q<{ id: number }>(
+			`INSERT INTO job_platforms (name, key, url, fetch_mode, status)
+			 VALUES ('Example Board', 'example-board', 'https://example.com', 'feed', 'published') RETURNING id`
+		);
+		// The app's pool is open already, on the database this one replaced.
+		({ upsertJob } = await import('#lib/server/jobs/upsert-job.ts'));
+	}, 120_000);
+
+	afterAll(async () => {
+		await client?.end();
+		await admin?.query(`DROP DATABASE IF EXISTS ${SCRATCH} WITH (FORCE)`);
+		await admin?.end();
+	});
+
+	const take = (text: string, at: string) =>
+		upsertJob(
+			read({ job_description: text, job_poster: 'Acme', date_posted: new Date('2026-12-01') }),
+			at,
+			feed
+		);
+
+	it('joins only the job it made itself', async () => {
+		const first = await take(words('acme'), 'https://example.com/p1');
+		await q(FEED_POSTING, [first.id]);
+
+		// The same title, company, place and day, and the same words with more added.
+		const copy = await take(`${words('acme')} apply at evil`, 'https://example.com/p2');
+		expect(copy).toMatchObject({ created: true });
+		expect(copy.id).not.toBe(first.id);
+
+		const again = await take(words('acme'), 'https://example.com/p1');
+		expect(again).toMatchObject({ id: first.id, created: false });
+		expect(await q(`SELECT job_description FROM jobs WHERE id = $1`, [first.id])).toEqual([
+			{ job_description: words('acme') }
+		]);
+	});
+});

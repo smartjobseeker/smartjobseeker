@@ -429,6 +429,15 @@ export async function upsertJob(
 		// the app uses: a corpus posting points at it.
 		const feedRow = sql`EXISTS (SELECT 1 FROM ats_postings feed WHERE feed.job_id = ${jobsTable.id})`;
 		//
+		// A feed posting joins only the job it made itself, which it finds when two
+		// profiles take it at once. On some job boards anyone can place a posting,
+		// and a copy of a job would put its own text in front of everyone who
+		// holds that one (SEC-100). So a job that two sites list is there twice.
+		const ownFeedRow = sql`EXISTS (
+			SELECT 1 FROM ats_postings feed
+			 WHERE feed.job_id = ${jobsTable.id} AND feed.source_url = ${sourceUrl}
+		)`;
+		//
 		// And a browser import only into a job this profile holds. What a
 		// browser hands over is its owner's word, so on a shared row either
 		// account could change the text and the link the other one sees, and a
@@ -439,7 +448,7 @@ export async function upsertJob(
 			where: and(
 				fromFeed ? undefined : heldBy(importedByProfileId ?? null),
 				eq(jobsTable.created_manually, false),
-				fromFeed ? feedRow : sql`NOT ${feedRow}`,
+				fromFeed ? ownFeedRow : sql`NOT ${feedRow}`,
 				eq(jobsTable.title, title),
 				eq(jobsTable.job_poster, effectiveJobPoster),
 				sql`${jobsTable.date_posted} = ${datePostedString}`,
