@@ -5,7 +5,27 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-72 commits since v0.77.0.
+## [0.77.2] - 2027-01-01
+
+25 commits since v0.77.1.
+
+### Changed
+
+- The privacy notice now says how long the app's technical log is kept and who can read the test server's log.
+- The server log no longer holds the text of an operator's alert, only its subject and page when it could not be sent.
+
+### Fixed
+
+- Feed postings are matched only to the job they created themselves, and a pick is stored under the job its posting has by now.
+- Deleting a resume version no longer breaks the versions built on it: wording, hidden items and printed rows that the deleted version had chosen are kept.
+- The app keeps the last three prints of a document, and prints only with a template, version and language the profile has.
+- Word-file import runs on a thread that can be stopped, so a stuck file no longer ties up the server.
+- Sign-in links sent by mail open only on the job site's own domain.
+- Emails with hundreds of links are scored without slowing down, and the email's text near those links is still weighed.
+- A job site sign-in by mail is charged only when the mail was actually used.
+- A mailbox that signs up more than once a day counts once toward the limit of its domain.
+- The password reset page says that the newest reset link still works when no new one is sent.
+- An import whose process stops without a word is charged for the jobs it did bring in.
 
 ## [0.77.1] - 2026-12-31
 
