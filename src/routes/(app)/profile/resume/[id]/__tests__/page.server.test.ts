@@ -90,7 +90,10 @@ vi.mock('../../../utils', () => ({
 // are about the actions, and the schema stand-in above holds only the tables
 // they touch, so the wording module (which reads several more) is stood in for.
 vi.mock('#lib/server/profile/field-variants.ts', () => ({
-	wordingStatesFor: vi.fn().mockResolvedValue([])
+	wordingStatesFor: vi.fn().mockResolvedValue([]),
+	// What a delete asks: which wordings the versions picked.
+	wordingRowsFor: vi.fn().mockResolvedValue([]),
+	listFieldVariants: vi.fn().mockResolvedValue([])
 }));
 
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
