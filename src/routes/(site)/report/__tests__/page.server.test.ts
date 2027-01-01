@@ -5,16 +5,21 @@ const mocks = vi.hoisted(() => ({
 	notify: vi.fn(),
 	sender: vi.fn(),
 	profile: vi.fn(),
-	page: vi.fn()
+	page: vi.fn(),
+	again: vi.fn()
 }));
 vi.mock('#lib/server/profile/default.ts', () => ({ getProfileForPublicPage: mocks.profile }));
 vi.mock('#lib/server/support/tickets.ts', () => ({ openPageReport: mocks.open }));
 vi.mock('#lib/server/support/notify.ts', () => ({ notifySupportTeam: mocks.notify }));
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
-vi.mock('#lib/server/net/forwarded-address.ts', () => ({ clientAddress: () => '203.0.113.7' }));
+vi.mock('#lib/server/net/forwarded-address.ts', () => ({
+	addressNetwork: (address: string) => address,
+	clientAddress: () => '203.0.113.7'
+}));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	pageReportRateLimiter: { consumeKey: mocks.sender },
 	reportedProfileRateLimiter: { consumeKey: mocks.page },
+	sameReportRateLimiter: { consumeKey: mocks.again },
 	pageReportsRateLimiter: { consumeKey: async () => true }
 }));
 
@@ -35,6 +40,7 @@ beforeEach(() => {
 	mocks.open.mockResolvedValue(31);
 	mocks.profile.mockResolvedValue({ id: 4 });
 	mocks.page.mockResolvedValue(true);
+	mocks.again.mockResolvedValue(true);
 });
 
 it('opens a ticket with what is wrong, and tells the admins', async () => {
@@ -76,13 +82,21 @@ it('drops what a bot filled in', async () => {
 	expect(mocks.open).not.toHaveBeenCalled();
 });
 
-it('takes reports of a page that is there, and only some a day of each', async () => {
+it('keeps none of a page that is not there, and does not say so', async () => {
+	const there = await send(good);
+	mocks.open.mockClear();
 	mocks.profile.mockResolvedValue(null);
-	expect(await send(good)).toMatchObject({ status: 400 });
-	expect(mocks.page).not.toHaveBeenCalled();
-	mocks.profile.mockResolvedValue({ id: 4 });
+	expect(await send(good)).toEqual(there);
+	expect(mocks.open).not.toHaveBeenCalled();
+	// Nor by what a page that is reported many times answers.
 	mocks.page.mockResolvedValue(false);
 	expect(await send(good)).toMatchObject({ status: 429 });
-	expect(mocks.page).toHaveBeenCalledWith('alex-morgan');
+});
+
+it('takes one a day of a page from one visitor, which costs the page nothing more', async () => {
+	mocks.again.mockResolvedValue(false);
+	expect(await send(good)).toMatchObject({ status: 429 });
+	expect(mocks.again).toHaveBeenCalledWith('203.0.113.7 alex-morgan');
+	expect(mocks.page).not.toHaveBeenCalled();
 	expect(mocks.open).not.toHaveBeenCalled();
 });

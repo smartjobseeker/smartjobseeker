@@ -356,11 +356,18 @@ export const pageReportRateLimiter = new RateLimiter({
 	refillRate: 10 / 86400
 });
 
-/** Reports of the pages of one profile. Past a few an admin knows. */
+/** Reports of one profile's pages by one visitor: one a day, so that nobody takes its share. */
+export const sameReportRateLimiter = new RateLimiter({
+	name: 'same_report',
+	maxTokens: 1,
+	refillRate: 1 / 86400
+});
+
+/** Reports of one profile's pages by everybody. Past these an admin knows. */
 export const reportedProfileRateLimiter = new RateLimiter({
 	name: 'reported_profile',
-	maxTokens: 5,
-	refillRate: 5 / 86400
+	maxTokens: 20,
+	refillRate: 20 / 86400
 });
 
 /**
