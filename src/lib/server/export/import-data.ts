@@ -4,7 +4,7 @@
 
 import { eq, and } from 'drizzle-orm';
 import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
-import { generateUniqueSlug } from '#lib/server/utils/slug-generator.ts';
+import { newProfileSlug } from '#lib/server/utils/slug-generator.ts';
 import { profiles, profile_field_variant_templates } from '#lib/server/db/schema.ts';
 import { documentTextBytes, importDocuments } from './import-documents';
 import { importTranslations, type CreatedTranslationIds } from './import-translations';
@@ -159,7 +159,7 @@ async function importInTransaction(
 		finalName = await getUniqueProfileName(baseName, userId);
 
 		// Generate unique slug
-		const finalSlug = await generateUniqueSlug(finalName);
+		const finalSlug = await newProfileSlug(finalName, userId);
 
 		const [profile] = await dbDirect
 			.insert(profiles)

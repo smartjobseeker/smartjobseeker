@@ -8,7 +8,10 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: { query: { profiles: { findFirst: async () => undefined } } }
 }));
 vi.mock('#lib/server/files.ts', () => ({}));
-vi.mock('#lib/server/middleware/rate-limit.ts', () => ({ consumeUploadQuota: async () => null }));
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
+	consumeUploadQuota: async () => null,
+	slugChangeRateLimiter: { consumeKey: async () => true }
+}));
 vi.mock('#lib/server/billing/credits.ts', () => ({}));
 vi.mock('#lib/server/uploads/storage-quota-failure.ts', () => ({}));
 vi.mock('#lib/server/legal/special-categories.ts', () => ({}));

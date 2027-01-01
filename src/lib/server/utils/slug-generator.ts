@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, ne } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
+import { slugChangeRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { slugRefusal } from '#lib/server/profile/slug-rules.ts';
 
 export function generateSlug(text: string): string {
@@ -36,6 +38,16 @@ export async function ensureUniqueSlug(
 		slug = `${baseSlug}-${counter}`;
 		counter++;
 	}
+}
+
+/**
+ * The address for a profile this account makes. One with a number behind it tells
+ * that somebody has a profile under that name, as trying addresses does (SEC-127),
+ * so it counts toward the same number a day. Past it the address says nothing.
+ */
+export async function newProfileSlug(name: string, userId: string): Promise<string> {
+	if (await slugChangeRateLimiter.consumeKey(userId)) return generateUniqueSlug(name);
+	return ensureUniqueSlug(`profile-${randomBytes(4).toString('hex')}`);
 }
 
 /** The address a new profile starts with: its name, unless that cannot be one. */

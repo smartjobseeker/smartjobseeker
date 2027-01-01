@@ -19,7 +19,7 @@ import {
 import { cvUploadTitle, ownUploadedCv } from '#lib/server/resume/source-cv.ts';
 import { importSlots, withImportTurn } from '#lib/server/export/import-slots.ts';
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
-import { generateUniqueSlug } from '#lib/server/utils/slug-generator.ts';
+import { newProfileSlug } from '#lib/server/utils/slug-generator.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { profileQuotaFailure, withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
@@ -229,7 +229,7 @@ export const actions: Actions = {
 		const refused = await profileQuotaFailure(user.id);
 		if (refused) return refused;
 
-		const slug = await generateUniqueSlug(name);
+		const slug = await newProfileSlug(name, user.id);
 
 		// Create the profile
 		let profile: typeof profiles.$inferSelect;

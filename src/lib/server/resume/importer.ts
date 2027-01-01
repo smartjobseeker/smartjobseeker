@@ -32,7 +32,7 @@ import type {
 	SkillCategory,
 	WorkExperience
 } from './types';
-import { generateUniqueSlug } from '#lib/server/utils/slug-generator.ts';
+import { newProfileSlug } from '#lib/server/utils/slug-generator.ts';
 import { withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { asWorkMode } from '#lib/work-mode.ts';
 import { asOtherProfiles } from '#lib/other-profiles.ts';
@@ -67,7 +67,7 @@ export async function createProfileFromResume(
 		};
 	}
 
-	const finalSlug = await generateUniqueSlug(data.basics.name);
+	const finalSlug = await newProfileSlug(data.basics.name, userId);
 
 	// Create the profile
 	const [profile] = await withinProfileLimit(userId, () =>
