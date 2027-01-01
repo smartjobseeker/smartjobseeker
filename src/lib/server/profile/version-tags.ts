@@ -9,6 +9,7 @@ import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { dbDirect as db, queryRaw, queryRawDirect } from '#lib/server/db/index.ts';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
 import {
+	isNegated,
 	onlyOnVersion,
 	renameTagSlug,
 	retireVersionTag,
@@ -164,6 +165,36 @@ export async function retagVersionSlug(
 	}
 
 	return touched;
+}
+
+/** Tag every row that is kept off one of these versions (`!slug`) off `on` as well. */
+export async function hideWhereHidden(
+	profileId: number,
+	slugs: string[],
+	on: string
+): Promise<void> {
+	const from = new Set(slugs.map(tagSlug).filter(Boolean));
+	if (from.size === 0) return;
+	const hides = (tags: string[], which: (slug: string) => boolean) =>
+		tags.some((tag) => isNegated(tag) && which(tagSlug(tag)));
+
+	for (const { table, scope } of TAGGED_TABLES) {
+		const rows = await queryRawDirect<{ id: number; tags: unknown }>(
+			sql`SELECT id, tags FROM ${sql.raw(table)}
+			     WHERE ${scope(profileId)} AND tags::text LIKE '%!%'`
+		);
+		for (const row of rows) {
+			const tags = asStringArray(row.tags);
+			if (!hides(tags, (slug) => from.has(slug)) || hides(tags, (slug) => slug === tagSlug(on))) {
+				continue;
+			}
+			await queryRawDirect(
+				sql`UPDATE ${sql.raw(table)}
+				       SET tags = ${JSON.stringify([...tags, `!${on}`])}::json
+				     WHERE id = ${row.id}`
+			);
+		}
+	}
 }
 
 /** What deleting a version would touch, for the person deciding. */
