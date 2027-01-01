@@ -348,6 +348,13 @@ export const siteLogoRateLimiter = new RateLimiter({
 	refillRate: 1 / 60
 });
 
+/** Reports of public pages by one visitor, far below what all of them may send. */
+export const pageReportRateLimiter = new RateLimiter({
+	name: 'page_report',
+	maxTokens: 5,
+	refillRate: 10 / 86400
+});
+
 /**
  * Reports of public pages that are kept, all of them together: far more than an
  * admin can read, and few enough not to fill the table.
@@ -359,7 +366,7 @@ export const pageReportsRateLimiter = new RateLimiter({
 });
 
 /**
- * Reports of a public blog post or page, keyed on the reporter's address by the
+ * Reports of a public blog post, keyed on the reporter's address by the
  * caller. Anyone may report, signed in or not, which is what makes it worth
  * a limit: a script filing reports in a loop would bury the real ones in the
  * admin queue. Five at once, then one every two minutes.

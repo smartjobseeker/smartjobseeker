@@ -6,7 +6,7 @@ vi.mock('#lib/server/support/notify.ts', () => ({ notifySupportTeam: mocks.notif
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
 vi.mock('#lib/server/net/forwarded-address.ts', () => ({ clientAddress: () => '203.0.113.7' }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
-	postReportRateLimiter: { consumeKey: mocks.sender },
+	pageReportRateLimiter: { consumeKey: mocks.sender },
 	pageReportsRateLimiter: { consumeKey: async () => true }
 }));
 
