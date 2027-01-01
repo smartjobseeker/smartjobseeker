@@ -101,6 +101,7 @@ export async function siteRecords(
 	platformIds: number[],
 	viewer: string
 ): Promise<Map<number, SiteRecord>> {
+	if (platformIds.length === 0) return new Map();
 	const since = new Date(Date.now() - RECORD_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 	const recent = db
 		.select({
@@ -121,27 +122,24 @@ export async function siteRecords(
 			and(inArray(search_tasks.platform_id, platformIds), gte(search_task_runs.started_at, since))
 		)
 		.as('recent');
-	const rows =
-		platformIds.length === 0
-			? []
-			: await db
-					.select({
-						platformId: recent.platformId,
-						account: recent.account,
-						status: recent.status,
-						failureKind: recent.failureKind,
-						foundJobs: recent.foundJobs,
-						runs: sql<number>`count(*)::int`
-					})
-					.from(recent)
-					.where(lte(recent.nth, RUNS_PER_ACCOUNT))
-					.groupBy(
-						recent.platformId,
-						recent.account,
-						recent.status,
-						recent.failureKind,
-						recent.foundJobs
-					);
+	const rows = await db
+		.select({
+			platformId: recent.platformId,
+			account: recent.account,
+			status: recent.status,
+			failureKind: recent.failureKind,
+			foundJobs: recent.foundJobs,
+			runs: sql<number>`count(*)::int`
+		})
+		.from(recent)
+		.where(lte(recent.nth, RUNS_PER_ACCOUNT))
+		.groupBy(
+			recent.platformId,
+			recent.account,
+			recent.status,
+			recent.failureKind,
+			recent.foundJobs
+		);
 
 	return new Map(
 		platformIds.map((id) => [
