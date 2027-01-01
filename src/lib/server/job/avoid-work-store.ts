@@ -20,7 +20,7 @@ import { config } from '#lib/server/config.ts';
 import { mayCauseSpend } from '#lib/server/account/spend-eligibility.ts';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
 import { DailySpendLimitReached } from '#lib/server/llm/spend-limit.ts';
-import { accountsOverAllowance, countTokens } from './avoid-work-allowance.ts';
+import { usedUpToday, countTokens } from './avoid-work-allowance.ts';
 import { systemOne } from '#lib/server/llm/typesafe.ts';
 import {
 	AVOID_WORK_FINGERPRINT,
@@ -54,7 +54,8 @@ const GIVE_UP_AFTER = 5;
 const KEEP_REMOVED = 20;
 
 async function pending(scope: AvoidWorkScope): Promise<PendingRow[]> {
-	const over = await accountsOverAllowance();
+	const { accounts: over, together } = await usedUpToday();
+	if (together) return [];
 	const which: SQL =
 		'matchIds' in scope
 			? sql`jm.id IN (${sqlJoin(scope.matchIds)})`

@@ -16,19 +16,32 @@ import { failOpen } from '../queue/redis-fail-open.js';
 /** Six times through the fullest list there is (1,700 jobs), some 70 cents. */
 export const DAILY_TOKENS_PER_ACCOUNT = 17_000_000;
 
+/**
+ * And for all accounts together, some three dollars: many accounts that each use
+ * their share would otherwise take the day's budget from every other feature.
+ */
+export const DAILY_TOKENS_TOGETHER = 70_000_000;
+
 /** One hash a day, a field per account. */
 const dayKey = () => 'avoid-work:tokens:' + new Date().toISOString().slice(0, 10);
 
 const KEY_TTL_SECONDS = 2 * 86400;
 
-/** The accounts that had their share for today. */
-export async function accountsOverAllowance(): Promise<string[]> {
+/** The accounts that had their share for today, and whether all of them together had. */
+export async function usedUpToday(): Promise<{ accounts: string[]; together: boolean }> {
 	const counts = await failOpen('[Avoided work] hgetall', 'holding nobody back', (client) =>
 		client.hgetall(dayKey())
 	);
-	return Object.entries(counts ?? {})
-		.filter(([, tokens]) => Number(tokens) >= DAILY_TOKENS_PER_ACCOUNT)
-		.map(([account]) => account);
+	const used = Object.entries(counts ?? {}).map(([account, tokens]) => ({
+		account,
+		tokens: Number(tokens)
+	}));
+	return {
+		accounts: used
+			.filter(({ tokens }) => tokens >= DAILY_TOKENS_PER_ACCOUNT)
+			.map(({ account }) => account),
+		together: used.reduce((sum, { tokens }) => sum + tokens, 0) >= DAILY_TOKENS_TOGETHER
+	};
 }
 
 /** Count what was used, per account. */
