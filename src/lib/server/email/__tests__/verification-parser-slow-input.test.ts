@@ -50,7 +50,10 @@ describe('parseVerificationEmail on bodies made to be slow', () => {
 	it.each([
 		['beside each other', '<a href="http://a.io">x</a>'.repeat(40_000)],
 		['inside each other', '<div><a href="http://a.io">x</a>'.repeat(30_000)],
-		['with the whole text after them', `<a href="http://a.io">x</a>${'word <b>x</b> '.repeat(70_000)}`]
+		[
+			'with the whole text after them',
+			`<a href="http://a.io">x</a>${'word <b>x</b> '.repeat(70_000)}`
+		]
 	])('reads tens of thousands of links %s quickly', async (_name, body) => {
 		const started = performance.now();
 		await parseVerificationEmail('Hello', null, body, null, { askModel: false });
