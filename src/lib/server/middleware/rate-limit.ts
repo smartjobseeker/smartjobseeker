@@ -193,10 +193,22 @@ export const webhookRateLimiter = new RateLimiter({
 	refillRate: 0.5 // 1 request every 2 seconds
 });
 
-export const apiRateLimiter = new RateLimiter({
-	name: 'api',
-	maxTokens: 60, // 60 requests
-	refillRate: 1 // 1 request per second
+/**
+ * How much an account may send us to keep, in KB (write-budget.ts). What people
+ * write is small, but an editor that saves as they type sends the whole text each
+ * time, so this is far above a day of that: 200 MB at once, then 400 MB a day.
+ */
+export const writeBudgetLimiter = new RateLimiter({
+	name: 'write_kb',
+	maxTokens: 200 * 1024,
+	refillRate: (400 * 1024) / 86400
+});
+
+/** The same for the routes that take files, which have a number and a storage limit of their own. */
+export const uploadBudgetLimiter = new RateLimiter({
+	name: 'upload_kb',
+	maxTokens: 1000 * 1024,
+	refillRate: (1000 * 1024) / 86400
 });
 
 /**

@@ -42,6 +42,7 @@ vi.mock('#lib/server/mcp/tools.ts', () => ({
 
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	mcpRateLimiter: { consumeKey: async () => true, retryAfterSeconds: () => 1 },
+	writeBudgetLimiter: { consumeKey: async () => true, retryAfterSeconds: () => 1 },
 	mcpAccountRateLimiter: { consumeKey: async () => true, retryAfterSeconds: () => 1 },
 	createRateLimitResponse: vi.fn()
 }));

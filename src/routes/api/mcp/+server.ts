@@ -17,8 +17,10 @@ import type { RequestHandler } from './$types';
 import {
 	createRateLimitResponse,
 	mcpAccountRateLimiter,
-	mcpRateLimiter
+	mcpRateLimiter,
+	writeBudgetLimiter
 } from '#lib/server/middleware/rate-limit.ts';
+import { bodyKb, withinWriteBudget } from '#lib/server/middleware/write-budget.ts';
 import { readJson } from '#lib/server/utils/api-helpers.ts';
 import { checkMcpAllowance, recordMcpCall } from '#lib/server/billing/require-mcp-allowance.ts';
 import { callTool, type ToolResult } from '#lib/server/mcp/call.ts';
@@ -220,6 +222,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	// the generic verbs: one tool per section and verb (mcp/tools.ts ToolListing).
 	const listing: ToolListing =
 		url.searchParams.get('tools') === 'per-section' ? 'per_section' : 'generic';
+
+	// With everything else the account sends us to keep (SEC-107).
+	if (!(await withinWriteBudget(key.userId, bodyKb(request)))) {
+		return createRateLimitResponse(writeBudgetLimiter.retryAfterSeconds());
+	}
 
 	let body: unknown;
 	try {

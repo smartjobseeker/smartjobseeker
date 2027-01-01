@@ -341,6 +341,16 @@ describe('update action', () => {
 		expect(values.step).toBeNull();
 	});
 
+	it('refuses a text longer than an entry holds', async () => {
+		const content = 'a'.repeat(400_001);
+		for (const action of [actions.create!, actions.update!]) {
+			const res = await action(createEvent({ id: '7', title: 'x', content }));
+			expect(res).toMatchObject({ status: 400 });
+		}
+		expect(mockInsert).not.toHaveBeenCalled();
+		expect(mockUpdate).not.toHaveBeenCalled();
+	});
+
 	it('refuses a record belonging to another application', async () => {
 		mockRecordFindFirst.mockResolvedValueOnce(undefined);
 		const res = await actions.update!(createEvent({ id: '7', title: 'x' }));

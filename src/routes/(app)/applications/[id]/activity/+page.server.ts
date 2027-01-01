@@ -115,6 +115,10 @@ function readOptionalType(formData: FormData): string | null {
 	return recordTypeValues.includes(raw) ? raw : null;
 }
 
+/** The longest text of one entry: a transcript of several hours fits. */
+const MAX_ENTRY_CHARS = 400_000;
+const ENTRY_TOO_LONG = 'That is too long for one entry. Attach it as a file instead.';
+
 export const actions: Actions = {
 	/**
 	 * One action for both input methods, because they are the same entry: text,
@@ -133,6 +137,7 @@ export const actions: Actions = {
 		if (!content && !file) {
 			return fail(400, { error: 'Paste something, or attach a file.' });
 		}
+		if (content.length > MAX_ENTRY_CHARS) return fail(400, { error: ENTRY_TOO_LONG });
 		if (file && file.size > MAX_FILE_BYTES) {
 			return fail(400, { error: `${file.name} exceeds the 10MB limit` });
 		}
@@ -257,6 +262,9 @@ export const actions: Actions = {
 			return raw === null ? undefined : (raw as string).trim() || null;
 		};
 
+		const content = optional('content');
+		if ((content?.length ?? 0) > MAX_ENTRY_CHARS) return fail(400, { error: ENTRY_TOO_LONG });
+
 		const title = (formData.get('title') as string | null)?.trim() || '';
 
 		await db
@@ -264,7 +272,7 @@ export const actions: Actions = {
 			.set({
 				record_type: readOptionalType(formData) ?? undefined,
 				title: title || 'Untitled',
-				content: optional('content'),
+				content,
 				step: optional('step'),
 				event_date: optional('event_date'),
 				date_updated: new Date()

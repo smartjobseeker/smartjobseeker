@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { user_feedback, feedback_replies } from '#lib/server/db/schema.ts';
+import { FEEDBACK_TOO_LONG, MAX_FEEDBACK_CHARS } from '#lib/server/support/limits.ts';
 import { notifySupportTeam } from '#lib/server/support/notify.ts';
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -13,8 +14,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	if (isNaN(feedbackId)) error(400, 'Invalid feedback ID');
 
 	const body = await request.json();
-	const message = body.message?.trim();
+	const message = typeof body.message === 'string' ? body.message.trim() : '';
 	if (!message) error(400, 'Message is required');
+	if (message.length > MAX_FEEDBACK_CHARS) error(400, FEEDBACK_TOO_LONG);
 
 	const feedback = await db.query.user_feedback.findFirst({
 		where: eq(user_feedback.id, feedbackId),

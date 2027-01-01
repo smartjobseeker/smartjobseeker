@@ -701,6 +701,13 @@ describe('edit_job_details', () => {
 
 describe('edit_job_description', () => {
 	const def = CAPABILITIES.edit_job_description;
+
+	it('refuses a text longer than a job holds', () => {
+		const long = 'a'.repeat(100_001);
+		expect(def.validate({ job_description: long }, {}).ok).toBe(false);
+		expect(def.validate({ company_description: long }, {}).ok).toBe(false);
+		expect(def.validate({ job_description: long.slice(1) }, {}).ok).toBe(true);
+	});
 	const target = { id: 900, label: 'x' };
 
 	it('rejects an empty job description', () => {
