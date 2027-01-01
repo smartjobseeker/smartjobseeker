@@ -79,15 +79,15 @@ function notifyRequestLater(recipientId: string, requesterId: string): void {
 }
 
 async function notifyRequest(recipientId: string, requesterId: string): Promise<void> {
+	// The address and not the name, which is whatever a stranger typed (SEC-121).
 	const requester = await db.query.users.findFirst({
 		where: eq(users.id, requesterId),
-		columns: { name: true, email: true }
+		columns: { email: true }
 	});
-	const requesterName = requester?.name || requester?.email || 'Someone';
 	await createNotification({
 		userId: recipientId,
 		type: 'contact_request',
-		title: `${requesterName} sent you a contact request`,
+		title: `${requester?.email ?? 'Someone'} sent you a contact request`,
 		link: '/contacts'
 	}).catch(() => {});
 }
