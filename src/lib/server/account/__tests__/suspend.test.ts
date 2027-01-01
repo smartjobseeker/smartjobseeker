@@ -83,7 +83,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 const disconnectDevice = vi.hoisted(() => vi.fn());
 const endDeviceUse = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/tunnel-control.ts', () => ({ disconnectDevice }));
+const unpinTasksFromDevice = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/device-use.ts', () => ({ endDeviceUse }));
+vi.mock('#lib/server/device-shares.ts', () => ({ unpinTasksFromDevice }));
 
 vi.mock('#lib/server/profile/delete.ts', () => ({ deleteProfile: vi.fn() }));
 vi.mock('#lib/server/uploads/reap.ts', () => ({
@@ -131,6 +133,8 @@ describe('suspendAccount', () => {
 	it('closes what the account has open on a device that was shared with it', async () => {
 		await suspendAccount('u1', 'x');
 		expect(endDeviceUse).toHaveBeenCalledWith(12, 'u1');
+		// Nor do its tasks run there again once it is shared anew (SEC-128).
+		expect(unpinTasksFromDevice).toHaveBeenCalledWith(12, 'u1');
 	});
 
 	it('pauses searches at the suspension time', async () => {

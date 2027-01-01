@@ -55,6 +55,7 @@ import {
 } from '#lib/server/billing/subscription.ts';
 import { forgetAccountInAccessLog } from '#lib/server/admin-access/log.ts';
 import { deleteProfile } from '#lib/server/profile/delete.ts';
+import { unpinTasksFromDevice } from '#lib/server/device-shares.ts';
 import { endDeviceUse } from '#lib/server/device-use.ts';
 import { dropDevices, revokeKeys } from './revoke-keys.ts';
 import { collectUserFileRefs, reapFileRefs } from '#lib/server/uploads/reap.ts';
@@ -155,6 +156,9 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 		.delete(device_shares)
 		.where(eq(device_shares.shared_with, userId))
 		.returning({ apiKeyId: device_shares.api_key_id });
+	// Or its tasks would run there again when the owner shares the device anew,
+	// after a suspension that was lifted (SEC-128).
+	for (const { apiKeyId } of shared) await unpinTasksFromDevice(apiKeyId, userId);
 	await db.delete(credential_shares).where(eq(credential_shares.shared_with, userId));
 	await db
 		.update(demo_links)
