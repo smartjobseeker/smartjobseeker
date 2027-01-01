@@ -21,6 +21,11 @@ import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { inviteSignupRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import { acceptedTermsField, recordTermsAcceptance } from '#lib/server/legal/record.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
+import {
+	turnstileConfigured,
+	turnstileSiteKey,
+	verifyTurnstileToken
+} from '#lib/server/auth/turnstile.ts';
 import { clientAddress } from '#lib/server/net/forwarded-address.ts';
 
 export const load: PageServerLoad = async (event) => {
@@ -39,7 +44,8 @@ export const load: PageServerLoad = async (event) => {
 		termsVersion: termsVersion(),
 		inviterName: invite.inviterName,
 		deviceName: invite.deviceName,
-		loggedIn: !!event.locals.user
+		loggedIn: !!event.locals.user,
+		turnstileSiteKey: turnstileConfigured() ? turnstileSiteKey() : null
 	};
 };
 
@@ -104,6 +110,16 @@ export const actions: Actions = {
 				error:
 					'New accounts cannot be made here at the moment. If you already have one, log in first, then open this link again to accept.'
 			});
+		}
+
+		// Each account made here mails an address somebody typed, as a sign-up does.
+		const captcha = formData.get('cf-turnstile-response');
+		const human = await verifyTurnstileToken(
+			typeof captcha === 'string' ? captcha : null,
+			clientAddress(event)
+		);
+		if (!human.success) {
+			return fail(400, { error: 'Captcha verification failed. Please try again.' });
 		}
 
 		// SECURITY: never re-key an existing account from a device invite — the

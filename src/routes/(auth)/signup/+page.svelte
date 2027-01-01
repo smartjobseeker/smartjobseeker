@@ -3,11 +3,11 @@
 	import { confirmedURL } from '#lib/confirm-address.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { track } from '#lib/tools/analytics.ts';
 	import TermsCheckbox from '#lib/components/legal/TermsCheckbox.svelte';
 	import FeatureTeaserCard from '#lib/components/site/FeatureTeaserCard.svelte';
+	import TurnstileCheck from '../TurnstileCheck.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -32,45 +32,7 @@
 	 * so a caller that skips this page gets rejected there rather than here.
 	 */
 	let turnstileToken = $state('');
-	let turnstileContainer: HTMLElement | undefined = $state();
-
-	// A token is single-use and expires; Cloudflare's widget re-issues on its
-	// own, but a failed submit must not leave a spent one sitting in state.
-	function resetTurnstile() {
-		turnstileToken = '';
-		const turnstile = (window as unknown as { turnstile?: { reset: () => void } }).turnstile;
-		turnstile?.reset();
-	}
-
-	onMount(() => {
-		if (!data.turnstileEnabled) return;
-
-		const render = () => {
-			const turnstile = (
-				window as unknown as {
-					turnstile?: { render: (el: HTMLElement, opts: Record<string, unknown>) => void };
-				}
-			).turnstile;
-			if (!turnstile || !turnstileContainer) return;
-			turnstile.render(turnstileContainer, {
-				sitekey: data.turnstileSiteKey,
-				callback: (token: string) => (turnstileToken = token),
-				'error-callback': () => (turnstileToken = ''),
-				'expired-callback': () => (turnstileToken = '')
-			});
-		};
-
-		if ((window as unknown as { turnstile?: unknown }).turnstile) {
-			render();
-			return;
-		}
-		const script = document.createElement('script');
-		script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
-		script.async = true;
-		script.defer = true;
-		script.onload = render;
-		document.head.appendChild(script);
-	});
+	let turnstileCheck: TurnstileCheck | undefined = $state();
 
 	async function handleSubmit(e: Event) {
 		e.preventDefault();
@@ -105,7 +67,7 @@
 				// (USER_ALREADY_EXISTS, a captcha refusal), a message is free text.
 				track('signup_failed', { code: result.error.code || String(result.error.status) });
 				error = result.error.message || 'Signup failed';
-				resetTurnstile();
+				turnstileCheck?.reset();
 				return;
 			}
 
@@ -114,7 +76,7 @@
 		} catch (err) {
 			track('signup_failed', { code: 'network' });
 			error = err instanceof Error ? err.message : 'An error occurred';
-			resetTurnstile();
+			turnstileCheck?.reset();
 		} finally {
 			loading = false;
 		}
@@ -233,7 +195,11 @@
 				{/if}
 
 				{#if data.turnstileEnabled}
-					<div class="flex justify-center" bind:this={turnstileContainer}></div>
+					<TurnstileCheck
+						siteKey={data.turnstileSiteKey}
+						bind:token={turnstileToken}
+						bind:this={turnstileCheck}
+					/>
 				{/if}
 
 				<div>

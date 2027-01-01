@@ -24,6 +24,7 @@ const mockMailbox = vi.fn();
 const mockOpen = vi.fn();
 const mockLimit = vi.fn();
 const mockTerms = vi.fn();
+const mockHuman = vi.fn();
 
 vi.mock('#lib/server/auth/signup-gate.ts', () => ({
 	ADDRESS_TOO_LONG: 'too long',
@@ -49,6 +50,11 @@ vi.mock('#lib/server/auth/invite-account.ts', () => ({
 vi.mock('#lib/server/auth/registration.ts', () => ({ registrationOpen: () => mockOpen() }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	inviteSignupRateLimiter: { consumeKey: () => mockLimit() }
+}));
+vi.mock('#lib/server/auth/turnstile.ts', () => ({
+	turnstileConfigured: () => true,
+	turnstileSiteKey: () => 'site-key',
+	verifyTurnstileToken: (...a: unknown[]) => mockHuman(...a)
 }));
 vi.mock('#lib/server/legal/record.ts', () => ({
 	acceptedTermsField: () => true,
@@ -83,6 +89,7 @@ const redirectTo = (location: string) => expect.objectContaining({ status: 302, 
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockLimit.mockResolvedValue(true);
+	mockHuman.mockResolvedValue({ success: true });
 	mockOpen.mockReturnValue(true);
 	mockInviterIsAdmin.mockResolvedValue(false);
 	mockMailbox.mockResolvedValue({ free: true, holder: null });
@@ -109,6 +116,18 @@ describe('a new account from a device invite', () => {
 	it('makes no account when the link was already taken', async () => {
 		mockClaim.mockResolvedValue(null);
 		expect(await submit()).toMatchObject({ status: 400 });
+		expect(mockCreate).not.toHaveBeenCalled();
+	});
+
+	// It mails an address somebody typed, as the sign-up page does.
+	it('asks for the same check as the sign-up page', async () => {
+		mockHuman.mockResolvedValue({ success: false });
+		expect(await submit({ 'cf-turnstile-response': 'from-the-widget' })).toMatchObject({
+			status: 400
+		});
+		expect(mockHuman).toHaveBeenCalledWith('from-the-widget', '203.0.113.9');
+		expect(mockMailbox).not.toHaveBeenCalled();
+		expect(mockClaim).not.toHaveBeenCalled();
 		expect(mockCreate).not.toHaveBeenCalled();
 	});
 
