@@ -189,7 +189,7 @@
 
 	<!-- Last, because few employers ask for it. -->
 	<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
-		<AnonymousSwitch anonymous={!!app.anonymous} />
+		<AnonymousSwitch anonymous={!!app.anonymous} reprints={!!tailored} />
 		{#if app.anonymous && sending}
 			<div id="anonymous-check" class="mt-2 scroll-mt-20 pl-6">
 				<AnonymousCheck {sending} hits={anonymityHits} />

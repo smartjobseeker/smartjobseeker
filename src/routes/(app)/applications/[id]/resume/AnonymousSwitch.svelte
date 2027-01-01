@@ -2,8 +2,8 @@
 	/**
 	 * Whether this application is read without the applicant's name.
 	 *
-	 * Asked about before it is saved, either way, because saving replaces the
-	 * stored PDF and a checkbox is easily clicked by accident: the action takes
+	 * Asked about before it is saved, either way, where saving replaces the
+	 * stored PDF, since a checkbox is easily clicked by accident: the action takes
 	 * down the files that name them and renders this application's version again
 	 * (see `setAnonymous`). The spinner stays up for that whole render.
 	 */
@@ -11,15 +11,23 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCircleNotch } from '@fortawesome/free-solid-svg-icons';
 	import { ANONYMOUS_DESCRIPTION } from '#lib/resume-anonymity.ts';
+	import { applyInPlace } from '../../../components/form-answer';
 
 	let {
-		anonymous
+		anonymous,
+		reprints = false
 	}: {
 		/** Whether this application is marked as read without names. */
 		anonymous: boolean;
+		/**
+		 * Whether saving makes the PDF again: only of this job's own version, since
+		 * other jobs use a general one too.
+		 */
+		reprints?: boolean;
 	} = $props();
 
 	let saving = $state(false);
+	let problem = $state('');
 	/** What the box was put on, until it is confirmed or taken back. */
 	let wanted = $state<boolean | null>(null);
 </script>
@@ -29,8 +37,9 @@
 	action="?/setAnonymous"
 	use:enhance={() => {
 		saving = true;
-		return async ({ update }) => {
-			await update({ reset: false });
+		problem = '';
+		return async ({ result }) => {
+			problem = await applyInPlace(result);
 			saving = false;
 			wanted = null;
 		};
@@ -45,6 +54,7 @@
 			onchange={(e) => {
 				const on = e.currentTarget.checked;
 				wanted = on === anonymous ? null : on;
+				if (!reprints) e.currentTarget.form?.requestSubmit();
 			}}
 			class="mt-0.5 rounded border-[var(--dash-border)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
 		/>
@@ -53,7 +63,7 @@
 			{#if saving}
 				<span class="ml-1 text-xs text-[var(--dash-text-secondary)]">
 					<FontAwesomeIcon icon={faCircleNotch} spin class="h-3 w-3" />
-					Making the PDF again…
+					{reprints ? 'Making the PDF again…' : 'Saving…'}
 				</span>
 			{/if}
 			<span class="mt-0.5 block text-xs text-[var(--dash-text-secondary)]">
@@ -64,7 +74,7 @@
 			</span>
 		</span>
 	</label>
-	{#if wanted !== null && !saving}
+	{#if reprints && wanted !== null && !saving}
 		<div class="mt-2 flex flex-wrap items-center gap-3 pl-6 text-xs">
 			<span class="text-[var(--dash-text)]">
 				{wanted ? 'Make the PDF again without your name?' : 'Make the PDF again with your name?'}
@@ -83,5 +93,8 @@
 				Cancel
 			</button>
 		</div>
+	{/if}
+	{#if problem}
+		<p role="alert" class="mt-2 pl-6 text-xs text-[var(--dash-error)]">{problem}</p>
 	{/if}
 </form>

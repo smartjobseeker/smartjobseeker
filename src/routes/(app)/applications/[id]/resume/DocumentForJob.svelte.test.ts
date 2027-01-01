@@ -368,16 +368,32 @@ describe('a save that did not work', () => {
 
 describe('an application read without names', () => {
 	const sent = { cv_type_sent: 'resume', cv_version_sent: 'app-25' };
-	const box = () => screen.queryByRole('checkbox', { name: /Anonymous application/ });
+	const box = () =>
+		screen.queryByRole<HTMLInputElement>('checkbox', { name: /Anonymous application/ });
 	const leak = { kind: 'name' as const, term: 'Alex Morgan', context: 'by Alex Morgan, 2024' };
 
-	test('is set at the end of the contents, so not before there are any', () => {
-		const { unmount } = mount();
-		expect(box()).toBeNull();
-		unmount();
-		mount({ tailored: TAILORED, app: sent });
-		expect(box()).not.toBeNull();
+	test('is set before there is a document too, and still says so once it is deleted', async () => {
+		const { rerender } = mount({ tailored: TAILORED, app: { ...sent, anonymous: true } });
+		expect(box()?.checked).toBe(true);
+		const none = { cv_type_sent: null, cv_version_sent: null };
+		await rerender({ tailored: null, app: { ...none, anonymous: true } });
+		expect(screen.getByRole('button', { name: 'Tailor a resume for this job' })).toBeTruthy();
+		expect(box()?.checked).toBe(true);
+	});
+
+	test.each<[string, Partial<DocumentForJobProps>, boolean]>([
+		['nothing yet', {}, false],
+		['a general version', { app: { ...sent, cv_version_sent: 'backend' } }, false],
+		['its own version', { tailored: TAILORED, app: sent }, true]
+	])('asks first only where its PDF is made again: %s', async (_, props, asks) => {
+		const submit = vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockReturnValue();
+		mount(props);
+		// Nothing is said of a name on it while it may have one.
 		expect(screen.queryByRole('link', { name: 'See where' })).toBeNull();
+		await fireEvent.click(box()!);
+		expect(!!screen.queryByText('Make the PDF again without your name?')).toBe(asks);
+		expect(submit).toHaveBeenCalledTimes(asks ? 0 : 1);
+		submit.mockRestore();
 	});
 
 	test('says under the switch, and only there, that the PDF is clean', () => {

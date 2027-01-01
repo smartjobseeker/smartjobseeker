@@ -5,6 +5,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+	own: vi.fn(),
+	saved: vi.fn(),
 	was: vi.fn(),
 	stored: vi.fn(),
 	remove: vi.fn(),
@@ -24,9 +26,9 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		query: {
 			applications: { findFirst: async () => ({ id: 5 }) },
-			profile_versions: { findFirst: async () => ({ id: 7, slug: 'app-5', toggles: [] }) }
+			profile_versions: { findFirst: mocks.own }
 		},
-		update: () => ({ set: () => ({ where: async () => {} }) })
+		update: () => ({ set: (values: unknown) => ({ where: async () => mocks.saved(values) }) })
 	}
 }));
 vi.mock('../../../../profile/utils', () => ({ getSelectedProfileId: async () => 12 }));
@@ -60,6 +62,7 @@ function mark(anonymous: boolean) {
 
 beforeEach(() => {
 	vi.resetAllMocks();
+	mocks.own.mockResolvedValue({ id: 7, slug: 'app-5', toggles: [] });
 	mocks.was.mockResolvedValue(false);
 	mocks.stored.mockResolvedValue(pdfs);
 	mocks.print.mockResolvedValue(true);
@@ -92,6 +95,16 @@ describe('setAnonymous', () => {
 	it('says they are gone when a new one fails', async () => {
 		mocks.print.mockResolvedValue(false);
 		expect(await mark(true)).toMatchObject({ pdfError: expect.stringContaining('are gone') });
+	});
+
+	it('is kept for the version that is still to be made', async () => {
+		mocks.own.mockResolvedValue(undefined);
+		expect(await mark(true)).toMatchObject({ success: true, pdfError: null });
+		expect(mocks.saved).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ anonymous: true })
+		);
+		expect(mocks.remove).not.toHaveBeenCalled();
+		expect(mocks.print).toHaveBeenCalledWith(12, []);
 	});
 
 	it('takes nothing down when it was anonymous already, or is no longer', async () => {
