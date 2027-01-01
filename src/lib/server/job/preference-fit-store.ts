@@ -23,10 +23,10 @@ import {
 	sameParts,
 	type PreferencePart
 } from '#lib/preference-fit.ts';
+import { barePlaceText } from '#lib/server/ats/coords.ts';
 import { resolvePlaceText } from '#lib/server/places.ts';
 import { preferenceChecks } from './preference-checks.ts';
 import {
-	barePlaceText,
 	homeCountry,
 	locationPart,
 	modesFrom,
@@ -147,7 +147,7 @@ export async function refreshPreferenceFit(
 			const bare = barePlaceText(text);
 			const place =
 				(await resolvePlaceText(text)).place ??
-				(bare ? (await resolvePlaceText(bare)).place : null);
+				(bare && bare !== text ? (await resolvePlaceText(bare)).place : null);
 			offices.set(text, place);
 		}
 		return offices.get(text) ?? null;

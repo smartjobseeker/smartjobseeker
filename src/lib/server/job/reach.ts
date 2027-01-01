@@ -208,24 +208,6 @@ export function needsOffice(job: JobPlace, reach: Reach): boolean {
 	);
 }
 
-/** Words around a place's name that are not part of it: "Zürich Metropolitan Area (Remote)". */
-const AROUND_A_PLACE =
-	/\b(?:greater|(?:metropolitan |metro |bay )?(?:area|region)|remote|hybrid|on-?site)\b/gi;
-
-/**
- * A location without the words around the place's name, to look up when the
- * text as written finds nothing. Only then: "Greater Noida" is a city. Null
- * when that leaves nothing new to look up.
- */
-export function barePlaceText(text: string): string | null {
-	const bare = text
-		.replace(AROUND_A_PLACE, ' ')
-		.replace(/\(\s*\)/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
-	return bare && bare !== text.trim() ? bare : null;
-}
-
 const COUNTRY_LABELS = new Intl.DisplayNames(['en'], { type: 'region' });
 
 /** A location without its own "Remote", for a note that already says so: "Dallas, TX (Remote)". */
