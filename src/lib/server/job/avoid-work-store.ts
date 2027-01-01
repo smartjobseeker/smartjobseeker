@@ -20,8 +20,8 @@ import { config } from '#lib/server/config.ts';
 import { mayCauseSpend } from '#lib/server/account/spend-eligibility.ts';
 import { queryRawDirect, sqlJoin } from '#lib/server/db/index.ts';
 import { DailySpendLimitReached } from '#lib/server/llm/spend-limit.ts';
-import { accountsOverAllowance, countChecks } from './avoid-work-allowance.ts';
-import { isOversize, systemOne } from '#lib/server/llm/typesafe.ts';
+import { accountsOverAllowance, countTokens } from './avoid-work-allowance.ts';
+import { systemOne } from '#lib/server/llm/typesafe.ts';
 import {
 	AVOID_WORK_FINGERPRINT,
 	avoidWorkProbabilities,
@@ -90,17 +90,20 @@ async function pending(scope: AvoidWorkScope): Promise<PendingRow[]> {
 	`);
 }
 
-/** The answers the row should hold: what it had, less an older question's, plus the open kinds. */
-async function answersFor(row: PendingRow): Promise<AvoidWorkAnswers> {
+/**
+ * The answers the row should hold: what it had, less an older question's, plus the
+ * open kinds. `onUsed` hears what the call took, also when its answer is no use.
+ */
+async function answersFor(
+	row: PendingRow,
+	onUsed: (tokens: number) => void
+): Promise<AvoidWorkAnswers> {
 	const held = row.held?.asked === AVOID_WORK_FINGERPRINT ? row.held.answers : {};
 	const open = row.kinds.filter((kind) => !Object.hasOwn(held, kind));
-	const ask = (cut: boolean) => systemOne(avoidWorkRequest(row, open, cut));
 	const removed = Object.entries(held).filter(([kind]) => !row.kinds.includes(kind));
 	const kept = Object.entries(held).filter(([kind]) => row.kinds.includes(kind));
-	const response = await ask(false).catch((error) => {
-		if (isOversize(error)) return ask(true);
-		throw error;
-	});
+	const response = await systemOne(avoidWorkRequest(row, open));
+	onUsed(response.usage.input_tokens);
 	return {
 		asked: AVOID_WORK_FINGERPRINT,
 		answers: {
@@ -125,13 +128,15 @@ export async function judgeAvoidedWork(
 	if ('matchIds' in scope && scope.matchIds.length === 0) return { judged, failed, error };
 
 	const queue = await pending(scope);
-	const called: string[] = [];
+	const used = new Map<string, number>();
 	let inARow = 0;
 	const work = async () => {
 		for (let row = queue.shift(); row; row = queue.shift()) {
 			try {
-				const answers = await answersFor(row);
-				called.push(row.account);
+				const { account } = row;
+				const answers = await answersFor(row, (tokens) =>
+					used.set(account, (used.get(account) ?? 0) + tokens)
+				);
 				// Not over what changed meanwhile: a job scored anew has another text,
 				// and is asked about again.
 				const stored = await queryRawDirect<{ id: number }>(sql`
@@ -154,7 +159,7 @@ export async function judgeAvoidedWork(
 		}
 	};
 	await Promise.all(Array.from({ length: CONCURRENCY }, work));
-	await countChecks(called);
+	await countTokens(used);
 	return { judged, failed, error };
 }
 

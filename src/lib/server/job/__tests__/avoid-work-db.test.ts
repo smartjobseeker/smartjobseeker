@@ -20,7 +20,6 @@ const asked: { title: string; kinds: string[] }[] = [];
 const jev = { fails: [] as string[], meanwhile: null as null | (() => Promise<unknown>) };
 
 vi.mock('#lib/server/llm/typesafe.ts', () => ({
-	isOversize: () => false,
 	systemOne: async (request: {
 		state: { job: { title: string } };
 		questions: Record<string, { instructions: string }>;
@@ -33,7 +32,8 @@ vi.mock('#lib/server/llm/typesafe.ts', () => ({
 		return {
 			answers: Object.fromEntries(
 				kinds.map((kind, i) => [`q${i}`, { noul: title.includes(kind) ? 0.9 : 0.1 }])
-			)
+			),
+			usage: { input_tokens: 1000, output_tokens: 0 }
 		};
 	}
 }));
@@ -242,7 +242,7 @@ describeDb("work they don't want", () => {
 		await avoid('Knitting');
 		jev.fails = ['Sales engineer'];
 		await sweep();
-		expect(counts).toEqual({ alex: 2 });
+		expect(counts).toEqual({ alex: 2000 });
 		jev.fails = [];
 		await avoid('Baker');
 		await sweep();
@@ -251,9 +251,9 @@ describeDb("work they don't want", () => {
 	it('stops for the day once an account had its share, and counts every call', async () => {
 		await avoid('Gardening');
 		await sweep();
-		expect(counts).toEqual({ alex: 3 });
+		expect(counts).toEqual({ alex: 3000 });
 
-		counts.alex = 10_000;
+		counts.alex = 17_000_000;
 		asked.length = 0;
 		await avoid('Baker', 'Cooking');
 		expect((await sweep()).judged).toEqual([]);
