@@ -178,7 +178,7 @@
 						class="underline transition-colors hover:text-[var(--dash-primary)]"
 					>
 						{entryCount} activity {entryCount === 1 ? 'entry' : 'entries'}
-					</a>{#if updatedAt}<span> {timeAgo(updatedAt)}</span>{/if}.
+					</a>{#if updatedAt}{` ${timeAgo(updatedAt)}`}{/if}.
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					Rebuilt whenever one changes.
 				</span>
