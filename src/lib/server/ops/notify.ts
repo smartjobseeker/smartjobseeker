@@ -1,7 +1,9 @@
 /**
  * Where an operator alert goes: email to SJS_ADMIN_EMAIL, and Telegram when a
- * bot is configured. Either may be missing; with neither, the alert is only
- * logged, which is still where a self-hoster tailing the worker will see it.
+ * bot is configured. Either may be missing; with neither, the alert is logged
+ * in full, which is still where a self-hoster tailing the worker will see it.
+ * Otherwise the log only has that there was one: the text can name a person,
+ * and an erased account's lines stay in the log (SEC-017).
  *
  * Telegram is there because email is the wrong channel for "the site is on
  * fire": it is read in batches, and the mail itself goes out through the same
@@ -40,11 +42,12 @@ async function sendTelegram(token: string, chatId: string, text: string): Promis
 export async function sendOpsNotice(notice: OpsNotice): Promise<void> {
 	const subject = `[${instanceName()}] ${notice.subject}`;
 	const text = notice.link ? `${notice.body}\n\n${notice.link.url}` : notice.body;
-	console.warn(`🚨 [Ops] ${subject}\n${text}`);
-
 	const adminEmail = getEnv('SJS_ADMIN_EMAIL', '');
 	const token = getEnv('SJS_ALERT_TELEGRAM_BOT_TOKEN', '');
 	const chatId = getEnv('SJS_ALERT_TELEGRAM_CHAT_ID', '');
+
+	const configured = !!adminEmail || (!!token && !!chatId);
+	console.warn(configured ? '🚨 [Ops] Sending an alert' : `🚨 [Ops] ${subject}\n${text}`);
 
 	const sends: Promise<void>[] = [];
 	if (adminEmail) {

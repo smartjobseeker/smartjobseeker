@@ -67,6 +67,24 @@ describe('sendOpsNotice', () => {
 	});
 });
 
+describe('what the log has of an alert', () => {
+	const notice = { subject: 'Withdrawal by Alex Morgan', body: 'alex@example.com' };
+	const logged = () => JSON.stringify(vi.mocked(console.warn).mock.calls);
+
+	it('is nothing of its text when a channel has it', async () => {
+		await sendOpsNotice(notice);
+		expect(logged()).toContain('Sending an alert');
+		expect(logged()).not.toMatch(/Alex|alex/);
+	});
+
+	it('is all of it when there is no channel', async () => {
+		env.values = { SJS_ALERT_TELEGRAM_BOT_TOKEN: 'token' };
+		await sendOpsNotice(notice);
+		expect(logged()).toContain('Withdrawal by Alex Morgan');
+		expect(logged()).toContain('alex@example.com');
+	});
+});
+
 describe('notifySupportTeam', () => {
 	it('links to the ticket', async () => {
 		await notifySupportTeam(114, 'new', 'app');
