@@ -68,3 +68,18 @@ export function withinWriteBudget(userId: string, kb: number, upload = false): P
 	const limiter = upload && kb > SMALL_KB ? uploadBudgetLimiter : writeBudgetLimiter;
 	return limiter.consumeKey(userId, kb);
 }
+
+/**
+ * Take what an import's text comes to from the account's budget. The request was
+ * counted by its own size, and a zip of a few KB can hold 30 MB, all of which
+ * becomes rows (SEC-107). A file of over 1 MB without a zip was counted as a file.
+ */
+export function withinTextBudget(
+	userId: string,
+	data: unknown,
+	texts?: Map<string, string>
+): Promise<boolean> {
+	let bytes = Buffer.byteLength(JSON.stringify(data));
+	for (const text of texts?.values() ?? []) bytes += Buffer.byteLength(text);
+	return withinWriteBudget(userId, Math.ceil(bytes / 1024));
+}

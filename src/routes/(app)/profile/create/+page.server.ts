@@ -19,6 +19,7 @@ import {
 import { cvUploadTitle, ownUploadedCv } from '#lib/server/resume/source-cv.ts';
 import { importSlots, withImportTurn } from '#lib/server/export/import-slots.ts';
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
+import { withinTextBudget, WRITE_BUDGET_MESSAGE } from '#lib/server/middleware/write-budget.ts';
 import { newProfileSlug } from '#lib/server/utils/slug-generator.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { profileQuotaFailure, withinProfileLimit } from '#lib/server/profile/quota.ts';
@@ -304,6 +305,9 @@ export const actions: Actions = {
 					data = JSON.parse(text);
 				} catch {
 					return fail(400, { error: 'Invalid JSON file' });
+				}
+				if (!(await withinTextBudget(user.id, data))) {
+					return fail(429, { error: WRITE_BUDGET_MESSAGE });
 				}
 
 				if (!data.profile) {

@@ -8,9 +8,11 @@ vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: { query: { profiles: { findFirst: async () => undefined } } }
 }));
 vi.mock('#lib/server/files.ts', () => ({}));
+const room = vi.hoisted(() => ({ left: true }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	consumeUploadQuota: async () => null,
-	slugChangeRateLimiter: { consumeKey: async () => true }
+	slugChangeRateLimiter: { consumeKey: async () => true },
+	writeBudgetLimiter: { consumeKey: async () => room.left }
 }));
 vi.mock('#lib/server/billing/credits.ts', () => ({}));
 vi.mock('#lib/server/uploads/storage-quota-failure.ts', () => ({}));
@@ -25,6 +27,8 @@ vi.mock('#lib/server/resume/source-cv.ts', () => ({ ownUploadedCv: mocks.own }))
 vi.mock('#lib/server/resume/index.ts', () => ({ createProfileFromResume: mocks.create }));
 
 import { actions } from '../+page.server';
+import { WRITE_BUDGET_MESSAGE } from '#lib/server/middleware/write-budget.ts';
+import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
 
 const user = { id: 'u1', email: 'alex@example.com' };
 async function post(action: 'create' | 'manual' | 'import', fields: Record<string, string | File>) {
@@ -63,6 +67,17 @@ describe('create', () => {
 			data: { error: 'That is more text than a CV can hold.' }
 		});
 	});
+});
+
+it('brings in no export past the account’s budget for text', async () => {
+	room.left = false;
+	const file = new File(['{"profile":{}}'], 'a.json', { type: 'application/json' });
+	expect(await post('import', { file })).toMatchObject({
+		status: 429,
+		data: { error: WRITE_BUDGET_MESSAGE }
+	});
+	expect(importProfileFromJson).not.toHaveBeenCalled();
+	room.left = true;
 });
 
 describe('the profile limit', () => {

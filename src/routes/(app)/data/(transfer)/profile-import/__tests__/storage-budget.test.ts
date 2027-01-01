@@ -19,18 +19,17 @@ vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
 vi.mock('../../../../profile/utils', () => ({ getSelectedProfileId: async () => 12 }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	consumeUploadQuota: mocks.wait,
+	writeBudgetLimiter: { consumeKey: mocks.room },
 	UPLOAD_LIMIT_MESSAGE: ''
-}));
-vi.mock('#lib/server/middleware/write-budget.ts', () => ({
-	withinWriteBudget: mocks.room,
-	WRITE_BUDGET_MESSAGE: 'Too much text'
 }));
 vi.mock('#lib/server/billing/credits.ts', () => ({ MATCH_CREDITS_ESTIMATE: null }));
 vi.mock('#lib/server/profile/quota.ts', () => ({
 	profileQuotaFailure: async () => null,
 	withinProfileLimit: mocks.within
 }));
-vi.mock('#lib/server/profile/import-profile-json.ts', () => ({}));
+vi.mock('#lib/server/profile/import-profile-json.ts', () => ({
+	importProfileFromJson: mocks.importData
+}));
 vi.mock('#lib/server/resume/profile-to-resume-data.ts', () => ({}));
 vi.mock('#lib/server/resume/apply-diff.ts', () => ({}));
 vi.mock('#lib/server/import-log.ts', () => ({}));
@@ -52,6 +51,7 @@ vi.mock('#lib/server/export/index.ts', () => ({
 }));
 
 import { actions } from '../+page.server';
+import { WRITE_BUDGET_MESSAGE } from '#lib/server/middleware/write-budget.ts';
 
 async function restore(importMode: 'overwrite' | 'new', user = 'user-1') {
 	const form = new FormData();
@@ -111,7 +111,23 @@ describe('the text in an archive', () => {
 
 	it('brings nothing in past the budget', async () => {
 		mocks.room.mockResolvedValue(false);
-		expect(await restore('new')).toMatchObject({ status: 429, data: { error: 'Too much text' } });
+		expect(await restore('new')).toMatchObject({
+			status: 429,
+			data: { error: WRITE_BUDGET_MESSAGE }
+		});
+		expect(mocks.importData).not.toHaveBeenCalled();
+	});
+
+	it('is held in the import of a profile alone too', async () => {
+		mocks.room.mockResolvedValue(false);
+		const form = new FormData();
+		form.set('file', new File(['{"profile":{}}'], 'a.json', { type: 'application/json' }));
+		const answer = await actions.importJson({
+			locals: { user: { id: 'user-1' } },
+			cookies: {},
+			request: { formData: async () => form }
+		} as never);
+		expect(answer).toMatchObject({ status: 429 });
 		expect(mocks.importData).not.toHaveBeenCalled();
 	});
 });
