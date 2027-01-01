@@ -26,6 +26,9 @@ import type { AtsFetcher, AtsPosting, FetchResult } from '../types.js';
  * Every job is remote. `region` says where the hire has to be ("USA Only",
  * "Anywhere in the World"), `country` lists countries with their flags, and
  * the flags carry the ISO code exactly, so those are read rather than names.
+ * A posting says "Anywhere in the World" too when its company chose no region,
+ * and then the flags are where the hire has to be: of 1,352 on 2027-01-01 260
+ * had some, mostly one ("must live in Ireland").
  * `state` is left in `raw`: it matches neither the region nor the company's
  * headquarters ("Dublin" for a Hong Kong company, "Zug" for anywhere).
  */
@@ -45,6 +48,11 @@ export const WWR_FEEDS = [
 
 const ORIGIN = 'https://weworkremotely.com';
 const FEED_GAP_MS = 1000;
+
+const ANYWHERE = 'Anywhere in the World';
+/** What fits in `jobs.office_location`. More countries than that is close to anywhere. */
+const MAX_LOCATION = 255;
+const COUNTRY_LABELS = new Intl.DisplayNames(['en'], { type: 'region' });
 
 /** "🇳🇱 Netherlands, 🇩🇪 Germany" to ['NL', 'DE']: a flag is two regional indicator letters. */
 export function flagCountries(s: string | null | undefined): string[] {
@@ -91,8 +99,10 @@ export function parseWeWorkRemotely(xml: string, now = new Date()): AtsPosting[]
 		const flagged = flagCountries(countryList);
 		const countryCodes = flagged.length ? flagged : postingPlaces(null, [region]).countryCodes;
 		const countryCode = countryCodes[0] ?? null;
+		const flagNames = flagged.map((code) => COUNTRY_LABELS.of(code)).join(', ');
 		const locationText = clip(
-			region ||
+			(region === ANYWHERE && flagNames.length <= MAX_LOCATION && flagNames) ||
+				region ||
 				countryList
 					?.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '')
 					.replace(/\s+/g, ' ')
