@@ -1,6 +1,7 @@
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq, and, ne } from 'drizzle-orm';
 import { profiles } from '#lib/server/db/schema.ts';
+import { slugRefusal } from '#lib/server/profile/slug-rules.ts';
 
 export function generateSlug(text: string): string {
 	return text
@@ -37,6 +38,7 @@ export async function ensureUniqueSlug(
 	}
 }
 
+/** The address a new profile starts with: its name, unless that cannot be one. */
 export async function generateUniqueSlug(name: string | null, profileId?: number): Promise<string> {
 	if (!name?.trim()) {
 		return ensureUniqueSlug(profileId ? `profile-${profileId}` : 'profile', profileId);
@@ -50,6 +52,8 @@ export async function generateUniqueSlug(name: string | null, profileId?: number
 	if (baseSlug.length > 240) {
 		baseSlug = baseSlug.substring(0, 240);
 	}
+
+	if (slugRefusal(baseSlug)) baseSlug = `profile-${baseSlug}`;
 
 	return ensureUniqueSlug(baseSlug, profileId);
 }

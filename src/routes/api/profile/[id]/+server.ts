@@ -8,6 +8,8 @@ import { coerceFields, type FieldKind } from '#lib/server/utils/field-kinds.ts';
 import { parseBody, profileUpdateSchema } from '#lib/server/validation/api-schemas.ts';
 import { recordProfileRowEdit } from '#lib/server/profile/profile-row-history.ts';
 import { asOtherProfiles } from '#lib/other-profiles.ts';
+import { slugRefusal } from '#lib/server/profile/slug-rules.ts';
+import { slugChangeRateLimiter } from '#lib/server/middleware/rate-limit.ts';
 import type { Place } from '#lib/data/places.ts';
 
 /**
@@ -77,6 +79,18 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 
 		if (slug.length > 50) {
 			error(400, 'Slug must be 50 characters or less');
+		}
+
+		// The one it has is never refused: the forms send it along.
+		if (slug !== profile.slug) {
+			const refusal = slugRefusal(slug);
+			if (refusal) error(400, refusal);
+
+			// Asked before the look-up: whether an address is taken tells that
+			// somebody has a profile under that name (SEC-127).
+			if (!(await slugChangeRateLimiter.consumeKey(user.id))) {
+				error(429, 'You have tried many addresses today. Please try again tomorrow.');
+			}
 		}
 
 		// Check if slug is already taken by another profile

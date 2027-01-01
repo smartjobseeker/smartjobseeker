@@ -4,6 +4,7 @@
 
 import { eq, and } from 'drizzle-orm';
 import { dbDirect, inDirectTransaction } from '#lib/server/db/index.ts';
+import { generateUniqueSlug } from '#lib/server/utils/slug-generator.ts';
 import { profiles, profile_field_variant_templates } from '#lib/server/db/schema.ts';
 import { documentTextBytes, importDocuments } from './import-documents';
 import { importTranslations, type CreatedTranslationIds } from './import-translations';
@@ -28,7 +29,6 @@ import {
 	deleteProfileChildren,
 	getUniqueProfileName,
 	buildProfileUpdateData,
-	generateUniqueSlug,
 	whatArchiveBrings
 } from './import-data/profile';
 import { importProfileEntities, slotSources, gallerySources } from './import-data/profile-entities';

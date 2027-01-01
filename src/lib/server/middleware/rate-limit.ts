@@ -317,7 +317,48 @@ export const deviceSignInRateLimiter = new RateLimiter({
 });
 
 /**
- * Reports of a public blog post, keyed on the reporter's address by the
+ * New addresses tried for a profile, keyed on the account. Each answer tells
+ * whether one is taken. Ten at once, then ten a day.
+ */
+export const slugChangeRateLimiter = new RateLimiter({
+	name: 'slug_change',
+	maxTokens: 10,
+	refillRate: 10 / 86400
+});
+
+/**
+ * Look-ups at GitHub, keyed on the account. GitHub counts them all as this
+ * server's: sixty an hour without `SJS_GITHUB_TOKEN`, and each asks for two.
+ */
+export const repoLookupRateLimiter = new RateLimiter({
+	name: 'repo_lookup',
+	maxTokens: 10,
+	refillRate: 10 / 3600
+});
+
+/**
+ * Logos of the sites on a profile, keyed on the account. Each new name is a
+ * request to the icon service. An editor asks for one per site, and browsers
+ * keep the answer for a week.
+ */
+export const siteLogoRateLimiter = new RateLimiter({
+	name: 'site_logo',
+	maxTokens: 60,
+	refillRate: 1 / 60
+});
+
+/**
+ * Reports of a public page, all of them together: each is a mail to the admin.
+ * The sender's own limit is `postReportRateLimiter`.
+ */
+export const pageReportsRateLimiter = new RateLimiter({
+	name: 'page_reports',
+	maxTokens: 50,
+	refillRate: 50 / 86400
+});
+
+/**
+ * Reports of a public blog post or page, keyed on the reporter's address by the
  * caller. Anyone may report, signed in or not, which is what makes it worth
  * a limit: a script filing reports in a loop would bury the real ones in the
  * admin queue. Five at once, then one every two minutes.

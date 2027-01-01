@@ -2,7 +2,6 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail, isHttpError, redirect } from '@sveltejs/kit';
 import { consumeUploadQuota, UPLOAD_LIMIT_MESSAGE } from '#lib/server/middleware/rate-limit.ts';
 import { dbDirect as db } from '#lib/server/db/index.ts';
-import { eq } from 'drizzle-orm';
 import { profile_versions, profiles } from '#lib/server/db/schema.ts';
 import { deleteFile, uploadFile } from '#lib/server/files.ts';
 import { storageQuotaFailure } from '#lib/server/uploads/storage-quota-failure.ts';
@@ -20,6 +19,7 @@ import {
 import { cvUploadTitle, ownUploadedCv } from '#lib/server/resume/source-cv.ts';
 import { importSlots, withImportTurn } from '#lib/server/export/import-slots.ts';
 import { importProfileFromJson } from '#lib/server/profile/import-profile-json.ts';
+import { generateUniqueSlug } from '#lib/server/utils/slug-generator.ts';
 import { exportProfile } from '#lib/server/profile/export.ts';
 import { profileQuotaFailure, withinProfileLimit } from '#lib/server/profile/quota.ts';
 import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
@@ -229,23 +229,7 @@ export const actions: Actions = {
 		const refused = await profileQuotaFailure(user.id);
 		if (refused) return refused;
 
-		// Generate a slug from the name
-		const slug = name
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/(^-|-$)/g, '');
-
-		// Ensure slug is unique
-		let slugSuffix = 0;
-		let finalSlug = slug;
-		while (true) {
-			const existing = await db.query.profiles.findFirst({
-				where: eq(profiles.slug, finalSlug)
-			});
-			if (!existing) break;
-			slugSuffix++;
-			finalSlug = `${slug}-${slugSuffix}`;
-		}
+		const slug = await generateUniqueSlug(name);
 
 		// Create the profile
 		let profile: typeof profiles.$inferSelect;
@@ -256,7 +240,7 @@ export const actions: Actions = {
 					.values({
 						name: name.trim(),
 						title: title?.trim() || null,
-						slug: finalSlug,
+						slug,
 						user_id: user.id,
 						is_default: false
 					})

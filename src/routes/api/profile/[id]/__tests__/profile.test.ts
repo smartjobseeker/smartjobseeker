@@ -51,6 +51,11 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 const recorded = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/profile/profile-row-history.ts', () => ({ recordProfileRowEdit: recorded }));
 
+const slugTries = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
+	slugChangeRateLimiter: { consumeKey: slugTries }
+}));
+
 import { PATCH } from '../+server';
 import { GET } from '../export.json/+server';
 import { PUT } from '../browser-info/+server';
@@ -121,6 +126,29 @@ describe('PATCH /api/profile/[id]', () => {
 		mockFindFirst.mockResolvedValueOnce({ id: 1, slug: 'test' });
 		const event = createEvent({ body: { slug: 'a' } });
 		await expect(PATCH(event)).rejects.toMatchObject({ status: 400 });
+	});
+
+	it.each(['support', '12345'])(
+		'rejects an address that is not for a profile: %s',
+		async (slug) => {
+			mockFindFirst.mockResolvedValueOnce({ id: 1, slug: 'test' });
+			await expect(PATCH(createEvent({ body: { slug } }))).rejects.toMatchObject({ status: 400 });
+		}
+	);
+
+	it('looks no further once too many addresses were tried', async () => {
+		slugTries.mockResolvedValueOnce(false);
+		mockFindFirst.mockResolvedValueOnce({ id: 1, slug: 'test' });
+		const event = createEvent({ body: { slug: 'alex-morgan' } });
+		await expect(PATCH(event)).rejects.toMatchObject({ status: 429 });
+		expect(mockFindFirst).toHaveBeenCalledOnce();
+	});
+
+	it('takes the address it has, which counts as no try', async () => {
+		slugTries.mockClear();
+		mockFindFirst.mockResolvedValueOnce({ id: 1, slug: 'support' }).mockResolvedValueOnce(null);
+		await PATCH(createEvent({ body: { slug: 'support' } }));
+		expect(slugTries).not.toHaveBeenCalled();
 	});
 
 	it('rejects duplicate slug', async () => {

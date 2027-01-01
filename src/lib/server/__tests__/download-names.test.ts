@@ -19,6 +19,7 @@ const row = {
 	file: { filename_download: NAME },
 	user_feedback_subscribers: []
 };
+vi.mock('#lib/server/posts/indexing.ts', () => ({ planAllowsIndexing: async () => true }));
 vi.mock('#lib/server/db/index.ts', () => ({
 	db: {},
 	dbDirect: { query: new Proxy({}, { get: () => ({ findFirst: async () => row }) }) }

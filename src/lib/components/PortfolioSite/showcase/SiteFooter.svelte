@@ -10,6 +10,7 @@
 	import { assetUrl } from '#lib/presentation-templates.ts';
 	import type { PortfolioBusiness } from '#lib/server/profile/portfolio-business.ts';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
+	import ReportPageLink from '#lib/components/ReportPageLink.svelte';
 	import type { Row } from '../site-lists';
 	import { web } from './web-links';
 
@@ -114,6 +115,8 @@
 				<span>Copyright © {year} {business?.name ?? profile.name}</span>
 				·
 				<a href={resolve('privacy')} class="underline hover:text-(--pf-band-accent)">Privacy</a>
+				·
+				<ReportPageLink class="underline hover:text-(--pf-band-accent)" />
 			</div>
 			{#if config.footerNote}
 				{@const note = footerNoteParts(config.footerNote)}

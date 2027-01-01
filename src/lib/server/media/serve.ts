@@ -12,6 +12,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { dbDirect as db, queryRawDirect } from '#lib/server/db/index.ts';
 import { media_items, media_renditions, profiles } from '#lib/server/db/schema.ts';
 import { getFile } from '#lib/server/files.ts';
+import { publicPagesClosed } from '#lib/server/profile/access-control.ts';
 import { publicRenditionCondition } from './references';
 import { ensureRendered, type RenderedRendition } from './renditions';
 import { renderPreview } from './render';
@@ -41,9 +42,11 @@ async function bytesOf(rendition: RenderedRendition): Promise<ServedImage> {
  */
 export async function publicRendition(id: string): Promise<ServedImage | null> {
 	if (!UUID_RE.test(id)) return null;
-	const rows = await queryRawDirect<{ is_public: boolean }>(sql`
-		SELECT ${publicRenditionCondition(sql`r.id`)} AS is_public
+	const rows = await queryRawDirect<{ is_public: boolean; user_id: string | null }>(sql`
+		SELECT ${publicRenditionCondition(sql`r.id`)} AS is_public, p.user_id
 		  FROM media_renditions r
+		  JOIN media_items i ON i.id = r.item_id
+		  JOIN profiles p ON p.id = i.profile_id
 		 WHERE r.id = ${id}::uuid
 	`);
 	if (!rows[0]) return null;
@@ -51,6 +54,8 @@ export async function publicRendition(id: string): Promise<ServedImage | null> {
 		console.warn(`[assets] refused non-public rendition ${id}`);
 		return null;
 	}
+	// Closed with the pages it was on, while its account is shut out.
+	if (await publicPagesClosed(rows[0].user_id)) return null;
 	const rendered = await ensureRendered(id);
 	return rendered ? bytesOf(rendered) : null;
 }

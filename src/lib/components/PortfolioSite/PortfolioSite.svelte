@@ -31,6 +31,7 @@
 		type BriefEntry
 	} from './brief-entries';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
+	import ReportPageLink from '#lib/components/ReportPageLink.svelte';
 	import { themeSections, type PortfolioTheme } from '#lib/portfolio-themes.ts';
 	import { assetUrl, templateColour, templateFont } from '#lib/presentation-templates.ts';
 	import { externalHref } from '#lib/utils/external-href.ts';
@@ -479,6 +480,7 @@
 			<BlogTeaserList {posts} {blogHref} />
 		</section>
 	{/if}
+	<footer class="report"><ReportPageLink /></footer>
 </div>
 
 <!--
@@ -760,6 +762,12 @@
 	a:hover {
 		color: var(--accent);
 	}
+	.report {
+		color: var(--muted);
+		font-size: 0.75rem;
+		margin-top: 3rem;
+	}
+
 	.writing :global(a) {
 		color: var(--accent);
 	}

@@ -51,6 +51,8 @@ vi.mock('#lib/server/profile/skill-words.ts', async (importOriginal) => ({
 vi.mock('#lib/server/profile/page-profile.ts', () => ({
 	pageProfile: (profile: unknown) => profile
 }));
+const mockPlan = vi.hoisted(() => vi.fn(() => true));
+vi.mock('#lib/server/posts/indexing.ts', () => ({ planAllowsIndexing: async () => mockPlan() }));
 vi.mock('#lib/server/posts/public.ts', () => ({
 	listPublishedPosts: async () => [],
 	pickTeasers: () => [],
@@ -142,6 +144,12 @@ describe('the public page of a site with a private CV page', () => {
 		mockAccess.mockResolvedValue({ ...PUBLIC, accessType: 'token', tokenId: 3 });
 		await run('/p/alex/portfolio?t=abc');
 		expect(setHeaders).toHaveBeenCalledWith(noindex);
+	});
+
+	it('has links that search engines do not follow on the free plan', async () => {
+		mockPlan.mockReturnValueOnce(false);
+		await run();
+		expect(setHeaders).toHaveBeenCalledWith({ 'X-Robots-Tag': 'nofollow' });
 	});
 
 	it('names no way to the CV page to a visitor without the key', async () => {

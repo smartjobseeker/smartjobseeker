@@ -4,6 +4,7 @@ import { join } from 'path';
 import { sql } from 'drizzle-orm';
 import { queryRawDirect } from '#lib/server/db/index.ts';
 import { publicRendition } from '#lib/server/media/serve.ts';
+import { publicPagesClosed } from '#lib/server/profile/access-control.ts';
 import type { RequestHandler } from './$types';
 
 const UPLOADS_DIR = join(process.cwd(), 'uploads', 'files');
@@ -50,6 +51,20 @@ const PUBLIC_REFERENCES = sql`
 	EXISTS (SELECT 1 FROM presentation_template_assets WHERE file_id = files.id)
 `;
 
+const OWNERS = sql`
+	(SELECT array_agg(DISTINCT p.user_id)
+	   FROM presentation_template_assets a
+	   JOIN presentation_templates t ON t.id = a.template_id
+	   JOIN profiles p ON p.id = t.profile_id
+	  WHERE a.file_id = files.id)
+`;
+
+/** Whether every account that uses it is shut out, and its public pages with it. */
+async function allClosed(owners: AssetRow['owners']): Promise<boolean> {
+	for (const owner of owners ?? []) if (!(await publicPagesClosed(owner))) return false;
+	return true;
+}
+
 /**
  * `files.id` is a `uuid` column, so a path segment that isn't one reaches
  * Postgres as an invalid cast and comes back as a 500, not the 404 the route
@@ -68,6 +83,8 @@ interface AssetRow {
 	filename_disk: string | null;
 	type: string | null;
 	is_public: boolean;
+	/** The accounts whose templates use it. */
+	owners: (string | null)[] | null;
 }
 
 export const GET: RequestHandler = async ({ params }) => {
@@ -77,7 +94,7 @@ export const GET: RequestHandler = async ({ params }) => {
 	// that "a row exists but is not public" stays distinguishable from "no row",
 	// which is the only warning worth logging here.
 	const rows = await queryRawDirect<AssetRow>(sql`
-		SELECT filename_disk, type, (${PUBLIC_REFERENCES}) AS is_public
+		SELECT filename_disk, type, (${PUBLIC_REFERENCES}) AS is_public, ${OWNERS} AS owners
 		  FROM files
 		 WHERE id = ${params.id}::uuid
 	`);
@@ -95,7 +112,7 @@ export const GET: RequestHandler = async ({ params }) => {
 		console.warn(`[assets] refused non-public file ${params.id}`);
 		throw error(404);
 	}
-	if (!file.filename_disk) throw error(404);
+	if (!file.filename_disk || (await allClosed(file.owners))) throw error(404);
 	if (!file.type || !PICTURE_TYPES.has(file.type)) {
 		console.warn(`[assets] refused ${params.id}: ${file.type ?? 'no type'} is not a picture`);
 		throw error(404);
@@ -132,7 +149,9 @@ function image(buffer: Buffer, type: string): Response {
 			// matters for an SVG rendition: nothing in it loads or runs, and it has
 			// no origin to act with. A picture shown in an <img> is not affected.
 			'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-			'Cache-Control': 'public, max-age=31536000, immutable'
+			// The bytes behind an id never change, but whether it may be seen does:
+			// an account can be closed, and a picture taken down.
+			'Cache-Control': 'public, max-age=86400'
 		}
 	});
 }

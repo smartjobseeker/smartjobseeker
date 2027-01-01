@@ -152,3 +152,9 @@ describe('generateUniqueSlug', () => {
 		expect(slug.length).toBeLessThanOrEqual(240);
 	});
 });
+
+it('gives a name that cannot be an address one that can', async () => {
+	mockFindFirst.mockResolvedValue(undefined);
+	expect(await generateUniqueSlug('Support')).toBe('profile-support');
+	expect(await generateUniqueSlug('2024')).toBe('profile-2024');
+});

@@ -32,6 +32,7 @@ import {
 	profile_version_extensions
 } from '#lib/server/db/schema.ts';
 import type { ExportedProfile } from './export-profile-json';
+import { generateUniqueSlug } from '#lib/server/utils/slug-generator.ts';
 import { freeSlug } from '#lib/server/posts/slug.ts';
 import { printImportedVersions, requireImportableVersions } from './imported-versions';
 import { holdVersions } from './anonymity';
@@ -268,21 +269,7 @@ async function importInTransaction(
 		const baseName = p.name || 'Imported Profile';
 		finalName = await getUniqueProfileName(baseName, userId);
 
-		// Generate unique slug
-		const baseSlug = finalName
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '-')
-			.replace(/(^-|-$)/g, '');
-		let slugSuffix = 0;
-		let finalSlug = baseSlug;
-		while (true) {
-			const existing = await dbDirect.query.profiles.findFirst({
-				where: eq(profiles.slug, finalSlug)
-			});
-			if (!existing) break;
-			slugSuffix++;
-			finalSlug = `${baseSlug}-${slugSuffix}`;
-		}
+		const finalSlug = await generateUniqueSlug(finalName);
 
 		// Create profile
 		const [profile] = await dbDirect
