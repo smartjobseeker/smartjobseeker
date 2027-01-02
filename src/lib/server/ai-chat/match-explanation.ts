@@ -21,6 +21,7 @@ import { runProfileAiChat } from './job-utils';
 import { factorVerdicts, type ScoreFactors } from './match-decisions';
 import { type MatchPreferences, matchPromptVariables } from './match-variables';
 import { NON_FIT_FIELDS } from './profile-data';
+import { heldBackByThinPosting } from '#lib/server/job/match-score.ts';
 import { missYours, type RequirementMiss } from '#lib/job-requirements.ts';
 
 export const EXPLAIN_MATCH_PROMPT = 'explain_job_match';
@@ -50,6 +51,21 @@ export function factorLines(factors: ScoreFactors | null): string {
 	return verdicts.length
 		? verdicts.map(({ name, verdict }) => `- ${name}: ${verdict}`).join('\n')
 		: '- No breakdown was recorded for this score.';
+}
+
+/**
+ * What the prompt is told when the posting's shortness holds the score back
+ * (job/match-score.ts), or nothing. Without it a match that misses nothing and
+ * scores 81 has no reason for its number, and the text would look for a gap.
+ */
+export function thinPostingLine(
+	score: number,
+	job: { job_description: string | null; skills_required: unknown; skills_preferred: unknown }
+): string {
+	const skillCount = strings(job.skills_required).length + strings(job.skills_preferred).length;
+	const descriptionLength = job.job_description?.length ?? 0;
+	if (!heldBackByThinPosting(score, { descriptionLength, skillCount })) return '';
+	return '\n- How much the posting says: Little, so there is not much to judge the match on. This holds the score back';
 }
 
 /** The job's skills split by whether the match credited the profile with them. */
@@ -151,7 +167,8 @@ async function explain(profileId: number, jobId: number): Promise<MatchExplanati
 			supportingEvidence
 		),
 		'match.score': String(match.score),
-		'match.factors': factorLines(match.score_factors as ScoreFactors | null),
+		'match.factors':
+			factorLines(match.score_factors as ScoreFactors | null) + thinPostingLine(match.score, job),
 		'match.matched_skills': skills.shown.join(', ') || 'none',
 		'match.missing_skills': skills.missing.join(', ') || 'none',
 		'match.requirements': requirementLines(match.requirement_misses)
