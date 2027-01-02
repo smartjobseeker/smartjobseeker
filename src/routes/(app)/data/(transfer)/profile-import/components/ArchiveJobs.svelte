@@ -1,8 +1,8 @@
 <script lang="ts">
 	// What an export's jobs will cost to match here, said before the file is
 	// sent. Every job it brings is matched against the profile it lands in, and
-	// on an instance that counts credits each match is charged, so a full list
-	// of a few thousand jobs can spend a year's allowance.
+	// where usage is counted each match takes from the plan, so a full list of a
+	// few thousand jobs can take all of it.
 	import { page } from '$app/state';
 
 	interface Props {
@@ -35,6 +35,8 @@
 	const cost = $derived(matchCredits == null ? null : matched * matchCredits);
 	const overBalance = $derived(cost != null && planLeft != null && cost > planLeft);
 	const overDay = $derived(cost != null && cost > leftToday);
+	/** Of what is left, in percent: nobody is shown a number of credits. */
+	const share = $derived(cost && planLeft ? Math.ceil((cost / planLeft) * 100) : 0);
 </script>
 
 {#if total > 0}
@@ -62,22 +64,20 @@
 				? 'text-[var(--dash-text)]'
 				: 'text-[var(--dash-text-secondary)]'}"
 		>
-			{#if cost == null}
+			{#if cost == null || planLeft == null}
 				{plural(matched, 'job')} will be matched against this profile.
+			{:else if overBalance}
+				Matching {plural(matched, 'job')} takes more than you have left. It stops when that runs out,
+				and the rest wait until {balance?.renews ? 'your plan starts again or ' : ''}you add extra
+				usage.
 			{:else}
-				Matching {plural(matched, 'job')} uses up to about {cost.toLocaleString('en-US')} credits{planLeft !=
-					null && !paused
-					? `. You have ${planLeft.toLocaleString('en-US')}`
-					: ''}.
+				Matching {plural(matched, 'job')} takes up to about {share}% of what you have left.
 				{#if paused}
 					The free plan has used its AI for today, over all accounts together, so matching starts at
 					00:00 UTC.
-				{:else if overBalance}
-					Matching stops when they run out, and the rest wait until your plan renews or you add
-					credits.
 				{:else if overDay}
-					Your plan uses at most {perDay.toLocaleString('en-US')} a day, so matching goes on after 00:00
-					UTC until they are done.
+					One day can use only a part of it, so matching goes on after 00:00 UTC until they are
+					done.
 				{/if}
 			{/if}
 		</p>

@@ -397,7 +397,7 @@ export const actions: Actions = {
 			});
 		}
 
-		if (plan === 'explorer') {
+		if (plan === 'free') {
 			await cancelActiveSubscriptions(userId);
 			return { success: true };
 		}

@@ -36,10 +36,10 @@ describe('track', () => {
 	it('passes event data through when given', async () => {
 		const { track } = await import('../analytics');
 
-		track('pricing_plan_clicked', { plan: 'hunter', next: 'signup' });
+		track('pricing_plan_clicked', { plan: 'plus', next: 'signup' });
 
 		expect(umamiTrack).toHaveBeenCalledWith('pricing_plan_clicked', {
-			plan: 'hunter',
+			plan: 'plus',
 			next: 'signup'
 		});
 	});

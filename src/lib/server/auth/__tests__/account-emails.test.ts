@@ -103,10 +103,10 @@ describe('inviteMail', () => {
 			to: 'a@example.com',
 			token: 'abc',
 			days: 30,
-			plan: { name: 'seeker', months: 1 },
+			plan: { name: 'Plus', months: 1 },
 			devices: { count: 2, from: 'Robin <x>' }
 		});
-		expect(mail.html).toContain('<strong>seeker</strong> plan for 1 month.');
+		expect(mail.html).toContain('<strong>Plus</strong> plan for 1 month.');
 		expect(mail.html).toContain('Robin &lt;x&gt; is also sharing 2 devices');
 	});
 });

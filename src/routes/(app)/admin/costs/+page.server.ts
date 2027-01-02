@@ -22,6 +22,8 @@ import {
 	LONG_CONTEXT_THRESHOLD_TOKENS,
 	RATE_CHANGE_DATES
 } from '#lib/server/billing/provider-costs.ts';
+import { getPlans } from '#lib/server/billing/plans.ts';
+import { PASS_PREFIX } from '#lib/server/billing/subscription.ts';
 import { promptTemplates } from '#lib/server/ai-chat/prompt-templates.ts';
 import { adminLoad } from '#lib/server/auth/guards.ts';
 
@@ -133,7 +135,7 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 			COALESCE(SUM(c.cached_input_tokens), 0)::bigint AS cached_input_tokens,
 			COALESCE(SUM(c.output_tokens), 0)::bigint AS output_tokens,
 			COALESCE(SUM(c.reasoning_tokens), 0)::bigint AS reasoning_tokens,
-			COALESCE(SUM(c.credits_charged), 0)::bigint AS credits
+			COALESCE(SUM(c.credits_charged), 0)::float8 AS credits
 		FROM ai_chats c
 		LEFT JOIN profiles p ON p.id = c.profile_id
 		WHERE c.date_created >= ${periodStart} AND c.date_created < ${periodEnd}
@@ -171,16 +173,29 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 	const activeSubs = await db.query.subscriptions.findMany({
 		where: inArray(subscriptions.status, ['active', 'trialing', 'past_due']),
 		orderBy: desc(subscriptions.date_created),
-		columns: { user_id: true, plan: true }
+		columns: { user_id: true, plan: true, stripe_subscription_id: true }
 	});
 
+	const monthlyPrice = (plan: string, subscriptionId: string): number => {
+		const sold = getPlans().find((p) => p.id === plan);
+		if (!sold) return 0;
+		if (subscriptionId.startsWith('sub_')) return sold.priceMonthly / 100;
+		if (subscriptionId.startsWith(PASS_PREFIX) && sold.pass) {
+			return sold.pass.price / 100 / sold.pass.months;
+		}
+		// A grant, which nobody paid for.
+		return 0;
+	};
+
 	const userPlanMap = new Map<string, string>();
+	const userPaysMap = new Map<string, number>();
 	for (const sub of activeSubs) {
 		// A null user_id is a payment record retained past its account's erasure
 		// (see $lib/server/account/delete) — it belongs to nobody in this list.
 		if (!sub.user_id) continue;
 		if (!userPlanMap.has(sub.user_id)) {
 			userPlanMap.set(sub.user_id, sub.plan);
+			userPaysMap.set(sub.user_id, monthlyPrice(sub.plan, sub.stripe_subscription_id));
 		}
 	}
 
@@ -297,14 +312,6 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 		ps.calls += Number(raw.calls);
 	}
 
-	// Plan revenue (monthly price in USD)
-	const planPrices: Record<string, number> = {
-		explorer: 0,
-		seeker: 9,
-		hunter: 19,
-		contractor: 39
-	};
-
 	const planStats = Array.from(planStatsMap.values())
 		.map((s) => ({
 			plan: s.plan,
@@ -313,10 +320,12 @@ export const load: PageServerLoad = adminLoad(async ({ parent, url }) => {
 			totalCostUsd: Math.round(s.totalCostUsd * 10000) / 10000,
 			transactions: s.transactions,
 			missingCost: s.missingCost,
-			revenueUsd: s.users.size * (planPrices[s.plan] ?? 0)
+			// What these accounts pay a month, VAT and fees included, a euro taken as a
+			// dollar.
+			revenueUsd: [...s.users].reduce((sum, id) => sum + (userPaysMap.get(id) ?? 0), 0)
 		}))
 		.sort((a, b) => {
-			const order = ['explorer', 'seeker', 'hunter', 'contractor'];
+			const order = ['free', 'plus'];
 			return order.indexOf(a.plan) - order.indexOf(b.plan);
 		});
 

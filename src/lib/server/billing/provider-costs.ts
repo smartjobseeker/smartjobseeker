@@ -4,6 +4,9 @@
  * Maps provider/model combinations to per-token USD costs.
  * Update this file when pricing changes or new models are added.
  *
+ * People are charged by this table (`tokensToCost` in cloud's credits.ts), so a
+ * price here is what an account's credits go by from the next call on.
+ *
  * All costs are in USD per single token (NOT per million).
  * Sources:
  *   - Groq:     https://groq.com/pricing
@@ -165,9 +168,8 @@ const PROVIDER_COSTS: Record<string, TokenCost> = {
 	 * input rate, which is the safe direction to be wrong in.
 	 *
 	 * 3.8-flash's introductory rate doubles on 2027-01-01 (checked against the
-	 * pricing page on 2026-12-26). The credit weight doubled with it:
-	 * MODEL_CREDIT_WEIGHTS in cloud's credits.ts. It also thinks more than it
-	 * writes, billed at the output rate, so pass `reasoningTokens`.
+	 * pricing page on 2026-12-26). It also thinks more than it writes, billed at
+	 * the output rate, so pass `reasoningTokens`.
 	 */
 	'gemini/gemini-3.8-flash': {
 		input: 0.75e-6,
@@ -281,6 +283,23 @@ export function estimateProviderCostUsd(
 		fresh * rates.input +
 		cached * (rates.cachedInput ?? rates.input) +
 		(outputTokens + Math.max(reasoningTokens, 0)) * rates.output
+	);
+}
+
+/**
+ * What a call would cost on the dearest model in the table: for charging one whose
+ * own price isn't there (`tokensToCost` in credits.ts).
+ */
+export function dearestModelCostUsd(
+	inputTokens: number,
+	outputTokens: number,
+	at: Date = new Date()
+): number {
+	return Math.max(
+		...Object.values(PROVIDER_COSTS).map((cost) => {
+			const rates = ratesAt(cost, at, false);
+			return inputTokens * rates.input + outputTokens * rates.output;
+		})
 	);
 }
 

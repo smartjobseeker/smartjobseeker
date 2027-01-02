@@ -165,7 +165,7 @@ async function createUser(
 		.where(eq(users.id, userId));
 	await recordTermsAcceptance(userId);
 
-	// The second tier, the way a demo user gets it: the writes below call the
+	// The paid plan, the way a demo user gets it: the writes below call the
 	// model, and the free allowance does not cover thirty calls. Placeholder
 	// ids satisfy the not-null columns; nothing is charged.
 	const now = new Date();
@@ -175,7 +175,7 @@ async function createUser(
 		user_id: userId,
 		stripe_subscription_id: `seed:${userId}`,
 		stripe_price_id: 'seed',
-		plan: 'seeker',
+		plan: 'plus',
 		status: 'active',
 		current_period_start: now,
 		current_period_end: nextYear

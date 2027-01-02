@@ -54,9 +54,9 @@ yet, so both still warn on first launch.
 
 ## What uses my plan?
 
-Running a job search, matching the jobs it finds, what AI reads or writes for
-you, and PDF exports. Everything else is free. When your plan runs out you can
-add extra usage. See **[Usage & costs](/guide/usage)**.
+Running a job search, matching the jobs it finds, and what AI reads or writes for
+you. Everything else is free, PDFs too. When your plan runs out you can add extra
+usage. See **[Usage & costs](/guide/usage)**.
 
 ## I changed something in my profile by accident
 

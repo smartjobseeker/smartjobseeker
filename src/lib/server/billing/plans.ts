@@ -3,17 +3,24 @@
  * The cloud version overlays this file with full plan definitions and Stripe integration.
  */
 
-export type PlanId = 'explorer' | 'seeker' | 'hunter' | 'contractor';
+export type PlanId = 'free' | 'plus';
 
 export interface PlanLimits {
 	profiles: number;
 	resumeVersions: number; // -1 = unlimited
-	creditsPerMonth: number;
+	credits: number; // what the plan comes with: every month when paid, once when free
 	extraCredits: boolean;
 	maxDocumentProjects: number; // -1 = unlimited
 	maxDocumentBytes: number; // -1 = unlimited
 	maxStorageBytes: number; // every file the account stores (server/uploads/usage.ts); -1 = unlimited
 	indexablePosts: boolean; // a blog post may be offered to search engines
+}
+
+/** Cloud: the plan for a fixed time, paid once and over by itself. */
+export interface PlanPass {
+	months: number;
+	price: number; // cents, for the whole time
+	stripePriceId: string | null;
 }
 
 export interface PlanDefinition {
@@ -23,66 +30,53 @@ export interface PlanDefinition {
 	priceMonthly: number; // cents
 	limits: PlanLimits;
 	stripePriceId: string | null;
-	usageExample: string[];
+	pass: PlanPass | null;
+	/** What it gives, for the plan's card. */
+	includes: string[];
 }
 
-export const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
-	explorer: {
-		profiles: -1,
-		resumeVersions: -1,
-		creditsPerMonth: 999999,
-		extraCredits: false,
-		maxDocumentProjects: -1,
-		maxDocumentBytes: -1,
-		maxStorageBytes: -1,
-		indexablePosts: true
-	},
-	seeker: {
-		profiles: -1,
-		resumeVersions: -1,
-		creditsPerMonth: 999999,
-		extraCredits: false,
-		maxDocumentProjects: -1,
-		maxDocumentBytes: -1,
-		maxStorageBytes: -1,
-		indexablePosts: true
-	},
-	hunter: {
-		profiles: -1,
-		resumeVersions: -1,
-		creditsPerMonth: 999999,
-		extraCredits: false,
-		maxDocumentProjects: -1,
-		maxDocumentBytes: -1,
-		maxStorageBytes: -1,
-		indexablePosts: true
-	},
-	contractor: {
-		profiles: -1,
-		resumeVersions: -1,
-		creditsPerMonth: 999999,
-		extraCredits: false,
-		maxDocumentProjects: -1,
-		maxDocumentBytes: -1,
-		maxStorageBytes: -1,
-		indexablePosts: true
-	}
+const UNLIMITED: PlanLimits = {
+	profiles: -1,
+	resumeVersions: -1,
+	credits: 999999,
+	extraCredits: false,
+	maxDocumentProjects: -1,
+	maxDocumentBytes: -1,
+	maxStorageBytes: -1,
+	indexablePosts: true
 };
+
+export const PLAN_LIMITS: Record<PlanId, PlanLimits> = { free: UNLIMITED, plus: UNLIMITED };
+
+/** About what a job and a letter cost in cloud's credits; OSS counts none. */
+export const CREDITS_PER_JOB = 0;
+export const CREDITS_PER_LETTER = 0;
 
 export const CREDIT_COST_EXAMPLES = {};
 
 export function getPlans(): PlanDefinition[] {
 	return [
 		{
-			id: 'explorer',
+			id: 'free',
 			name: 'Self-hosted',
 			description: 'Full access, self-hosted',
 			priceMonthly: 0,
-			limits: PLAN_LIMITS.explorer,
+			limits: PLAN_LIMITS.free,
 			stripePriceId: null,
-			usageExample: ['Unlimited profiles', 'Unlimited usage']
+			pass: null,
+			includes: ['Everything, with no limit on usage']
 		}
 	];
+}
+
+/** How a mail or a list names the plan for a fixed time; only cloud sells one. */
+export function passTitle(plan: PlanDefinition): string {
+	return `the ${plan.name} plan`;
+}
+
+/** Cloud sells plans once Stripe is set up; self-hosted sells none. */
+export function plansForSale(): boolean {
+	return false;
 }
 
 /** Money on top of the plan; cloud sells it, self-hosted has no billing. */
@@ -119,6 +113,11 @@ export function allowanceAfterPlanChange(
 
 export function planFromPriceId(_priceId: string): PlanId | null {
 	return null;
+}
+
+/** The plan a stored name stands for, or null when no plan is called that. */
+export function planNamed(name: string | null | undefined): PlanId | null {
+	return name && name in PLAN_LIMITS ? (name as PlanId) : null;
 }
 
 export interface PlanPrice {

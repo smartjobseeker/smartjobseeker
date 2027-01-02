@@ -1,6 +1,6 @@
 /**
  * Refunds and disputes stub — OSS version.
- * The cloud version overlays this file and takes refunded wallet credits back.
+ * The cloud version overlays this file and takes back what a refunded payment bought.
  * OSS takes no payments, so there is nothing to reverse.
  */
 
@@ -22,6 +22,11 @@ export function paymentIntentIdOf(object: Reversible): string | undefined {
 	return typeof pi === 'string' ? pi : pi?.id;
 }
 
-export async function syncPaymentReversal(_paymentIntentId: string): Promise<PurchaseReversal> {
-	return { status: 'unknown' };
+export interface PaymentReversal {
+	credits: PurchaseReversal;
+	pass: 'unknown' | 'unchanged' | 'ended' | 'restored';
+}
+
+export async function syncPaymentReversal(_paymentIntentId: string): Promise<PaymentReversal> {
+	return { credits: { status: 'unknown' }, pass: 'unknown' };
 }

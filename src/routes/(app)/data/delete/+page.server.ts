@@ -10,6 +10,7 @@ import {
 } from '#lib/server/account/delete.ts';
 import { getBalance } from '#lib/server/billing/credits.ts';
 import { getExtraUsage } from '#lib/server/billing/plans.ts';
+import { passUntil } from '#lib/server/billing/passes.ts';
 import { getActiveSubscription } from '#lib/server/billing/subscription.ts';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -21,13 +22,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.from(profiles)
 		.where(eq(profiles.user_id, user.id));
 
-	// Deleting ends a paid subscription on the spot with nothing refunded, so
-	// the page says so before the button. Grants have no `sub_` id and cost
-	// nothing to lose.
+	// Deleting ends a paid plan on the spot with nothing refunded, so the page
+	// says so before the button. One we gave costs nothing to lose.
 	const subscription = await getActiveSubscription(user.id);
-	const paidUntil = subscription.stripeSubscriptionId?.startsWith('sub_')
-		? subscription.currentPeriodEnd
-		: null;
+	const paidUntil =
+		(await passUntil(user.id)) ??
+		(subscription.kind === 'subscription' ? subscription.currentPeriodEnd : null);
 
 	// Extra usage that was bought and not spent goes with the account too.
 	// Shown in euros, the way it was sold; the user never sees a credit.

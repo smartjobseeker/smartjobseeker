@@ -5,11 +5,15 @@
  * withdrawal waiver given at checkout.
  */
 
+import type { PassPeriod } from './passes';
+
+export type PlanRuns = 'monthly' | PassPeriod;
+
 export interface PurchaseConfirmation {
 	userId: string;
 	item: string;
 	amountCents?: number;
-	perMonth?: boolean;
+	runs?: PlanRuns;
 	waiverVersion: string | null;
 	ref: string;
 	withdrawable?: boolean;
@@ -18,6 +22,7 @@ export interface PurchaseConfirmation {
 export interface PurchaseConfirmationContent {
 	item: string;
 	amount?: string;
+	runs?: PlanRuns;
 	waiver: { version: string; text: string | null } | null;
 	baseUrl: string;
 	withdrawable?: boolean;

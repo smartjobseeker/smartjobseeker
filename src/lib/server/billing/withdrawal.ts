@@ -5,6 +5,7 @@
  * the statement, its acknowledgement, and the refund that follows.
  */
 
+import type { PassPeriod } from './passes';
 import type { PlanId } from './plans';
 
 export const WITHDRAWAL_DAYS = 14;
@@ -12,14 +13,14 @@ export const WITHDRAWAL_DAYS = 14;
 export interface WithdrawablePurchase {
 	id: number;
 	plan: PlanId;
-	planName: string;
+	title: string;
 	purchasedAt: Date;
 	withdrawUntil: Date;
 }
 
 export interface RefundLine {
 	paymentIntent: string;
-	invoice: string;
+	invoice?: string;
 	amount: number;
 	currency: string;
 }
@@ -29,7 +30,7 @@ export type WithdrawalStatus = 'open' | 'refunded' | 'no_refund';
 export interface WithdrawalView {
 	id: number;
 	plan: PlanId;
-	planName: string;
+	title: string;
 	purchasedAt: Date;
 	submittedAt: Date;
 	email: string | null;
@@ -51,7 +52,7 @@ export interface InvoiceForRefund {
 export interface Acknowledgement {
 	name: string;
 	email: string;
-	planName: string;
+	title: string;
 	purchasedAt: Date;
 	submittedAt: Date;
 	timeZone?: string | null;
@@ -73,6 +74,14 @@ export async function listWithdrawals(_userId: string): Promise<WithdrawalView[]
 }
 
 export function refundDue(_invoices: InvoiceForRefund[], _at: Date): RefundLine[] {
+	return [];
+}
+
+export function passRefundDue(
+	_payment: { id: string; amount: number; currency: string },
+	_period: PassPeriod,
+	_at: Date
+): RefundLine[] {
 	return [];
 }
 

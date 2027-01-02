@@ -193,9 +193,9 @@ describe('asking', () => {
 		await ask({ ...DAILY, 'import.task_ids': [1, 2, 3, 3], 'import.every_days': 7 });
 		const schedule = { runNow: true, intervalHours: 168 };
 		expect(state.estimate).toHaveBeenCalledExactlyOnceWith('user-1', [
-			{ jobs: 100, isFeed: false, ...schedule },
-			{ jobs: 25, isFeed: false, ...schedule },
-			{ jobs: 10, isFeed: true, ...schedule }
+			{ jobs: 100, ...schedule },
+			{ jobs: 25, ...schedule },
+			{ jobs: 10, ...schedule }
 		]);
 	});
 

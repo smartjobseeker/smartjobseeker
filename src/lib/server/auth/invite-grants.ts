@@ -12,7 +12,7 @@
  *   so there is nothing to write to until the account exists.
  * - Plan length is therefore stored as a **duration**, not an end date. An
  *   invite can sit unopened for 30 days; an absolute "expires 2026-09-30"
- *   picked at mint time would quietly hand out two days of Seeker to someone
+ *   picked at mint time would quietly hand out two days of Plus to someone
  *   who accepted on the 28th. `/admin/users/[id]` keeps its absolute date —
  *   there the user already exists, so there is no gap to drift across.
  *
@@ -43,7 +43,7 @@ export const DEFAULT_PLAN_MONTHS = 12;
 export interface InviteGrants {
 	/** Admin who sent the invite — the owner of any devices being shared. */
 	inviterId?: string;
-	/** Plan to grant on acceptance. `explorer` is the free tier: no grant. */
+	/** Plan to grant on acceptance. `free` is what everybody has: no grant. */
 	plan?: PlanId;
 	/** Subscription length in months, counted from acceptance (see above). */
 	planMonths?: number;
@@ -78,7 +78,7 @@ export async function cancelActiveSubscriptions(userId: string): Promise<void> {
  *
  * Deliberately a direct query on `subscriptions` rather than
  * `getActiveSubscription()`: that helper is one of the cloud overlay's
- * esbuild-swapped files and its OSS stub always answers "explorer", which
+ * esbuild-swapped files and its OSS stub always answers "free", which
  * would make every caller of this a no-op in the OSS tree.
  */
 export async function hasLiveSubscription(userId: string): Promise<boolean> {
@@ -127,7 +127,7 @@ export async function parseInviteGrants(
 	const grants: InviteGrants = { inviterId };
 
 	const plan = ((formData.get('plan') as string | null) ?? '').trim();
-	if (plan && plan !== 'explorer') {
+	if (plan && plan !== 'free') {
 		if (!(plan in PLAN_LIMITS)) {
 			return { error: 'Invalid plan' };
 		}
@@ -204,7 +204,7 @@ export async function applyInviteGrants(
 	if (!grants) return [];
 	const warnings: string[] = [];
 
-	if (grants.plan && grants.plan !== 'explorer') {
+	if (grants.plan && grants.plan !== 'free') {
 		try {
 			// Don't clobber a plan the account already has. An invite can be sent to
 			// an existing user (`/admin/users/[id]` → send_invite), and an admin

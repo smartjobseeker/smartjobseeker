@@ -16,6 +16,7 @@ vi.mock('#lib/server/account/delete.ts', () => ({
 vi.mock('#lib/server/billing/credits.ts', () => ({ getBalance: vi.fn() }));
 vi.mock('#lib/server/billing/plans.ts', () => ({ getExtraUsage: vi.fn() }));
 vi.mock('#lib/server/billing/subscription.ts', () => ({ getActiveSubscription: vi.fn() }));
+vi.mock('#lib/server/billing/passes.ts', () => ({ passUntil: vi.fn() }));
 
 import { actions } from '../+page.server';
 

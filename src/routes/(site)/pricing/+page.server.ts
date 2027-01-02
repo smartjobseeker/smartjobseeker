@@ -16,7 +16,6 @@ import { registrationOpen } from '#lib/server/auth/registration.ts';
 interface CostExample {
 	label: string;
 	avgCredits: number;
-	note: string;
 }
 
 /**
@@ -29,8 +28,9 @@ interface CostExample {
  * Everything here comes from `getPlans()` rather than from copy in the
  * template, so the page cannot drift from what billing actually charges. That
  * also means the OSS build renders the single self-hosted plan its stub
- * returns, and the cloud build renders four. A server without Stripe shows the
- * paid ones as not for sale yet, and nothing about extra usage.
+ * returns, and the cloud build renders the free and the paid one. A server
+ * without Stripe shows the paid one as not for sale yet, and nothing about extra
+ * usage.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	// Without a Stripe price it cannot be bought here, like the plans below: a
@@ -43,18 +43,18 @@ export const load: PageServerLoad = async ({ locals }) => {
 			name: p.name,
 			description: p.description,
 			priceMonthly: p.priceMonthly,
+			/** The price for a fixed time, paid once; null where there is none. */
+			pass: p.pass && { months: p.pass.months, price: p.pass.price },
 			/** Free, or with a price at Stripe to pay. */
-			available: p.priceMonthly === 0 || !!p.stripePriceId,
-			// Not the whole limits object: the monthly credit allowance stays
-			// server-side, since the page describes plans by what they do.
+			available: p.priceMonthly === 0 || !!p.stripePriceId || !!p.pass?.stripePriceId,
+			includes: p.includes,
+			// Not the whole limits object: the credits stay server-side, since the
+			// page describes plans by what they do.
 			limits: {
 				profiles: p.limits.profiles,
-				resumeVersions: p.limits.resumeVersions,
 				maxDocumentProjects: p.limits.maxDocumentProjects,
-				maxDocumentBytes: p.limits.maxDocumentBytes,
-				extraCredits: p.limits.extraCredits && !!extraUsage
-			},
-			usageExample: p.usageExample
+				maxStorageBytes: p.limits.maxStorageBytes
+			}
 		})),
 		extraUsageFromEuro: extraUsage?.amountsEuro[0] ?? null,
 		// In euros of extra usage, so the page never shows a credit. No extra

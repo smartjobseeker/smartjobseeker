@@ -11,6 +11,9 @@ vi.mock('#lib/server/queue/redis-fail-open.ts', () => ({
 		run(redis)
 }));
 
+const sold = vi.hoisted(() => ({ plans: true }));
+vi.mock('#lib/server/billing/plans.ts', () => ({ plansForSale: () => sold.plans }));
+
 import { notifyOutOfCredits, outOfCreditsNotice } from '../out-of-credits-notice';
 
 const now = new Date('2026-12-18T10:00:00Z');
@@ -20,6 +23,7 @@ const spentPlan = {
 	extra: 0,
 	period: '2026-12-01',
 	periodEnd: new Date('2026-12-31T00:00:00Z'),
+	renews: true,
 	usedToday: 40,
 	dailyLimit: 10_000,
 	dayEnd: new Date('2026-12-19T00:00:00Z')
@@ -31,7 +35,25 @@ describe('outOfCreditsNotice', () => {
 		expect(notice.key).toBe('credits-notice:u1:period:2026-12-01');
 		expect(notice.liftsAt).toEqual(spentPlan.periodEnd);
 		expect(notice.title).toMatch(/used up/);
-		expect(notice.message).toContain('31 December');
+		expect(notice.message).toContain('until 31 December, when your plan starts again');
+		expect(notice.message).toContain('Your daily jobs go on');
+		// In the last month of a plan nothing starts again.
+		expect(outOfCreditsNotice('u1', { ...spentPlan, renews: false }).message).not.toContain(
+			'31 December'
+		);
+	});
+
+	it('says what goes on when the free plan is used up, whose usage does not come again', () => {
+		const free = { ...spentPlan, period: 'once', periodEnd: null, renews: false };
+		const notice = outOfCreditsNotice('u1', free, now);
+		expect(notice.key).toBe('credits-notice:u1:period:once');
+		// Said again after a month to somebody who added extra usage and used that too.
+		expect(notice.liftsAt).toEqual(new Date('2027-01-17T10:00:00Z'));
+		expect(notice.title).toBe("You've used what the free plan comes with");
+		expect(notice.message).toMatch(/Your daily jobs go on.*For more, see Plan & Usage/);
+		sold.plans = false;
+		expect(outOfCreditsNotice('u1', free, now).message).not.toContain('For more');
+		sold.plans = true;
 	});
 
 	it('names the daily cap when today has less left than the plan', () => {

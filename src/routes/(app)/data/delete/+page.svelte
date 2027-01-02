@@ -79,7 +79,7 @@
 
 					{#if data.paidUntil}
 						<p class="mt-3 text-[var(--dash-text-secondary)]">
-							<strong>Your subscription is cancelled at the same moment.</strong> It is paid until
+							<strong>Your plan ends at the same moment.</strong> It is paid until
 							{data.paidUntil.toLocaleDateString('en-GB', {
 								day: 'numeric',
 								month: 'long',
