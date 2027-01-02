@@ -114,7 +114,7 @@
 					Job Preferences
 				</a>
 				to your jobs, marked “Found for you”, each with its score.{#if !data.picks.last}{' '}The
-					first time it can be up to 50.{/if} It doesn't use your plan.
+					first time it can be up to 50.{/if} Finding and scoring them doesn't use your plan.
 			</p>
 
 			{#if enabled && data.picks.needs === 'preferences'}

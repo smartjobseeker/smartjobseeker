@@ -56,7 +56,9 @@ creating Import Tasks. Only running one costs.
 
 <!-- job-picks -->
 
-The jobs that **Career sites & remote job boards** finds for you, at the top of
-your [Import Tasks](/jobs/import/tasks), don't use your plan.
+Finding and scoring the jobs that **Career sites & remote job boards** brings
+in, at the top of your [Import Tasks](/jobs/import/tasks), doesn't use your
+plan. What you do with one does, such as opening its match analysis the first
+time.
 
 <!-- /job-picks -->
