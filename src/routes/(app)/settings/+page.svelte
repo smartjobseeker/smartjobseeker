@@ -97,7 +97,7 @@
 	const resolvedFormat = $derived(resolveTimeFormat(timeFormat, timezone));
 
 	const autoLabel = $derived(
-		`Auto (${defaultTimeFormat(timezone) === '12h' ? '12-hour' : '24-hour'})`
+		`Timezone default (${defaultTimeFormat(timezone) === '12h' ? '12-hour' : '24-hour'})`
 	);
 
 	// Live clock for selected timezone
