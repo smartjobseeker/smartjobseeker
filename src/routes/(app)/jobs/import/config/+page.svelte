@@ -252,9 +252,8 @@
 	}}
 >
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Configure your job scoring preferences. Jobs are filtered based on these settings before being
-		scored by the AI. Jobs must have at least one overlapping skill and meet your job type and work
-		location criteria to be considered for scoring.
+		Configure your job scoring preferences. An imported job is only scored if it fits your job
+		types, work mode and experience levels. A job you add yourself is always scored.
 	</p>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">

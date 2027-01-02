@@ -25,11 +25,11 @@ application instead.
 ## Working on it with AI
 
 Ask the AI to draft from your profile, improve what you wrote, give advice or
-review it: on a story's or a cheat sheet's page, your
-[assistant](/guide/assistant) opens beside it. Everything it writes is kept as a
-version with the changes highlighted, and you choose which one you use, so trying
-a suggestion never loses anything. The AI can help with the structure, but only you know what happened, so check that
-it still tells it right.
+review it: on a story's or a cheat sheet's page, you can open your
+[assistant](/guide/assistant) beside it. Everything it writes is kept as a
+version with the changes highlighted, and you choose which one you use, so
+trying a suggestion never loses anything. The AI can help with the structure,
+but only you know what happened, so check that it still tells it right.
 
 When you edit a text yourself, what you type is kept as a draft while you type.
 Close the page or open it in another browser and you carry on where you were. It

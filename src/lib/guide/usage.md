@@ -2,7 +2,9 @@
 
 Your plan comes with a monthly allowance. It goes on what costs money to run: a
 real browser on a job board, a language model reading or writing, and making
-PDFs. Everything else is free. [Plan & Usage](/billing) shows how much you've used this month.
+PDFs. Everything else is free. [Plan & Usage](/billing) shows how much you've
+used this month. While paid plans aren't for sale there, during the beta, there
+is no extra usage to buy either.
 
 When the allowance runs out, add **extra usage** there, from €5. It doesn't
 expire. If you add some every month, a bigger plan is cheaper.
@@ -17,15 +19,17 @@ are the same.
 - 2 cents to start
 - 1 cent for every job it brings in
 - 1 cent for every 30 seconds of browser time
-- 3 cents more if it had to log in for you
+- 3 cents more if it finished a sign-in with a code from your email
+- what the AI used to read the postings
 
-If a run fails, or can't read most of the jobs it opens, you pay only for the
-jobs it brought in.
+If a run fails, or can't read most of the jobs it opens on a board from our
+list, you pay only for the jobs it brought in and what the AI had read by then.
 
 A run needs at least 15 cents left to start, though it usually costs less.
 
 **Matching.** Importing and matching 100 jobs from your own device comes to
-about €8 all in.
+about €8.50 all in. The first time you open a matched job, AI writes its
+analysis, which costs a little too.
 
 **AI writing**, charged by how much text the model read and wrote. A typical
 cover letter costs 10 to 20 cents. It needs at least 5 cents left to start. A
@@ -38,9 +42,10 @@ matching pause.
 
 ## What doesn't
 
-Browsing jobs, editing your profile and CVs, tracking applications, viewing and
-sharing documents, importing and exporting your data, applying a change the
-assistant suggested, and creating Import Tasks. Only running one costs.
+Browsing your job lists, editing your profile and CVs, tracking applications,
+viewing and sharing documents, exporting your data and importing it again
+(reading a CV file does cost), applying a change the assistant suggested, and
+creating Import Tasks. Only running one costs.
 
 ## Using less
 

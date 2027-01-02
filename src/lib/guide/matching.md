@@ -5,10 +5,11 @@ are worth reading.
 
 ## Job Preferences
 
-[Job Preferences](/jobs/import/config) holds your standing preferences: job types,
-remote, hybrid or on-site, locations and experience levels. A job is only scored
-if it fits those and shares at least one skill with your profile, which is why
-some jobs in your list have no score. Pick your locations from the list.
+[Job Preferences](/jobs/import/config) holds your standing preferences: job
+types, remote, hybrid or on-site, locations and experience levels. An imported
+job is only scored if it fits your job types, work mode and levels, which is why
+some jobs in your list have no score. A job you add yourself is always scored.
+The location only moves the score up or down. Pick your locations from the list.
 
 Searches on the boards that work right away use them too: a job that clearly
 doesn't fit isn't imported, so you don't pay for it. If you start one yourself and
@@ -35,7 +36,8 @@ A job's score has two halves. Click the score to see them:
 The score is one times the other, so a job that suits your skills but pays half
 of what you ask ends up low. What a posting doesn't say costs a little, so a job
 that states it pays your ask comes above one that says nothing. Change your
-preferences or your ask, and every score follows at once.
+preferences or your ask, and every score follows at once. Only a new kind of
+work you don't want takes a minute or two.
 
 A remote job listed for another country loses a little on location, since some
 of those only hire there. If you do work for companies abroad, turn on **Include
@@ -53,11 +55,13 @@ it. A country, province or region you picked counts anywhere in its country.
 
 ## Pay
 
-A job that pays below your ask scores lower. To not see those at all, turn on
-**Hide jobs that pay below my ask**. It leaves out jobs that pay less than your
-ask on [Salary Prep](/applications/salary), whatever currency or period
-they're quoted in. Jobs that don't state their pay are always shown, and the
-list says how many it hid, so you can show them anyway.
+A job that pays more than 10% below your ask scores lower. To not see those at
+all, turn on **Hide jobs that pay below my ask**. It leaves out jobs that pay
+more than 10% below your ask on [Salary Prep](/applications/salary), whatever
+currency or period they're quoted in. You can change the 10% under that switch,
+and a job you saved always shows under Saved. Jobs that don't state their pay
+are always shown, and the list says how many it hid, so you can show them
+anyway.
 
 ## Top matches by email
 

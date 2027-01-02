@@ -28,8 +28,8 @@
 			value: 'write',
 			label: 'Add things directly',
 			blurb:
-				'It can add new entries, fill in blanks, attach files and pause an import task without ' +
-				'asking. Rewriting anything you wrote, and hiding entries, still needs your approval. ' +
+				'It can add new entries, fill in blanks, attach files, move an application to its next ' +
+				'stage and pause an import task without asking. Rewriting anything you wrote, and hiding entries, still needs your approval. ' +
 				'That never changes.'
 		}
 	];
