@@ -209,9 +209,10 @@
 					href: '/profile/portfolio',
 					icon: faGlobe
 				},
-				// The portfolio's blog: the applicant's own writing about their work.
+				// The applicant's own writing about their work. Not "Posts", which could
+				// be job postings or LinkedIn, and not "Blog", which could be ours.
 				{
-					label: 'Posts',
+					label: 'Portfolio Blog',
 					href: '/profile/posts',
 					icon: faNewspaper
 				},

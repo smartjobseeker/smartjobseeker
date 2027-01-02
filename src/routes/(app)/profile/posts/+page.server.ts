@@ -1,5 +1,5 @@
 /**
- * Posts: the blog on the portfolio site, drafts and published alike.
+ * Portfolio Blog: the blog on the portfolio site, drafts and published alike.
  *
  * A post is the applicant's own writing about their work, published as a
  * section of the portfolio for the people who open its link, and read by the

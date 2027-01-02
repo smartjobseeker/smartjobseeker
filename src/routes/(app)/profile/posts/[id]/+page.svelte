@@ -95,7 +95,7 @@
 </script>
 
 <svelte:head>
-	<title>{post.title} - Posts - Smart Job Seeker</title>
+	<title>{post.title} - Portfolio Blog - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">

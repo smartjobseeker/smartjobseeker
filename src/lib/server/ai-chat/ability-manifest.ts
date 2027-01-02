@@ -140,7 +140,7 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'the pictures their profile uses'
 	},
 	{
-		name: 'Posts',
+		name: 'Portfolio Blog',
 		path: '/profile/posts',
 		what: 'blog posts for their portfolio site'
 	},
