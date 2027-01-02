@@ -23,6 +23,7 @@ import {
 	getIneligibleUnmatchedJobs,
 	getMatchingConfig,
 	getUnmatchedJobs,
+	housePays,
 	importSource,
 	readStoredMatch,
 	traceMatch,
@@ -90,11 +91,11 @@ const isRunning = () => runtime?.isRunning() ?? true;
 // On-Demand Match Worker (queue-based, for re-match button)
 // ============================================================================
 
-// One lane by default: a person's "match this now" then waits behind every
-// other request, and a score takes several seconds, so raise it when the queue
-// wait shows (the watchdog alerts on it). Two lanes never score one pair twice:
+// Four lanes: a new profile's first jobs come in by the dozen and someone is
+// watching them appear (job/first-picks.ts), and on one lane everyone else's
+// "match this now" waited behind them. Two lanes never score one pair twice:
 // each takes the pair's claim first (job/match-claim.ts).
-const MATCH_QUEUE_CONCURRENCY = laneCount(process.env.SJS_MATCH_QUEUE_CONCURRENCY);
+const MATCH_QUEUE_CONCURRENCY = laneCount(process.env.SJS_MATCH_QUEUE_CONCURRENCY, 4);
 
 /** The worker for the `matcher` queue: one job per pair someone (or an import) asked to score now. */
 export function createMatchWorker(rt: WorkerRuntime): Worker<MatchJobData, MatchJobResult> {
@@ -568,14 +569,18 @@ async function runMatcherCycle(
 			}
 			try {
 				// And it may have been scored between this cycle's query and the claim.
-				if (!stillWantsScoring(await readStoredMatch(profileId, job.id))) {
+				const stored = await readStoredMatch(profileId, job.id);
+				if (!stillWantsScoring(stored)) {
 					processed++;
 					continue;
 				}
+				const onTheHouse = housePays(await importSource(profileId, job.id), stored);
 				try {
 					console.log(`🔍 [Matcher] Matching job #${job.id} (${job.title || 'Untitled'})...`);
 
-					const matchResult = await asBackgroundWork(() => calculateMatch(profileId, job, config));
+					const matchResult = await asBackgroundWork(() =>
+						calculateMatch(profileId, job, config, onTheHouse ? false : undefined)
+					);
 					await upsertJobMatch(matchResult);
 					await claim.scored();
 					clearJobFailure(backoff, job.id);
