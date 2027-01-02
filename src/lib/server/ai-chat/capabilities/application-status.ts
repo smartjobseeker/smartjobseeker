@@ -38,6 +38,7 @@ import {
 	sentMarksToMake,
 	storedSentMarks
 } from '#lib/server/texts/version-marks.ts';
+import { profileToday } from '#lib/server/profile/timezone.ts';
 import type { CapabilityDef } from './types';
 import { resolveApplicationTarget, ownsApplication, sendOptions } from './applications';
 
@@ -420,7 +421,12 @@ Never invent a stage or kind: use the closest and say which.`,
 				rounds: rounds.rounds,
 				description: note || null
 			},
-			sendOptions(context)
+			{
+				...sendOptions(context),
+				today: saysSent({ status: next.status, step: next.status_step })
+					? await profileToday(actor.profileId)
+					: undefined
+			}
 		);
 		if (!written) throw new Error('That application no longer exists.');
 	},
@@ -436,14 +442,21 @@ Never invent a stage or kind: use the closest and say which.`,
 	 * before-image. A move that fills in the sent date also says what it marks
 	 * sent with it, which is all an undo may take back.
 	 */
-	beforeImage: async (target, current, _actor, fields, context) => {
+	beforeImage: async (target, current, actor, fields, context) => {
 		const app = await db.query.applications.findFirst({
 			where: eq(applications.id, target.id),
 			columns: { application_sent_date: true }
 		});
 		const next = nextStatusFields(fields, current);
 		return !app?.application_sent_date && saysSent({ status: next.status, step: next.status_step })
-			? { ...current, sent_marks: await sentMarksToMake(target.id, today(), sendOptions(context)) }
+			? {
+					...current,
+					sent_marks: await sentMarksToMake(
+						target.id,
+						await profileToday(actor.profileId),
+						sendOptions(context)
+					)
+				}
 			: { ...current };
 	},
 

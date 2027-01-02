@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import { eq } from 'drizzle-orm';
 import { profiles, users } from '#lib/server/db/schema.ts';
+import { pickTimezone } from '#lib/server/profile/timezone.ts';
 import { readPayFilter } from '#lib/server/salary/pay-fit-store.ts';
 
 export const load: PageServerLoad = async ({ parent }) => {
@@ -28,22 +29,6 @@ export const load: PageServerLoad = async ({ parent }) => {
 		readPayFilter(profileId)
 	]);
 
-	// Only use timezone values that are valid IANA identifiers
-	function isValidTimezone(tz: string | null | undefined): tz is string {
-		if (!tz) return false;
-		try {
-			Intl.DateTimeFormat(undefined, { timeZone: tz });
-			return true;
-		} catch {
-			return false;
-		}
-	}
-
-	const timezone =
-		[userRecord?.timezone, profile?.location_timezone, profile?.browser_timezone].find(
-			isValidTimezone
-		) ?? null;
-
 	return {
 		pay,
 		emailDigest: {
@@ -52,7 +37,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 			min_score: profile?.email_digest_min_score ?? 70,
 			preferred_hour: profile?.email_digest_preferred_hour ?? 9,
 			last_sent_at: profile?.email_digest_last_sent_at?.toISOString() ?? null,
-			timezone,
+			timezone: pickTimezone(userRecord?.timezone, profile),
 			account_email: userRecord?.email ?? user.email
 		}
 	};
