@@ -80,6 +80,10 @@ describe('languageCode', () => {
 		['en-GB', 'en'],
 		['Deutsch', 'de'],
 		['Polish', 'pl'],
+		// As a CV in another language says it.
+		['Engels', 'en'],
+		['Duits', 'de'],
+		['Anglais', 'en'],
 		['Klingon', null],
 		[null, null]
 	])('%s is %s', (input, code) => {
