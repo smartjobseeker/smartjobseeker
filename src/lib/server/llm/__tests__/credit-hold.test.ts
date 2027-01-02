@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { sets, state } = vi.hoisted(() => ({
 	sets: new Map<string, Map<string, number>>(),
-	state: { redisDown: false, available: 0, background: 0, balanceReads: 0 }
+	state: { redisDown: false, available: 0, background: 0, balanceReads: 0, freeRoom: Infinity }
 }));
 
 vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
@@ -32,6 +32,11 @@ vi.mock('#lib/server/queue/redis-fail-open.ts', () => {
 	};
 });
 vi.mock('#lib/server/billing/credits.ts', () => ({
+	holdFreePlanShare: async () => {
+		if (state.freeRoom <= 0) return null;
+		state.freeRoom--;
+		return async () => void state.freeRoom++;
+	},
 	getBalance: async (_userId: string, opts: { background?: boolean } = {}) => {
 		state.balanceReads++;
 		return { available: opts.background ? state.background : state.available };
@@ -69,6 +74,7 @@ describe('withCreditHold', () => {
 		state.redisDown = false;
 		state.available = 0;
 		state.balanceReads = 0;
+		state.freeRoom = Infinity;
 	});
 	afterEach(() => vi.useRealTimers());
 
@@ -144,5 +150,23 @@ describe('withCreditHold', () => {
 	it('runs the calls when Redis cannot answer', async () => {
 		state.redisDown = true;
 		expect(await burst(5)).toEqual({ ran: 5, atOnce: 5, refused: 0 });
+	});
+
+	// SEC-135: many accounts that each start a call.
+	it('runs no more calls of free accounts than their share of the day has room for', async () => {
+		state.freeRoom = 2;
+		state.available = 1000;
+		const bursts = ['u1', 'u2', 'u3'].map((userId) =>
+			withCreditHold(userId, () => new Promise((r) => setTimeout(r, 1000)))
+		);
+		const ends = Promise.allSettled(bursts);
+		await vi.runAllTimersAsync();
+		const refused = (await ends).filter((r) => r.status === 'rejected');
+		expect(refused).toHaveLength(1);
+		expect(refused[0].reason).toBeInstanceOf(CreditHoldError);
+		expect(refused[0].reason.message).toMatch(/free plan is very busy/);
+		// All let go again, and the refused one left its account's line.
+		expect(state.freeRoom).toBe(2);
+		expect([...sets.values()].every((line) => line.size === 0)).toBe(true);
 	});
 });

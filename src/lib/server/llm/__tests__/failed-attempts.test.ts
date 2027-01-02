@@ -41,7 +41,7 @@ vi.mock('@langchain/google-genai', () => ({
 }));
 vi.mock('../spend-limit.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../spend-limit.js')>()),
-	assertUnderDailyLimit: async () => undefined,
+	holdDailySpend: async () => async () => undefined,
 	recordSpend: async () => undefined
 }));
 vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({

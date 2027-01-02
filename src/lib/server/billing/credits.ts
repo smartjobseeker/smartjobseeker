@@ -110,6 +110,15 @@ export async function getBalance(
 	};
 }
 
+/**
+ * Hold part of what all free accounts together may spend in a day while a call of
+ * this account runs. Answers how to let go of it, or null when there is no room.
+ * OSS has no such share.
+ */
+export async function holdFreePlanShare(_userId: string): Promise<(() => Promise<void>) | null> {
+	return async () => {};
+}
+
 /** What to tell someone whose balance has run out. OSS has no limits to name. */
 export function outOfCreditsMessage(_balance: CreditBalance): string {
 	return "You've used up your plan for this month. Add extra usage or upgrade on the Plan & Usage page.";
