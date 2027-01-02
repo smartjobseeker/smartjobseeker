@@ -142,6 +142,17 @@ describe('SimplifiedAddTaskForm', () => {
 		expect(sent).toEqual([]);
 	});
 
+	test('the search page of a board we have picks that board, another page of it does not', async () => {
+		renderForm();
+		await type('https://www.linkedin.com/jobs/search/');
+		expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+		await fireEvent.keyDown(siteField(), { key: 'Enter' });
+		expect(board(/^LinkedIn/).checked).toBe(true);
+		await type('https://www.linkedin.com/jobs/collections/');
+		expect(addButton()).toBeDefined();
+		expect(screen.getByText(/We already have LinkedIn.*without your keywords/)).toBeDefined();
+	});
+
 	test('a name we do not know cannot be added, and says what is needed', async () => {
 		renderForm();
 		await type('Acme Careers');

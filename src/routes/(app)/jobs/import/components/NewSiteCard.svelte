@@ -13,12 +13,22 @@
 		host: string;
 		/** The board of ours it is a page of, if it is one. */
 		inList?: string;
+		/** Keywords are typed, which such a page is not searched with. */
+		hasKeywords?: boolean;
 		/** It is being added now. */
 		adding?: boolean;
 		disabled?: boolean;
 		onAdd: () => void;
 	}
-	let { address, host, inList, adding = false, disabled = false, onAdd }: Props = $props();
+	let {
+		address,
+		host,
+		inList,
+		hasKeywords = false,
+		adding = false,
+		disabled = false,
+		onAdd
+	}: Props = $props();
 
 	/** Long enough that half an address is not looked up while they type. */
 	const WAIT_MS = 500;
@@ -92,18 +102,24 @@
 					it.
 				</p>
 			{/if}
-			{#if inList}
-				<p class="text-[var(--dash-text-secondary)]">
-					We already have {inList}. Add this to import exactly this page, or pick {inList} below to search
-					it.
-				</p>
-			{/if}
 			{#if isHomepage}
 				<p class="text-[var(--dash-text-secondary)]">
 					This is the homepage. Imports work better from the page that lists the jobs, so paste that
 					address if you can.
 				</p>
 			{/if}
+		{/if}
+		<!-- Not held back by the lookup: Add works before that is done. -->
+		{#if inList}
+			<p class="text-[var(--dash-text-secondary)]">
+				We already have {inList}. Add this to import exactly this page{hasKeywords
+					? ', without your keywords'
+					: ''}, or pick {inList} below to search it.
+			</p>
+		{:else if address.search && hasKeywords}
+			<p class="text-[var(--dash-text-secondary)]">
+				This address has a search in it, so we import this page as it is, without your keywords.
+			</p>
 		{/if}
 	</div>
 	<button

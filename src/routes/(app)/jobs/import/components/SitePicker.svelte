@@ -140,11 +140,12 @@
 		return task ? String(task.id) : null;
 	}
 
-	/** The site whose name or bare address was typed. */
+	/** The site whose name, bare address or own search page was typed. */
 	const known = $derived(
 		platforms.find(
 			(p) =>
 				p.name.toLowerCase() === typed.toLowerCase() ||
+				(!!address && p.search_page_url === address.href) ||
 				(address?.pathname === '/' && !address.search && host(address.href) === host(p.url))
 		)
 	);
@@ -202,6 +203,7 @@
 				address={newSite}
 				host={host(newSite.href)}
 				inList={matches.find((p) => host(p.url) === host(newSite.href))?.name}
+				hasKeywords={!!search.trim()}
 				adding={addingAddress}
 				{disabled}
 				onAdd={takeTyped}
