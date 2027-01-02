@@ -1293,8 +1293,15 @@
     {
       "idx": 184,
       "version": "7",
-      "when": 1798886032126,
-      "tag": "0184_plus_plan_and_fractional_credits",
+      "when": 1798894078346,
+      "tag": "0184_drop_analytics_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1798894692022,
+      "tag": "0185_plus_plan_and_fractional_credits",
       "breakpoints": true
     }
   ]

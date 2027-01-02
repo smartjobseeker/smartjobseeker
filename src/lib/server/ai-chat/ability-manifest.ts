@@ -187,7 +187,7 @@ export const APP_AREAS: readonly AppArea[] = [
 	{
 		name: 'Your Profiles',
 		path: '/settings/profiles',
-		what: 'deleting a profile'
+		what: 'duplicating or deleting one'
 	},
 	{
 		name: 'Plan & Usage',

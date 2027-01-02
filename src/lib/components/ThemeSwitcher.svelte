@@ -65,9 +65,9 @@
 			case 'light':
 				return 'Theme: Light (click to switch to Dark)';
 			case 'dark':
-				return 'Theme: Dark (click to switch to Auto)';
+				return 'Theme: Dark (click to switch to System)';
 			case 'auto':
-				return `Theme: Auto (currently ${themeState.actual}, click to switch to Light)`;
+				return `Theme: System (currently ${themeState.actual}, click to switch to Light)`;
 			default:
 				return 'Toggle theme';
 		}
@@ -80,7 +80,7 @@
 			case 'dark':
 				return 'Dark';
 			case 'auto':
-				return `Auto (${themeState.actual})`;
+				return `System (${themeState.actual})`;
 			default:
 				return 'Unknown';
 		}

@@ -1,5 +1,5 @@
 {
-  "id": "4eb1238e-afc0-4fc2-a6f9-3dcc58b76d25",
+  "id": "29b02800-04dc-4704-b668-f3fb7459e25d",
   "prevId": "d04dd3a7-24af-4319-a1f6-e0fdb7a3ef38",
   "version": "7",
   "dialect": "postgresql",
@@ -941,18 +941,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "first_picks_at": {
-          "name": "first_picks_at",
-          "type": "timestamp (6) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "analytics_consented_at": {
-          "name": "analytics_consented_at",
-          "type": "timestamp (6) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "twoFactorEnabled": {
           "name": "twoFactorEnabled",
           "type": "boolean",
@@ -1115,21 +1103,21 @@
         },
         "credits_used": {
           "name": "credits_used",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
         },
         "credits_carried": {
           "name": "credits_carried",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
         },
         "credits_allowance": {
           "name": "credits_allowance",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
@@ -1214,7 +1202,7 @@
         },
         "credits": {
           "name": "credits",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -1227,7 +1215,7 @@
         },
         "credits_reversed": {
           "name": "credits_reversed",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
@@ -1317,13 +1305,13 @@
         },
         "amount": {
           "name": "amount",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },
         "balance_after": {
           "name": "balance_after",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -1424,7 +1412,7 @@
         },
         "balance": {
           "name": "balance",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true,
           "default": 0
@@ -1701,12 +1689,6 @@
         "held_downgrade_from": {
           "name": "held_downgrade_from",
           "type": "varchar(50)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reminded_for": {
-          "name": "reminded_for",
-          "type": "timestamp (6) with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -13812,7 +13794,7 @@
         },
         "credits_charged": {
           "name": "credits_charged",
-          "type": "numeric(14, 4)",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },

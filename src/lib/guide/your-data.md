@@ -23,8 +23,14 @@ The text the field has now stays.
 [Export](/data/profile-export) downloads everything in the selected profile as
 one file. Jobs you didn't add, save or apply to are left out, unless you choose
 them under **Options**. You can also export only the profile, with or without
-your search settings, or only those settings, which is handy for setting up a
-second profile the same way.
+your search settings, or only those settings.
+
+For a second profile that starts as a copy of one you have, you don't need a
+file: open the **⋯** menu beside it on [Your Profiles](/settings/profiles) and
+choose **Duplicate**. Applications, job matches and blog posts stay with the
+original, and the copy's import tasks are switched off until you turn them on.
+The copy's name ends in "(copy)", and that name is printed on its resumes, so
+change it first.
 
 ## Importing
 

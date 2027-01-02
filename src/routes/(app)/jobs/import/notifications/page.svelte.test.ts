@@ -82,7 +82,7 @@ describe('the matches by email page', () => {
 
 	test('shows the timezone, to change in Account', () => {
 		show(true);
-		expect(screen.getByText(/^Amsterdam \(GMT/)).toBeTruthy();
+		expect(screen.getByText(/^Amsterdam \(UTC/)).toBeTruthy();
 		expect(screen.queryByRole('combobox', { name: /timezone/i })).toBeNull();
 		const links = screen.getAllByRole('link', { name: 'Change in Account' });
 		expect(links.map((a) => a.getAttribute('href')?.split('#')[1])).toEqual([

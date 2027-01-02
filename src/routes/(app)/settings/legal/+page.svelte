@@ -3,17 +3,12 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faFileContract } from '@fortawesome/free-solid-svg-icons';
+	import { faExternalLinkAlt, faFileContract } from '@fortawesome/free-solid-svg-icons';
 	import { formatDate } from '#lib/format-date.ts';
 	import Card from '../../components/Card.svelte';
 	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
 
 	let { data }: { data: PageData } = $props();
-
-	// Follows the load after a save.
-	const visitsLinked = $derived(data.analyticsConsentedAt !== null);
-	let linkSaving = $state(false);
-	let linkMessage = $state<{ text: string; failed: boolean } | null>(null);
 
 	// The consent to sensitive details: ticking or unticking it asks first.
 	const consentGiven = $derived(!!data.specialCategories?.givenAt);
@@ -33,28 +28,19 @@
 			<div class="flex items-start gap-3">
 				<FontAwesomeIcon
 					icon={faFileContract}
-					class="mt-0.5 h-5 w-5 flex-shrink-0 text-[var(--dash-text-muted)]"
+					class="mt-1 h-5 w-5 flex-shrink-0 text-[var(--dash-text-muted)]"
 				/>
-				<div class="space-y-1">
-					<p class="text-sm font-medium text-[var(--dash-text)]">
-						<a
-							href={resolve('terms')}
-							target="_blank"
-							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline"
-						>
+				<div class="space-y-2">
+					<div class="flex flex-wrap gap-2">
+						<a href={resolve('terms')} target="_blank" rel="noopener" class="dash-link-ext">
 							Terms of service
+							<FontAwesomeIcon icon={faExternalLinkAlt} class="h-3 w-3" />
 						</a>
-						<span class="text-[var(--dash-text-muted)]"> · </span>
-						<a
-							href={resolve('privacy')}
-							target="_blank"
-							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline"
-						>
+						<a href={resolve('privacy')} target="_blank" rel="noopener" class="dash-link-ext">
 							Privacy policy
+							<FontAwesomeIcon icon={faExternalLinkAlt} class="h-3 w-3" />
 						</a>
-					</p>
+					</div>
 					{#if data.legal.acceptedAt}
 						<p class="text-xs text-[var(--dash-text-muted)]">
 							You accepted the terms on {formatDate(data.legal.acceptedAt, {
@@ -69,65 +55,6 @@
 			</div>
 		</Card>
 	{/if}
-
-	<Card padding="lg">
-		<form
-			method="POST"
-			action="?/analytics"
-			class="space-y-2"
-			use:enhance={({ formData, formElement }) => {
-				const on = formData.get('enabled') === 'on';
-				linkSaving = true;
-				linkMessage = null;
-				return async ({ result, update }) => {
-					const saved = result.type === 'success';
-					if (saved) await update({ reset: false });
-					// The box shows what is saved, not what was asked for.
-					else formElement.querySelector('input')!.checked = visitsLinked;
-					linkSaving = false;
-					linkMessage = {
-						failed: !saved,
-						text: !saved
-							? 'That could not be saved. Please try again.'
-							: on
-								? 'Saved. Your visits are linked from your next page load.'
-								: 'Saved. Your visits are anonymous from your next page load.'
-					};
-				};
-			}}
-		>
-			<p class="text-sm font-medium text-[var(--dash-text)]">Page statistics</p>
-			<label
-				class="flex items-start gap-2 text-xs text-[var(--dash-text-secondary)] {data.adminUser
-					? 'opacity-60'
-					: 'cursor-pointer'}"
-			>
-				<input
-					type="checkbox"
-					name="enabled"
-					checked={visitsLinked}
-					disabled={linkSaving || !!data.adminUser}
-					onchange={(e) => e.currentTarget.form?.requestSubmit()}
-					class="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-[var(--dash-border-input)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-				/>
-				<span>Link my visits to my account in Smart Job Seeker's own statistics.</span>
-			</label>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				Helps us see how the app is really used. Without it, the statistics don't know who you are.
-				The link is removed after 30 days, nothing is shared with anyone else, and turning this off
-				stops the linking at once.
-			</p>
-			{#if linkMessage}
-				<p
-					class="text-xs {linkMessage.failed
-						? 'text-[var(--dash-error)]'
-						: 'text-[var(--dash-text-muted)]'}"
-				>
-					{linkMessage.text}
-				</p>
-			{/if}
-		</form>
-	</Card>
 
 	{#if data.specialCategories}
 		<Card padding="lg">

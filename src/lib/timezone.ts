@@ -96,9 +96,13 @@ export function formatTzLabel(tz: string): string {
 			timeZoneName: 'shortOffset'
 		});
 		const parts = formatter.formatToParts(now);
-		const offset = parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
+		// Intl writes "GMT+1", and GMT is a timezone of its own as well.
+		const offset = (parts.find((p) => p.type === 'timeZoneName')?.value ?? '').replace(
+			'GMT',
+			'UTC'
+		);
 		const city = tz.split('/').pop()?.replace(/_/g, ' ') ?? tz;
-		return `${city} (${offset})`;
+		return city === 'UTC' ? city : `${city} (${offset})`;
 	} catch {
 		return tz;
 	}

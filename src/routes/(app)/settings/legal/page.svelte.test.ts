@@ -12,7 +12,6 @@ function show(givenAt: Date | null, viewedByAdmin = false) {
 	const data = {
 		userTimezone: 'Europe/Amsterdam',
 		adminUser: viewedByAdmin ? { id: 'admin' } : null,
-		analyticsConsentedAt: null,
 		legal: { currentVersion: '1', acceptedVersion: '1', acceptedAt: new Date('2026-12-01') },
 		specialCategories: { version: '1', text: CONSENT, givenAt, withdrawn: false }
 	};

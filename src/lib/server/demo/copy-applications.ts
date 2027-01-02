@@ -171,6 +171,21 @@ async function copyCheatSheets(
 }
 
 /**
+ * The stories and cheat sheets alone, for a copy that takes no applications
+ * (profile/duplicate.ts). The target is new, so there is nothing to replace.
+ */
+export function copyStoriesAndCheatSheets(
+	sourceProfileId: number,
+	targetProfileId: number,
+	mapEntity: EntityMap
+): Promise<{ stories: number; cheatSheets: number }> {
+	return dbDirect.transaction(async (tx) => ({
+		stories: await copyStories(tx, sourceProfileId, targetProfileId, mapEntity),
+		cheatSheets: await copyCheatSheets(tx, sourceProfileId, targetProfileId)
+	}));
+}
+
+/**
  * The versions made for one application, with what each decided.
  *
  * The slug carries the application's id (`app-45`), so it is rebuilt for the
