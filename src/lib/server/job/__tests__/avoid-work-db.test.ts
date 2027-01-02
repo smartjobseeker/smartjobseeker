@@ -260,12 +260,6 @@ describeDb("work they don't want", () => {
 		expect(asked).toEqual([]);
 		// Not asked yet holds nothing against a job, and what is known still counts.
 		expect(await totals()).toEqual([90, 90, 18]);
-
-		// Nor for anyone once all accounts together had theirs.
-		counts.alex = 3000;
-		for (let i = 0; i < 5; i++) counts[`other-${i}`] = 16_000_000;
-		expect((await sweep()).judged).toEqual([]);
-		expect(asked).toEqual([]);
 	});
 
 	it('forgets old answers in the end, never those of the kinds on the list', async () => {
@@ -280,5 +274,17 @@ describeDb("work they don't want", () => {
 		);
 		expect(Object.keys(rows[0].a)).toHaveLength(22);
 		expect(rows[0].a).toMatchObject({ Baker: 0.9, Cooking: 0.1 });
+	});
+
+	it('goes on for an account that used little, once all together had theirs', async () => {
+		await avoid('Carpentry');
+		for (let i = 0; i < 5; i++) counts[`other-${i}`] = 16_000_000;
+		counts.alex = 500_000;
+		asked.length = 0;
+		expect((await sweep()).judged).toEqual([]);
+		expect(asked).toEqual([]);
+
+		counts.alex = 499_999;
+		expect((await sweep()).judged).toHaveLength(3);
 	});
 });
