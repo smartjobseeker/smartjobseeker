@@ -193,7 +193,7 @@ export async function revokeAccess(userId: string, at: Date): Promise<void> {
 export async function cancelAccountDeletion(userId: string): Promise<boolean> {
 	const res = await db
 		.update(users)
-		.set({ deletion_requested_at: null })
+		.set({ deletion_requested_at: null, updatedAt: new Date() })
 		.where(and(eq(users.id, userId), isNotNull(users.deletion_requested_at)));
 	return (res.rowCount ?? 0) > 0;
 }

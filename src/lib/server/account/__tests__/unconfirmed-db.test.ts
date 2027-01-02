@@ -95,6 +95,18 @@ describeDb('removeUnconfirmedAccounts', () => {
 		expect(await left()).toEqual(['alex']);
 	});
 
+	it.each([
+		['lifts its suspension', 'suspended_at = now()'],
+		['cancels its deletion', 'deletion_requested_at = now()']
+	])('gives one the full days again when an admin %s', async (_what, set) => {
+		const { cancelAccountDeletion } = await import('../delete.ts');
+		const { unsuspendAccount } = await import('../suspend.ts');
+		await account('alex', set);
+		const undone = [await unsuspendAccount('alex'), await cancelAccountDeletion('alex')];
+		expect(undone.filter(Boolean)).toHaveLength(1);
+		expect((await remove()).due).toBe(0);
+	});
+
 	it('leaves one with a profile', async () => {
 		await account('alex');
 		await client.query(`INSERT INTO profiles (user_id, name) VALUES ('alex', 'Alex')`);

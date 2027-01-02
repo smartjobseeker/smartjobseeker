@@ -163,7 +163,7 @@ describe('unsuspendAccount', () => {
 			{
 				kind: 'update',
 				table: 'users',
-				values: { suspended_at: null, suspended_reason: null }
+				values: { suspended_at: null, suspended_reason: null, updatedAt: expect.any(Date) }
 			}
 		]);
 	});
