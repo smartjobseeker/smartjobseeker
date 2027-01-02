@@ -35,11 +35,11 @@
 </script>
 
 <svelte:head>
-	<title>Media - Profile - Smart Job Seeker</title>
+	<title>Photos & Images - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="space-y-6">
-	<SectionHeader title="Media" icon={faImages} />
+	<SectionHeader title="Photos & Images" icon={faImages} />
 
 	<p class="max-w-3xl text-sm text-[var(--dash-text-secondary)]">
 		Every picture your profile shows or a site asks for: profile photos, banners, logos and icons.

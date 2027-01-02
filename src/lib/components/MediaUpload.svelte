@@ -5,7 +5,7 @@
 	Dropping or choosing a file puts it in the profile's media library and shows
 	all of it here. "Choose from library" opens the picker: any picture already
 	in the library, cropped for this slot. Removing empties the slot; the picture
-	stays in the library (Profile > Media).
+	stays in the library (Profile > Photos & Images).
 -->
 <script lang="ts">
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';

@@ -201,6 +201,14 @@
 						'/profile/business'
 					]
 				},
+				// Every picture the profile shows or a platform asks for, with its
+				// original: the slots on the profile pick from here. Right below Profile
+				// Data because it is material too; the pages after it are made from both.
+				{
+					label: 'Photos & Images',
+					href: '/profile/media',
+					icon: faImages
+				},
 				// Another rendering of the same profile, here rather than under
 				// Data & Settings: what it produces is for an audience, not
 				// configuration.
@@ -215,13 +223,6 @@
 					label: 'Portfolio Blog',
 					href: '/profile/posts',
 					icon: faNewspaper
-				},
-				// Every picture the profile shows or a platform asks for, with its
-				// original: the slots on the profile pick from here.
-				{
-					label: 'Media',
-					href: '/profile/media',
-					icon: faImages
 				},
 				{
 					label: 'Share Links',

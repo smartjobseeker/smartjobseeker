@@ -121,8 +121,7 @@ export function instructionsFor(
 		// Same list the assistant is given in-app — see ability-manifest.ts.
 		`Most of the app has no tool here: ` +
 			`${areas.join(', ')}. ` +
-			`When they want one, name it and say it is theirs to do, not that it ` +
-			`cannot be done.`,
+			`When they want one, name it and say it is theirs to do, not impossible.`,
 
 		// Names above and addresses there: with the paths, the list took 600 of the
 		// characters a client shows. What is said here is when to call it, since a

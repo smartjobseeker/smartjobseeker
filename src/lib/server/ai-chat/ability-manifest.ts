@@ -135,9 +135,9 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'a website of their own from this profile'
 	},
 	{
-		name: 'Media',
+		name: 'Photos & Images',
 		path: '/profile/media',
-		what: 'the pictures their profile uses'
+		what: 'pictures their profile uses'
 	},
 	{
 		name: 'Portfolio Blog',
