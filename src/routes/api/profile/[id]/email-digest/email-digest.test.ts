@@ -96,4 +96,10 @@ describe('PATCH /api/profile/[id]/email-digest', () => {
 		expect(res.status).toBe(200);
 		expect(mocks.updateSet).toHaveBeenCalledWith({ email_digest_enabled: true });
 	});
+
+	it("leaves the account's timezone alone", async () => {
+		const res = await PATCH(event({ preferred_hour: 8, timezone: 'Asia/Tokyo' }) as never);
+		expect(res.status).toBe(200);
+		expect(mocks.updateSet.mock.calls).toEqual([[{ email_digest_preferred_hour: 8 }]]);
+	});
 });
