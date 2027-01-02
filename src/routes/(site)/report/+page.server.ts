@@ -19,11 +19,13 @@ import { openPageReport } from '#lib/server/support/tickets.ts';
 
 /**
  * The path of a published page, or null for anything else. No dot and no `%`: an
- * admin opens it, and `/p/../admin` is another page.
+ * admin opens it, and `/p/../admin` is another page. A longer one than we keep is
+ * cut to the profile's own page: whoever makes a page chooses how long its address is.
  */
 function publicPath(value: unknown): string | null {
 	const path = String(value ?? '');
-	return path.length <= 300 && /^\/p(\/[\w-]+)+$/.test(path) ? path : null;
+	if (path.length > 2_000 || !/^\/p(\/[\w-]+)+$/.test(path)) return null;
+	return path.length <= 300 ? path : path.split('/').slice(0, 3).join('/');
 }
 
 export const load: PageServerLoad = async ({ url, setHeaders }) => {
