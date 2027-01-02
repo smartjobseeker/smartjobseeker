@@ -1,7 +1,7 @@
 /**
  * read_guide: the guide and the map of the app, as both assistants read them.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -10,7 +10,7 @@ const getEnv = vi.hoisted(() => vi.fn((_key: string, fallback: string) => fallba
 vi.mock('#lib/tools/get-env.ts', () => ({ getEnv }));
 
 import { guideSections } from '#lib/guide/index.ts';
-import { GUIDE_SLUGS } from '#lib/guide/sections.ts';
+import { GUIDE_SLUGS, withJobPicks } from '#lib/guide/sections.ts';
 import { ACTED_ON_AREAS, APP_AREAS } from '#lib/server/ai-chat/ability-manifest.ts';
 import { CHAT_SLICE_CHARS } from '#lib/server/ai-chat/agent/tools.ts';
 import { AGENT_GUIDE_SLUGS, AGENT_GUIDES, JOB_SEARCH_SETUP } from '../agent-guides';
@@ -26,7 +26,11 @@ const READ_KEY = { ...MCP, scope: 'read' } as const;
 function envIs(values: Record<string, string>) {
 	getEnv.mockImplementation((key: string, fallback: string) => values[key] ?? fallback);
 }
-afterEach(() => envIs({}));
+beforeEach(() => vi.stubEnv('SJS_CORPUS_PICKS', ''));
+afterEach(() => {
+	envIs({});
+	vi.unstubAllEnvs();
+});
 
 const read = async (args: Record<string, unknown>, actor: ReadActor = CHAT) => {
 	const result = await readGuide(args, actor);
@@ -48,7 +52,7 @@ describe('read_guide', () => {
 		for (const section of guideSections) {
 			const { text, isError } = await read({ section: section.slug });
 			expect(isError, section.slug).toBe(false);
-			expect(text, section.slug).toContain(section.markdown.trim());
+			expect(text, section.slug).toContain(withJobPicks(section.markdown, false).trim());
 		}
 	});
 
@@ -77,6 +81,31 @@ describe('read_guide', () => {
 		envIs({ SJS_SUPPORT_ADDRESS: 'support@example.com' });
 		expect((await read({ section: 'getting-help' })).text).toContain('mailto:support@example.com');
 		expect((await read({ section: 'faq' })).text).not.toContain('support@example.com');
+	});
+
+	it('explains the daily jobs only on a server that finds them', async () => {
+		const about = 'Find new jobs for me every day';
+		const everything = async () =>
+			[
+				await read({}),
+				await read({ section: 'matching' }),
+				await read({ section: 'usage' }),
+				await read({ section: JOB_SEARCH_SETUP }, MCP)
+			].map(({ text }) => text);
+
+		vi.stubEnv('SJS_CORPUS_PICKS', '');
+		const off = (await everything()).join('\n');
+		expect(off).not.toContain(about);
+		expect(off).not.toContain('Jobs found for you');
+		expect(off).not.toContain('already reach them');
+
+		vi.stubEnv('SJS_CORPUS_PICKS', 'on');
+		const [list, matching, usage, setup] = await everything();
+		expect(list).toContain('Jobs found for you');
+		expect(matching).toContain(about);
+		expect(usage).toContain(about);
+		expect(setup).toContain('already reach them');
+		for (const text of [off, list, matching, usage, setup]) expect(text).not.toContain('<!--');
 	});
 
 	it('names the sections when asked for one that does not exist', async () => {

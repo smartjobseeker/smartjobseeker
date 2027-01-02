@@ -53,19 +53,35 @@ export function guideDescription(markdown: string, max = 160): string {
 	return `${cut.slice(0, cut.lastIndexOf(' '))}…`;
 }
 
+/** What a server has that the guide, which ships with every one of them, can't know. */
+export interface GuideServer {
+	/** Where to write without signing in, on an instance that has an address. */
+	supportEmail: string | null;
+	/** It finds jobs for people by itself (server/job/job-picks.ts). */
+	jobPicks: boolean;
+}
+
 /**
- * A section as it reads on this server: Getting help ends with the support
- * address, on an instance that has one. The guide ships with every instance,
- * so the address cannot be in the markdown.
+ * Keeps or drops what stands between `<!-- job-picks -->` and
+ * `<!-- /job-picks -->`, each on a line of its own, and takes the marks out.
  */
-export function sectionMarkdown(
-	slug: string,
-	markdown: string,
-	supportEmail: string | null
-): string {
-	if (slug !== 'getting-help' || !supportEmail) return markdown;
+export function withJobPicks(markdown: string, on: boolean): string {
+	return markdown.replace(
+		/<!-- job-picks -->\n\n([\s\S]*?)<!-- \/job-picks -->\n*/g,
+		(_, part: string) => (on ? part : '')
+	);
+}
+
+/**
+ * A section as it reads on this server: without what this server doesn't do,
+ * and Getting help ends with the support address where there is one.
+ */
+export function sectionMarkdown(slug: string, markdown: string, server: GuideServer): string {
+	const text = withJobPicks(markdown, server.jobPicks);
+	if (slug !== 'getting-help' || !server.supportEmail) return text;
+	const { supportEmail } = server;
 	return (
-		`${markdown.trimEnd()}\n\n## By email\n\n` +
+		`${text.trimEnd()}\n\n## By email\n\n` +
 		`Can't sign in, or would rather write? Mail [${supportEmail}](mailto:${supportEmail}), ` +
 		`from your account's address if you have one.\n`
 	);

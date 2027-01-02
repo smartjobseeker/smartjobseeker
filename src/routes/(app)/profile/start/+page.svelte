@@ -96,9 +96,11 @@
 	<SectionHeader title="What are you looking for?" icon={faCompass} />
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		A few answers and we can start finding jobs for you.
 		{#if data.picksOn}
-			Your first picks from company career sites start arriving within about ten minutes of saving.
+			A few answers and we can start finding jobs for you. The first ones start arriving within
+			about ten minutes of saving.
+		{:else}
+			A few answers, and the jobs you bring in can be compared with what you want.
 		{/if}
 		You can change all of this later.
 	</p>

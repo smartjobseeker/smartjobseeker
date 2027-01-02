@@ -16,6 +16,7 @@ import {
 } from '#lib/server/texts/profile-texts.ts';
 import { PROFILE_RESOURCE_NAMES } from '#lib/server/profile/resources.ts';
 import { GUIDE_SLUGS } from '#lib/guide/sections.ts';
+import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import { PROFILE_ROW } from '#lib/server/profile/basic-info.ts';
 import { readToolAnnotations } from '../tiers';
 import { type McpTool, PROFILE_ID_PROPERTY } from './types';
@@ -148,10 +149,14 @@ The name is the picture's description for screen readers wherever it shows.`,
   months: "works", "unreliable", "not_working" or "no_recent_runs". Say so when
   they ask for a site that is not working.
 - "filters_it_lacks": filters its search form does not have. A run that asks
-  for one brings back more than was asked for.
+  for one brings back more than was asked for.${
+		jobPicksOn()
+			? `
 
-Jobs from many companies' own career sites reach them without any import task,
-so those need no site here.`,
+Jobs from many companies' own career sites and from remote job boards reach them
+without any import task, unless they turned that off in Job Preferences.`
+			: ''
+	}`,
 		inputSchema: {
 			type: 'object',
 			properties: { profile_id: PROFILE_ID_PROPERTY },

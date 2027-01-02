@@ -16,6 +16,7 @@
  * own. Skills are only added here, never removed: a parsed CV can bring sixty,
  * and this is not the screen to prune them on.
  */
+import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
@@ -105,7 +106,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		},
 		// The picks run on the worker; the app reads the same env file, so the
 		// promise below is only made where something will keep it.
-		picksOn: config.corpus_picks_enabled && process.env.SJS_CORPUS_PICKS === 'on',
+		picksOn: config.corpus_picks_enabled && jobPicksOn(),
 		options: {
 			workLocation: WORK_LOCATION_OPTIONS,
 			jobTypes: JOB_TYPE_OPTIONS,

@@ -44,14 +44,19 @@ of those only hire there. If you do work for companies abroad, turn on **Include
 remote jobs listed for other countries** in Job Preferences. Searches on
 employer career sites and remote job boards leave those jobs out until you do.
 
+<!-- job-picks -->
+
 ## Jobs found for you
 
-Turn on **Find jobs for me from company career sites** and each night SJS looks
-through the openings on company career sites for ones that fit your profile and
-these settings. It adds the best to your jobs and scores them. That needs no
-Import Task and doesn't use your plan. A hybrid or on-site opening has to be
-within the distance you set around a city you picked, 75 km unless you change
-it. A country, province or region you picked counts anywhere in its country.
+Turn on **Find new jobs for me every day** in Job Preferences, and SJS looks
+through new openings on company career sites and remote job boards for ones that
+fit your profile and these settings. It adds the best to your jobs and scores
+them. That needs no Import Task and doesn't use your plan. A hybrid or on-site
+opening has to be within the distance you set around a city you picked, 75 km
+unless you change it. A country, province or region you picked counts anywhere
+in its country.
+
+<!-- /job-picks -->
 
 ## Pay
 

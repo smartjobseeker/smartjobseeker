@@ -11,9 +11,11 @@ import {
 	GUIDE_SLUGS,
 	isGuideSlug,
 	sectionMarkdown,
+	withJobPicks,
 	type GuideSlug
 } from '#lib/guide/sections.ts';
 import { ACTED_ON_AREAS, APP_AREAS } from '#lib/server/ai-chat/ability-manifest.ts';
+import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import { supportAddress } from '#lib/server/support/address.ts';
 import { AGENT_GUIDE_SLUGS, AGENT_GUIDES, agentGuide } from '../agent-guides';
 import { absoluteUrl, type Args, fail, ok, type ReadActor, type ToolResult } from './result';
@@ -25,6 +27,7 @@ export async function readGuide(args: Args, key: ReadActor): Promise<ToolResult>
 	const { getGuideSection } = await import('#lib/guide/index.ts');
 	return guideAnswer(args.section, (slug) => getGuideSection(slug)!.markdown, {
 		supportEmail: supportAddress(),
+		jobPicks: jobPicksOn(),
 		// An outside client has no page to resolve "/profile/share" against. The
 		// chat does: its reply is rendered inside the app.
 		link: key.listing ? absoluteUrl : undefined,
@@ -47,12 +50,15 @@ export function guideAnswer(
 	markdownOf: (slug: GuideSlug) => string,
 	options: {
 		supportEmail?: string | null;
+		/** This server finds jobs by itself, so the texts about that stay in. */
+		jobPicks?: boolean;
 		link?: (path: string) => string;
 		/** Also offer the ones written for an outside agent (agent-guides.ts). */
 		forAgents?: boolean;
 	} = {}
 ): ToolResult {
 	const link = options.link ?? ((path: string) => path);
+	const jobPicks = options.jobPicks ?? false;
 
 	if (section === undefined || section === null || section === '') {
 		return ok(
@@ -60,7 +66,7 @@ export function guideAnswer(
 				'The guide, by section. Read one with its "section":',
 				...GUIDE_SECTIONS.map(
 					({ slug, title }) =>
-						`- ${slug}: ${title} (${link(`/guide/${slug}`)}). ${headings(markdownOf(slug)).join(' · ')}`
+						`- ${slug}: ${title} (${link(`/guide/${slug}`)}). ${headings(withJobPicks(markdownOf(slug), jobPicks)).join(' · ')}`
 				),
 				...(options.forAgents
 					? [
@@ -83,12 +89,15 @@ export function guideAnswer(
 
 	const slug = String(section);
 	const forAgents = options.forAgents ? agentGuide(slug) : undefined;
-	if (forAgents) return ok(linked(forAgents.markdown));
+	if (forAgents) return ok(linked(withJobPicks(forAgents.markdown, jobPicks)));
 	if (!isGuideSlug(slug)) {
 		const slugs = [...GUIDE_SLUGS, ...(options.forAgents ? AGENT_GUIDE_SLUGS : [])];
 		return fail(`The guide has no section "${slug}". Its sections: ${slugs.join(', ')}.`);
 	}
 
-	const markdown = sectionMarkdown(slug, markdownOf(slug), options.supportEmail ?? null);
+	const markdown = sectionMarkdown(slug, markdownOf(slug), {
+		supportEmail: options.supportEmail ?? null,
+		jobPicks
+	});
 	return ok(`From the guide (${link(`/guide/${slug}`)}):\n\n` + linked(markdown));
 }

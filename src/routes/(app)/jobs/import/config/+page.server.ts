@@ -9,6 +9,7 @@ import {
 	readMatchPreferences
 } from '#lib/server/job/match-preferences.ts';
 import { canJudgeWork } from '#lib/server/job/avoid-work-store.ts';
+import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import { abroadExamples, homeCountry, preferredCountries } from '#lib/server/job/reach.ts';
 import { BELOW_ASK_TOLERANCE_OPTIONS, countBelowAsk } from '#lib/server/salary/pay-fit-store.ts';
 import { storedEmployed, storedFreelance } from '#lib/salary/settings.ts';
@@ -42,6 +43,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	return {
 		config,
 		canJudgeWork: canJudgeWork(),
+		jobPicksOn: jobPicksOn(),
 		abroadExamples: abroadExamples([...preferredCountries(config), ...(home ? [home] : [])]),
 		options: {
 			jobTypes: JOB_TYPE_OPTIONS,

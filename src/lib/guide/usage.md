@@ -51,7 +51,12 @@ creating Import Tasks. Only running one costs.
 
 - **Tighten your searches.** A search that returns 200 jobs costs €2 in job
   charges alone.
-- **Let SJS find jobs for you** in [Job Preferences](/jobs/import/config). The
-  jobs it picks from company career sites each night don't use your plan.
 - **Fill in your profile.** Each rewrite of a letter costs again, and with more
   to go on the AI needs fewer of them.
+
+<!-- job-picks -->
+
+You can also let SJS find jobs for you, with **Find new jobs for me every day**
+in [Job Preferences](/jobs/import/config). Those don't use your plan.
+
+<!-- /job-picks -->

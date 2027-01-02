@@ -1,0 +1,8 @@
+/**
+ * Whether this server finds jobs for people by itself ("Find new jobs for me
+ * every day"). The picks run on cloud's worker, which reads the same env file,
+ * so a page offers them, or the guide explains them, only where this is true.
+ */
+export function jobPicksOn(): boolean {
+	return process.env.SJS_CORPUS_PICKS === 'on';
+}
