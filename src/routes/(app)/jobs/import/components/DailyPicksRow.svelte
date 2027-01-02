@@ -122,7 +122,7 @@
 					</p>
 				{:else if enabled && picks.needs === 'skills'}
 					<p class="text-[var(--dash-warning)]">
-						<a href={resolve('/(app)/profile/skills')} class="underline">Add your skills</a>
+						<a href={resolve('/(app)/profile/(data)/skills')} class="underline">Add your skills</a>
 						first, so it knows what fits.
 					</p>
 				{/if}
