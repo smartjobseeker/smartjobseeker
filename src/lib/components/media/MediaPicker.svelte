@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTimes, faUpload } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
@@ -173,6 +174,12 @@
 							disabled={busy}
 						/>
 					</label>
+					<a
+						href={resolve('/(app)/profile/media')}
+						class="mr-auto px-1 text-sm text-[var(--dash-primary)] hover:underline"
+					>
+						Manage all pictures
+					</a>
 					<label class="inline-flex items-center gap-2 text-sm text-[var(--dash-text-secondary)]">
 						<input type="checkbox" bind:checked={allKinds} />
 						Show every kind, not only {MEDIA_KIND_LABELS[kind].toLowerCase()}

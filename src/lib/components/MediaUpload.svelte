@@ -4,16 +4,18 @@
 
 	Dropping or choosing a file puts it in the profile's media library and shows
 	all of it here. "Choose from library" opens the picker: any picture already
-	in the library, cropped for this slot. Removing empties the slot; the picture
-	stays in the library (Profile > Photos & Images).
+	in the library, cropped for this slot. "More options" opens the picture's own
+	page, for other sites' sizes and for replacing it everywhere. Removing empties
+	the slot; the picture stays in the library (Photos & Images).
 -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faTimes, faImage, faExpand, faCheck } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import MediaPicker from '#lib/components/media/MediaPicker.svelte';
 	import ImageLightbox from '#lib/components/media/ImageLightbox.svelte';
-	import { entitySlotSpec, type Crop } from '#lib/media-library.ts';
+	import { entitySlotSpec, renditionIdOf, type Crop } from '#lib/media-library.ts';
 
 	interface Props {
 		entityType: string;
@@ -54,6 +56,7 @@
 
 	const endpoint = $derived(`/api/media/${entityType}/${entityId}/${field}`);
 	const spec = $derived(entitySlotSpec(entityType, field));
+	const renditionId = $derived(renditionIdOf(previewUrl));
 
 	function shown(url: string) {
 		previewUrl = url;
@@ -195,7 +198,7 @@
 				<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
 			</button>
 		</div>
-		<div>
+		<div class="flex flex-col items-start gap-1">
 			<button
 				type="button"
 				onclick={() => (showPicker = true)}
@@ -203,6 +206,15 @@
 			>
 				Change or crop
 			</button>
+			{#if renditionId}
+				<a
+					href={resolve('/(app)/profile/media/shown/[renditionId]', { renditionId })}
+					title="Crop it for LinkedIn and other sites, or replace it everywhere"
+					class="text-xs text-[var(--dash-primary)] hover:underline"
+				>
+					More options
+				</a>
+			{/if}
 		</div>
 	{:else}
 		<!-- Upload area -->

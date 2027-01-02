@@ -34,7 +34,6 @@
 		faGlobe,
 		faHistory,
 		faHome,
-		faImages,
 		faLink,
 		faNewspaper,
 		faMoneyBillWave,
@@ -198,16 +197,11 @@
 						'/profile/languages',
 						'/profile/references',
 						'/profile/certificates',
-						'/profile/business'
+						'/profile/business',
+						// Photos & Images has no link here: an image slot picks, uploads and
+						// crops by itself, and links to this page for the rest.
+						'/profile/media'
 					]
-				},
-				// Every picture the profile shows or a platform asks for, with its
-				// original: the slots on the profile pick from here. Right below Profile
-				// Data because it is material too; the pages after it are made from both.
-				{
-					label: 'Photos & Images',
-					href: '/profile/media',
-					icon: faImages
 				},
 				// Another rendering of the same profile, here rather than under
 				// Settings: what it produces is for an audience, not
