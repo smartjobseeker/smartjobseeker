@@ -3,6 +3,8 @@
  */
 import { dbDirect as db, eq, inArray } from '#lib/server/db/index.ts';
 import { profiles, users } from '#lib/server/db/schema.ts';
+import { dailyJobsPauseAt } from '#lib/server/job/daily-jobs.ts';
+import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
 import { sendDigestEmail } from '#lib/server/email/digest.ts';
 import { loadDigestMatches } from '#lib/server/email/digest-matches.ts';
 import {
@@ -92,6 +94,10 @@ async function runEmailDigestCycle(rt: WorkerRuntime, failed: ReportFailure): Pr
 					continue;
 				}
 
+				const { corpus_picks_enabled } = await readMatchPreferences(profile.id);
+				const pauseAt =
+					profile.user_id && corpus_picks_enabled ? await dailyJobsPauseAt(profile.user_id) : null;
+
 				// Send to all recipients
 				for (const to of recipients) {
 					await sendDigestEmail({
@@ -100,7 +106,8 @@ async function runEmailDigestCycle(rt: WorkerRuntime, failed: ReportFailure): Pr
 						jobs: digestJobs,
 						minScore,
 						appUrl,
-						belowAsk
+						belowAsk,
+						dailyJobsPauseAt: pauseAt
 					});
 				}
 

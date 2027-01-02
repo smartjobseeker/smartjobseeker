@@ -1,57 +1,68 @@
 # Usage & costs
 
-Your plan comes with a monthly allowance. It goes on what costs money to run: a
-real browser on a job board, a language model reading or writing, and making
-PDFs. Everything else is free. [Plan & Usage](/billing) shows how much you've used this month.
+The free plan has everything once: enough for about 50 jobs from your own
+searches, and four applications with a letter and a tailored CV each. After that
+you go on tracking, editing and making PDFs. The paid plan comes with new usage
+every month. What each has is on [Pricing](/pricing).
 
-When the allowance runs out, add **extra usage** there, from €5. It doesn't
-expire. If you add some every month, a bigger plan is cheaper.
+[Plan & Usage](/billing) shows what you have left, about how many jobs or letters
+that is, and what you used it for.
 
-On the free plan, one day can use at most a fifth of the month's allowance. Past
-that, what uses your plan pauses until midnight UTC, searches and matching too,
-and what's left of your allowance is still there. With extra usage or a bigger
-plan that limit is gone.
+When your plan runs out, add **extra usage** there, from €5. It works with either
+plan, and it doesn't expire. While the paid plan isn't for sale there, during the
+beta, there is no extra usage to buy either.
 
 ## What uses your plan
 
-These are the prices out of extra usage. Out of your allowance, the proportions
-are the same.
+The jobs you import, and a language model reading or writing for you. What counts
+is how much it read and wrote, so these are averages. Out of extra usage:
 
-**Running a job search**, metered by what the run actually did:
+- **Importing and matching 100 jobs**: about €2. Half a cent for every job that
+  comes in, and the rest is the AI that reads the postings and scores them.
+- **Writing a letter**: about 10 cents.
+- **Tailoring a CV to a job**: about 6 cents.
+- **An answer from the assistant**: about 10 cents, and more in a long chat.
 
-- 2 cents to start
-- 1 cent for every job it brings in
-- 1 cent for every 30 seconds of browser time
-- 3 cents more if it had to log in for you
+Running a search costs nothing else, since the browser is yours. A run that
+fails or that you stop costs the same way: the jobs it brought in, and what the
+AI had read by then. The first time you open a matched job, AI writes its
+analysis, which costs a little too.
 
-If a run fails, or can't read most of the jobs it opens, you pay only for the
-jobs it brought in.
-
-A run needs at least 15 cents left to start, though it usually costs less.
-
-**Matching.** Importing and matching 100 jobs from your own device comes to
-about €8 all in.
-
-**AI writing**, charged by how much text the model read and wrote. A typical
-cover letter costs 10 to 20 cents. It needs at least 5 cents left to start. A
-try that fails costs nothing. If many fail in one day, everything that uses your
-plan pauses until midnight UTC, searches and matching too, and your allowance is
-untouched. If they fail while jobs are imported or matched, only importing and
-matching pause.
-
-**PDF export**: 1 cent per document.
+An AI request that fails costs nothing. If many fail in one day, everything that
+uses your plan pauses until midnight UTC, searches and matching too, and what you
+have left is untouched. If they fail while jobs are imported or matched, only
+importing and matching pause.
 
 ## What doesn't
 
-Browsing jobs, editing your profile and CVs, tracking applications, viewing and
-sharing documents, importing and exporting your data, applying a change the
-assistant suggested, and creating Import Tasks. Only running one costs.
+Browsing your job lists, editing your profile and CVs, making PDFs, tracking
+applications, viewing and sharing documents, exporting your data and importing it
+again (reading a CV file does cost), applying a change the assistant suggested,
+and creating Import Tasks. Only running one costs.
+
+<!-- job-picks -->
+
+Finding and scoring the jobs that **Career sites & remote job boards** brings
+in, at the top of your [Import Tasks](/jobs/import/tasks), doesn't use your
+plan. What you do with one does, such as opening its match analysis the first
+time.
+
+<!-- /job-picks -->
+
+## Limits for one day
+
+On the free plan, one day can use at most two fifths of what the plan comes with.
+With extra usage that limit is gone, and there is one that few people meet: a
+third of what the paid plan has for a month. Past a limit, what uses your plan
+pauses until midnight UTC, searches and matching too, and what you have left is
+still there.
+
+All free accounts together also share an amount for each day. When that is used
+up, AI pauses for them until midnight UTC.
 
 ## Using less
 
-- **Tighten your searches.** A search that returns 200 jobs costs €2 in job
-  charges alone.
-- **Let SJS find jobs for you** in [Job Preferences](/jobs/import/config). The
-  jobs it picks from company career sites each night don't use your plan.
+- **Tighten your searches.** A search that brings in 200 jobs takes about €4 of
+  extra usage.
 - **Fill in your profile.** Each rewrite of a letter costs again, and with more
   to go on the AI needs fewer of them.

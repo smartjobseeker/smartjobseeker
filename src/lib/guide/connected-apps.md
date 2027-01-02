@@ -42,8 +42,8 @@ case you need to set the app up again.
 - **Read only**: it sees your profile and can't change anything.
 - **Ask before changing** _(recommended)_: it can propose changes, and nothing
   is written until you approve.
-- **Add things directly**: it can add new entries and fill in blanks without
-  asking.
+- **Add things directly**: it can add new entries, fill in blanks, attach files,
+  move an application to its next stage and pause an import task without asking.
 
 Whichever you pick, rewriting something you wrote or hiding an entry always
 waits for your approval in Smart Job Seeker, never in the other app. Translations
@@ -74,18 +74,19 @@ leaves open, and makes the [Import Tasks](/jobs/import/tasks) for you. If it can
 run commands on your computer or home server, it can connect a browser there too.
 
 Nothing is searched until you say so. A new task is paused, and starting one or
-putting it on a schedule always waits for you on
-[Recent Changes](/data/ai-changes), where one click starts them all. There you see
-what each task searches for, when it runs and about how much of your plan it
-takes. An app can pause a task without asking.
+putting it on a schedule always waits for you on [Recent
+Changes](/data/ai-changes), where one click starts them all. There you see what
+each task searches for, when it runs and about how much of your plan it takes.
+An app that may add things directly can pause a task without asking. One that
+asks before changing needs your approval for each new task first.
 
 You still sign in to the job boards yourself, in the browser. Adding a site that
 isn't listed and deleting a task are yours to do too.
 
 ## What it can't do
 
-A connected app can write a **new version** of a cover letter, answer, story or
-cheat sheet, or start a new empty one. Your earlier versions stay, and you pick the
+A connected app can write a **new version** of a cover letter, answer, story, cheat
+sheet or blog post, or start a new one. Your earlier versions stay, and you pick the
 one you want: what an app writes waits on the text's page until you press **Use**.
 If a letter or an answer was already sent, press **Mark as final** on the new version
 instead. Only a letter or an answer that is still empty takes it right

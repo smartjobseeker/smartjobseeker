@@ -33,9 +33,6 @@ export const EXPERIENCE_LEVEL_OPTIONS = ['Entry-level', 'Mid-level', 'Senior', '
 
 export const WORK_LOCATION_OPTIONS = ['Remote', 'Hybrid', 'On-site'];
 
-/** The most corpus picks a profile may ask for in a day: each costs an extraction and a score. */
-export const MAX_CORPUS_PICKS_PER_DAY = 50;
-
 /** The columns a caller may patch. `date_updated` is this module's, not theirs. */
 export interface MatchPreferenceValues {
 	job_types?: string[] | null;
@@ -48,7 +45,6 @@ export interface MatchPreferenceValues {
 	hide_below_ask?: boolean;
 	below_ask_tolerance_pct?: number;
 	corpus_picks_enabled?: boolean;
-	corpus_picks_per_day?: number;
 	remote_abroad?: boolean;
 	/** Kinds of work they don't want (`#lib/avoid-work.ts`). */
 	avoid_work?: string[] | null;
@@ -66,7 +62,6 @@ export interface MatchPreferences {
 	hide_below_ask: boolean;
 	below_ask_tolerance_pct: number;
 	corpus_picks_enabled: boolean;
-	corpus_picks_per_day: number;
 	remote_abroad: boolean;
 	avoid_work: string[];
 }
@@ -83,7 +78,6 @@ function shape(row: typeof match_config.$inferSelect): MatchPreferences {
 		hide_below_ask: row.hide_below_ask,
 		below_ask_tolerance_pct: row.below_ask_tolerance_pct,
 		corpus_picks_enabled: row.corpus_picks_enabled,
-		corpus_picks_per_day: row.corpus_picks_per_day,
 		remote_abroad: row.remote_abroad,
 		avoid_work: row.avoid_work ?? []
 	};
@@ -152,7 +146,6 @@ export async function writeMatchPreferences(
 		'hide_below_ask',
 		'below_ask_tolerance_pct',
 		'corpus_picks_enabled',
-		'corpus_picks_per_day',
 		'remote_abroad'
 	] as const) {
 		if (values[key] === undefined) continue;

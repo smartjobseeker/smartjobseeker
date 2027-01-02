@@ -76,8 +76,9 @@ export interface RecordCallOptions {
 	storeResponse?: (content: string) => string;
 	/**
 	 * False when the house pays: the row records the tokens and their cost, and
-	 * no credits are charged. The nightly corpus picks extract their postings
-	 * this way (sjs-ops planning/CORPUS-MATCHING.md, Billing).
+	 * no credits are charged. The jobs this server finds for people are read and
+	 * scored this way (sjs-ops planning/CORPUS-MATCHING.md, Billing). For a free
+	 * account it comes out of what all of them may use in a day (`countHouseCall`).
 	 */
 	charge?: boolean;
 }
@@ -104,8 +105,8 @@ export interface RecordedCall {
  * before anything is recorded when too much of theirs is already running.
  */
 export async function recordCall(opts: RecordCallOptions): Promise<RecordedCall> {
-	const payer = opts.charge === false ? null : await ownerOf(opts.profileId);
-	return withCreditHold(payer, () => recordChargedCall(opts, payer));
+	const owner = await ownerOf(opts.profileId);
+	return withCreditHold(opts.charge === false ? null : owner, () => recordOwnedCall(opts, owner));
 }
 
 async function ownerOf(profileId: number): Promise<string | null> {
@@ -116,11 +117,12 @@ async function ownerOf(profileId: number): Promise<string | null> {
 	return profile?.user_id ?? null;
 }
 
-/** The call, its row and its charge to `payer`; null charges nobody. */
-async function recordChargedCall(
+/** The call, its row, and what it cost: charged to `owner`, or counted as ours. */
+async function recordOwnedCall(
 	opts: RecordCallOptions,
-	payer: string | null
+	owner: string | null
 ): Promise<RecordedCall> {
+	const onTheHouse = opts.charge === false;
 	const { profileId, assembled } = opts;
 	const { promptKey, template: promptTemplate } = assembled;
 	const { provider: activeProvider, model: activeModel } = assembled.route;
@@ -162,7 +164,7 @@ async function recordChargedCall(
 	let completionResult: CompletionResult;
 	try {
 		completionResult = await opts.call({
-			onFailedAttempt: failedAttemptCounter(payer, promptKey)
+			onFailedAttempt: failedAttemptCounter(owner, promptKey, { onTheHouse })
 		});
 	} catch (error) {
 		// The provider bills a failed call like a successful one, and the row is
@@ -213,8 +215,7 @@ async function recordChargedCall(
 		provider: activeProvider,
 		model: activeModel
 	};
-	const creditsCost =
-		usage && opts.charge !== false ? tokensToCost(usage, ranOn.provider, ranOn.model) : 0;
+	const creditsCost = usage && !onTheHouse ? tokensToCost(usage, ranOn.provider, ranOn.model) : 0;
 
 	await db
 		.update(ai_chats)
@@ -233,9 +234,8 @@ async function recordChargedCall(
 		})
 		.where(eq(ai_chats.id, aiChat.id));
 
-	// Charge credits if we have a user and usage
-	if (usage && creditsCost > 0 && payer) {
-		const { chargeCredits } = await import('#lib/server/billing/credits.ts');
+	if (usage && owner && (creditsCost > 0 || onTheHouse)) {
+		const { chargeCredits, countHouseCall } = await import('#lib/server/billing/credits.ts');
 		const providerCostUsd = estimateProviderCostUsd(
 			ranOn.provider,
 			ranOn.model,
@@ -244,20 +244,24 @@ async function recordChargedCall(
 			usage.cachedInputTokens,
 			usage.reasoningTokens
 		);
-		await chargeCredits(
-			payer,
-			creditsCost,
-			'ai_generation',
-			`${promptKey} (${usage.totalTokens} tokens)`,
-			{
-				aiChatId: aiChat.id,
-				promptKey,
-				tokens: usage,
-				provider: ranOn.provider,
-				model: ranOn.model,
-				providerCostUsd
-			}
-		);
+		if (onTheHouse) {
+			await countHouseCall(owner, providerCostUsd);
+		} else {
+			await chargeCredits(
+				owner,
+				creditsCost,
+				'ai_generation',
+				`${promptKey} (${usage.totalTokens} tokens)`,
+				{
+					aiChatId: aiChat.id,
+					promptKey,
+					tokens: usage,
+					provider: ranOn.provider,
+					model: ranOn.model,
+					providerCostUsd
+				}
+			);
+		}
 	}
 
 	return { aiChatId: aiChat.id, result: completionResult, durationMs };

@@ -21,7 +21,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		subscription,
 		plans: getPlans(),
-		creditBalance,
-		stripePublishableKey: ''
+		creditBalance
 	};
 };

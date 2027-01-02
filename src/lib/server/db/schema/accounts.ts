@@ -100,13 +100,9 @@ export const users = pgTable('users', {
 	// start again on the next visit (the idle rule in account/spend-eligibility).
 	// Null means never stamped; the rule then measures from `createdAt`.
 	last_seen_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
-	// When the person agreed to have their visits linked to their account in
-	// our own analytics (Umami's identify call in the root layout). Null means
-	// no consent, which is the default: without it the visits are anonymous
-	// statistics and nothing ties them to a person. Set and cleared from
-	// /settings/legal; the link itself is removed from Umami after 30 days
-	// (sjs-ops umami/prune.sh), so withdrawing is also forgetting.
-	analytics_consented_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
+	// When the account got its first batch of jobs (job/first-picks). A free
+	// account gets one, whatever profiles it makes or deletes after it.
+	first_picks_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 	// Two-step sign-in is on: after the password, signing in asks for a code
 	// from the account's authenticator app (`two_factors` holds the secret).
 	// Written by better-auth's two-factor plugin, hence its spelling. An admin

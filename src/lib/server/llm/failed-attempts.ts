@@ -13,7 +13,7 @@
  * is not the account's.
  */
 
-import { countFailedCredits, tokensToCost } from '#lib/server/billing/credits.ts';
+import { countFailedCredits, countHouseCall, tokensToCost } from '#lib/server/billing/credits.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
 import { isBackgroundWork } from './background-work';
@@ -32,28 +32,36 @@ export function failedAttemptsOf(error: unknown): FailedAttempt[] {
  * calls sent together all ran out their retries on a count that stood at zero
  * (SEC-090).
  *
- * `userId` null counts for nobody. Never throws: the call has an error of its own
+ * `userId` null counts for nobody. With `onTheHouse` the call is ours to pay: it
+ * counts where such calls do (`countHouseCall`) and stops at nothing, since how often
+ * one is tried has a limit of its own. Never throws: the call has an error of its own
  * to hand on.
  */
 export function failedAttemptCounter(
 	userId: string | null,
-	promptKey: string | null | undefined
+	promptKey: string | null | undefined,
+	{ onTheHouse = false }: { onTheHouse?: boolean } = {}
 ): ((attempt: FailedAttempt) => Promise<boolean>) | undefined {
 	if (!userId) return undefined;
 	return async ({ provider, model, usage }) => {
 		const credits = tokensToCost(usage, provider, model);
 		if (credits <= 0) return false;
+		const costUsd = estimateProviderCostUsd(
+			provider,
+			model,
+			usage.inputTokens,
+			usage.outputTokens,
+			usage.cachedInputTokens,
+			usage.reasoningTokens
+		);
 		try {
+			if (onTheHouse) {
+				await countHouseCall(userId, costUsd);
+				return false;
+			}
 			return await countFailedCredits(userId, credits, {
 				background: isBackgroundWork(),
-				costUsd: estimateProviderCostUsd(
-					provider,
-					model,
-					usage.inputTokens,
-					usage.outputTokens,
-					usage.cachedInputTokens,
-					usage.reasoningTokens
-				)
+				costUsd
 			});
 		} catch (error) {
 			errorTracker.logWarning('Could not count a failed model call for its user', {

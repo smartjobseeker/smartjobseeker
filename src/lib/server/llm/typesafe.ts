@@ -9,7 +9,7 @@
  * no JSON to parse, no response cache), so this is a plain HTTP call.
  */
 import { config } from '#lib/server/config.ts';
-import { assertUnderDailyLimit, recordSpend } from './spend-limit.js';
+import { holdDailySpend, mostItCosts, recordSpend } from './spend-limit.js';
 
 const ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
 
@@ -103,8 +103,16 @@ export async function systemOne(
 	apiKey: string = config.typesafeApiKey
 ): Promise<SystemOneResponse> {
 	if (!apiKey) throw new Error('TypeSafe: SJS_LLM_API_KEY_TYPESAFE is not set');
-	await assertUnderDailyLimit();
 	const body = JSON.stringify(request);
+	const release = await holdDailySpend(mostItCosts('typesafe', request.model, body.length, 0));
+	try {
+		return await ask(body, apiKey);
+	} finally {
+		await release();
+	}
+}
+
+async function ask(body: string, apiKey: string): Promise<SystemOneResponse> {
 	for (let attempt = 0; ; attempt++) {
 		let status = 0;
 		let detail: string;

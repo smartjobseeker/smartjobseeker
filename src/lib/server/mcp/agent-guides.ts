@@ -44,9 +44,16 @@ In one message, with your own suggestion for each, so that "yes" is an answer:
   country. Say so when one they name is not working;
 - how often. Weekly or every few days is enough for most searches.
 
-Tell them that jobs from many companies' own career sites already reach them
-without a task, so these are for the big job boards. What holds for every job,
-such as only contract work, goes in their job preferences (edit_match_config).
+<!-- job-picks -->
+
+Tell them that jobs from many companies' own career sites and from remote job
+boards already reach them without a task, unless they paused that, so these
+are for the big job boards.
+
+<!-- /job-picks -->
+
+What holds for every job, such as only contract work, goes in their job
+preferences (edit_match_config).
 
 ## 3. Connect a browser
 

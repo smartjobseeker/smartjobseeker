@@ -70,8 +70,12 @@ it('knows every route that takes a file, and no route that is gone', () => {
 			!isPublicApiRoute(path) &&
 			!path.startsWith('/admin')
 	);
-	// These two spend the upload quota on work, and are sent nothing large.
-	const noFile = ['/data/profile-export', '/api/project-repo/[kind]/[id]/import'];
+	// These spend the upload quota on work, and are sent nothing large.
+	const noFile = [
+		'/data/profile-export',
+		'/settings/profiles',
+		'/api/project-repo/[kind]/[id]/import'
+	];
 	expect(quota.length).toBeGreaterThan(10);
 	for (const { path } of quota) {
 		expect(takesUploads(path), path).toBe(!noFile.includes(path));

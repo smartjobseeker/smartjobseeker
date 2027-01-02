@@ -34,7 +34,7 @@
 	let newApproved = $state(true);
 	let newStaff = $state(false);
 	let newAdmin = $state(false);
-	let newPlan = $state('explorer');
+	let newPlan = $state('free');
 	let newPlanMonths = $state(12);
 	let newDeviceIds = $state<number[]>([]);
 
@@ -47,7 +47,7 @@
 		newApproved = true;
 		newStaff = false;
 		newAdmin = false;
-		newPlan = 'explorer';
+		newPlan = 'free';
 		newPlanMonths = 12;
 		newDeviceIds = [];
 	}
@@ -247,12 +247,12 @@
 						>
 							{#each data.planOptions as plan (plan)}
 								<option value={plan}>
-									{plan === 'explorer' ? 'Explorer (free — no grant)' : plan}
+									{plan === 'free' ? 'Free (no grant)' : plan}
 								</option>
 							{/each}
 						</select>
 					</div>
-					{#if newPlan !== 'explorer'}
+					{#if newPlan !== 'free'}
 						<div>
 							<label
 								for="new-plan-months"
@@ -400,7 +400,7 @@
 											Staff
 										</span>
 									{/if}
-									{#if invite.plan && invite.plan !== 'explorer'}
+									{#if invite.plan && invite.plan !== 'free'}
 										<span
 											class="rounded-full bg-[var(--dash-primary)]/15 px-1.5 py-0.5 text-xs text-[var(--dash-primary)] capitalize"
 										>

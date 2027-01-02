@@ -18,13 +18,14 @@ is.
 - **Docker on a NAS or home server**: always on, and the right choice if you
   want to **share with others**.
 
-The steps for both are on **[Job Import → My Devices](/jobs/import/devices)**. In
-the desktop app you click **Sign in**, then **Allow** on the page that opens in
-your browser. For Docker you click **New Key**, and the page gives you the text to
-paste, with the key filled in. When a connected app sets up a device for you, it
-waits on that page, and does nothing until you press **Confirm this device**. You get
-a mail when one is waiting. The full host setup is in the
-[Power User Guide](https://github.com/smartjobseeker/smartjobseeker/blob/main/docs/POWER_USER_GUIDE.md)
+The steps for both are on **[Job Import → My Devices](/jobs/import/devices)**.
+In the desktop app you click **Sign in**, then **Allow** on the page that opens
+in your browser. For Docker you click **New Key**, and the page gives you the
+text to paste, with the key filled in. When a connected app sets up a device for
+you, it waits on that page, and does nothing until you press **Confirm this
+device**. You get a mail when one is waiting. The full host setup is in the
+[Power User
+Guide](https://github.com/smartjobseeker/smartjobseeker/blob/main/docs/POWER_USER_GUIDE.md)
 on GitHub.
 
 ## Sharing your device with others
@@ -40,9 +41,10 @@ person, and shows the browser to one person at a time: you see it while your own
 import runs or when you open it yourself, and so do they. While someone else has
 it open, your import waits until they're done. It's your device, so you can take
 the browser back at any time: in the **Settings** of an import of yours, under
-**Browser**, choose **Open its browser**, then **Take over**. That closes it for the other person, or stops their import if one
-is running, and they're told you did. When you stop sharing the device with
-someone, an import of theirs that is running on it stops too.
+**Browser**, choose **Open its browser**, then **Take over**. That closes it for
+the other person, or stops their import if one is running, and they're told you
+did. When you stop sharing the device with someone, an import of theirs that is
+running on it stops too.
 
 While you have the browser open yourself, your own imports wait as well: until
 you say you're signed in, a minute after you close it, or five minutes after you
@@ -61,5 +63,6 @@ imports. To share, run a device with Docker on a NAS or home server.
 ## Fair-use limits
 
 So that a device doesn't ask a job board for more than a person reasonably
-would, it has a daily limit, and each person you've invited a smaller one.
-Hosting a handful of people fits comfortably within them.
+would, it takes a few minutes between runs and has a daily limit, and each
+person you've invited a smaller one. Hosting a handful of people fits
+comfortably within them.

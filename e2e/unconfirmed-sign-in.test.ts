@@ -49,10 +49,14 @@ describe('signing in with an unconfirmed address', () => {
 		await b.page.goto('/login?redirect=%2Fjobs');
 		await b.page.waitForLoadState('networkidle');
 		await signIn();
-		await b.page.getByText(`sent a new link to ${EMAIL}`).waitFor({ timeout: 10000 });
+		await b.page.getByText("we've just sent you a new link").waitFor({ timeout: 10000 });
 
-		const [[html]] = sql(`SELECT replace(html, E'\\n', ' ') FROM sent_emails
-			WHERE user_id = ${literal(ID)} AND type = 'verification'`);
+		// The mail goes out after the answer.
+		const mails = () =>
+			sql(`SELECT replace(html, E'\\n', ' ') FROM sent_emails
+				WHERE user_id = ${literal(ID)} AND type = 'verification'`);
+		await expect.poll(() => mails().length, { timeout: 10000 }).toBe(1);
+		const [[html]] = mails();
 		const link = new URL(html.match(/href="([^"]*confirm=[^"]*)"/)![1].replaceAll('&amp;', '&'));
 		// The mail names the public address; the browser here is on the container's.
 		await b.page.goto(link.pathname + link.search);

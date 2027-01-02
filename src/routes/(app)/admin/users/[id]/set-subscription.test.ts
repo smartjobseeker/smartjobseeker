@@ -50,7 +50,7 @@ vi.mock('#lib/server/billing/credits.ts', () => ({
 	getRecentTransactions: vi.fn()
 }));
 vi.mock('#lib/server/billing/plans.ts', () => ({
-	PLAN_LIMITS: { explorer: {}, seeker: {}, hunter: {}, contractor: {} }
+	PLAN_LIMITS: { free: {}, plus: {} }
 }));
 vi.mock('#lib/server/auth/invite-grants.ts', () => ({
 	addMonths: (from: Date, months: number) => new Date(from.getTime() + months * 30 * 86400000),
@@ -89,29 +89,29 @@ beforeEach(() => {
 
 describe('set_subscription', () => {
 	it('ends the paid subscription at the provider before it grants a plan', async () => {
-		const result = await actions.set_subscription(event({ plan: 'hunter' }));
+		const result = await actions.set_subscription(event({ plan: 'plus' }));
 		expect(result).toEqual({ success: true });
 		expect(mocks.cancelSubscriptionsForAccount).toHaveBeenCalledWith('user-1');
 		expect(mocks.order).toEqual(['provider', 'rows', 'grant']);
-		expect(mocks.insertAdminGrant.mock.calls[0].slice(0, 2)).toEqual(['user-1', 'hunter']);
+		expect(mocks.insertAdminGrant.mock.calls[0].slice(0, 2)).toEqual(['user-1', 'plus']);
 	});
 
 	it('ends it too when the account is put back on the free plan', async () => {
-		await actions.set_subscription(event({ plan: 'explorer' }));
+		await actions.set_subscription(event({ plan: 'free' }));
 		expect(mocks.order).toEqual(['provider', 'rows']);
 		expect(mocks.insertAdminGrant).not.toHaveBeenCalled();
 	});
 
 	it('changes nothing when the provider cannot be reached', async () => {
 		mocks.cancelSubscriptionsForAccount.mockRejectedValue(new Error('connection refused'));
-		const result = await actions.set_subscription(event({ plan: 'hunter' }));
+		const result = await actions.set_subscription(event({ plan: 'plus' }));
 		expect(result).toMatchObject({ status: 503 });
 		expect(mocks.cancelActiveSubscriptions).not.toHaveBeenCalled();
 		expect(mocks.insertAdminGrant).not.toHaveBeenCalled();
 	});
 
 	it('is for admins only, and asks the provider nothing otherwise', async () => {
-		const result = await actions.set_subscription(event({ plan: 'hunter' }, false));
+		const result = await actions.set_subscription(event({ plan: 'plus' }, false));
 		expect(result).toMatchObject({ status: 403 });
 		expect(mocks.cancelSubscriptionsForAccount).not.toHaveBeenCalled();
 	});

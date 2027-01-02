@@ -1,4 +1,3 @@
-import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
 import {
 	avoidWorkSchema,
 	preferredPlaceSchema,
@@ -344,13 +343,6 @@ export async function importSettings(
 				// Likewise for corpus picks, added later still.
 				...(typeof mc.corpus_picks_enabled === 'boolean'
 					? { corpus_picks_enabled: mc.corpus_picks_enabled }
-					: {}),
-				// Held to the form's range: every pick is paid for by the house, so a
-				// file cannot ask for more than the settings page allows.
-				...(Number.isInteger(mc.corpus_picks_per_day) &&
-				mc.corpus_picks_per_day! >= 1 &&
-				mc.corpus_picks_per_day! <= MAX_CORPUS_PICKS_PER_DAY
-					? { corpus_picks_per_day: mc.corpus_picks_per_day }
 					: {}),
 				...(typeof mc.remote_abroad === 'boolean' ? { remote_abroad: mc.remote_abroad } : {}),
 				// Likewise the kinds of work they don't want, held to what the page takes.

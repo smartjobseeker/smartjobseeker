@@ -49,7 +49,9 @@
 	<div class="flex items-center justify-between">
 		<div class="flex items-center gap-3">
 			{#if icon}
-				<div class="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--dash-bg)]">
+				<div
+					class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--dash-bg)]"
+				>
 					<FontAwesomeIcon {icon} class="h-6 w-6 text-[var(--dash-text-muted)]" />
 				</div>
 			{/if}

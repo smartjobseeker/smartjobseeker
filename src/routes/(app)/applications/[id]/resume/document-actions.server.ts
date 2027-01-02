@@ -121,11 +121,6 @@ export const documentActions = {
 		// only renders what its own switcher was on — records a document whose PDF
 		// 404s. Rendered here, while the applicant is waiting on a save they just
 		// asked for, rather than left as a chore they have to discover.
-		//
-		// Not charged, unlike the library's Generate button: every other write on
-		// this page already refreshes PDFs for free, and a save that silently cost
-		// a credit because a select moved would be a worse surprise than the
-		// inconsistency.
 		let pdfError: string | null = null;
 		if (versionSlug) {
 			const existing = await getLatestExport({

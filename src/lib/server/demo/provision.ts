@@ -4,7 +4,7 @@
  * A demo invite link (`demo_links`) maps to exactly one ephemeral demo user,
  * minted on first open and resumed on later opens until the link expires. This
  * module mints that user, clones the curated template profile into it, grants
- * access to the link's devices, and seeds the Seeker plan so scraping + AI work
+ * access to the link's devices, and seeds the Plus plan so scraping + AI work
  * out of the box. See planning/DEMO-INVITE-LINKS.md.
  */
 
@@ -21,6 +21,7 @@ import {
 	users
 } from '#lib/server/db/schema.ts';
 import { auth } from '#lib/server/auth/better-auth.ts';
+import type { PlanId } from '#lib/server/billing/plans.ts';
 import { getEnv } from '#lib/tools/get-env.ts';
 import { insertDeviceShare } from '#lib/server/device-shares.ts';
 import { fetchUserSjsBrowserStatus } from '#lib/server/sjs-browser-status.ts';
@@ -41,8 +42,8 @@ import {
  */
 export const DEMO_EMAIL_DOMAIN = 'demo.smartjobseeker.local';
 
-/** Demo users land on the second tier (after free Explorer). */
-const DEMO_PLAN = 'seeker';
+/** Demo users get the paid plan, so nothing runs out while they look around. */
+const DEMO_PLAN: PlanId = 'plus';
 
 export interface DemoCredentials {
 	userId: string;
@@ -87,7 +88,7 @@ async function getTemplateProfileId(): Promise<number> {
 	return profile.id;
 }
 
-/** Create the ephemeral demo user (auth account + flags + Seeker subscription). */
+/** Create the ephemeral demo user (auth account + flags + a plan). */
 async function mintDemoUser(link: DemoLinks): Promise<DemoCredentials> {
 	const email = demoEmail(link.token);
 	const password = demoPassword(link.token);
@@ -122,9 +123,8 @@ async function mintDemoUser(link: DemoLinks): Promise<DemoCredentials> {
 		})
 		.where(eq(users.id, userId));
 
-	// Seed a Seeker subscription so the normal credit path resolves to the second
-	// tier. Placeholder stripe ids satisfy the not-null columns (same shape as
-	// today's hand-seeded subs). Period ends when the link expires.
+	// A subscription, so the normal credit path finds the plan. Placeholder stripe
+	// ids satisfy the not-null columns, as for a grant. It ends when the link does.
 	await db.insert(subscriptions).values({
 		user_id: userId,
 		stripe_subscription_id: `demo:${userId}`,

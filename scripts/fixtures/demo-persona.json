@@ -713,7 +713,7 @@
 			"version": "fullstack",
 			"format": "resume",
 			"view_mode": "html",
-			"created": "2026-11-26"
+			"created": "2026-12-10"
 		},
 		{
 			"name": "Frontend meetup contacts",
@@ -722,7 +722,7 @@
 			"format": "resume",
 			"view_mode": "pdf",
 			"visit_limit": 40,
-			"created": "2026-12-03"
+			"created": "2026-12-17"
 		}
 	],
 	"applications": [
@@ -730,11 +730,11 @@
 			"key": "cobalt",
 			"company": "Cobalt Mobility",
 			"role": "React Native Developer",
-			"created": "2026-11-03",
+			"created": "2026-11-17",
 			"description": "React Native Developer\nCobalt Mobility, remote (Europe)\n\nAbout us\nCobalt Mobility runs shared electric cars and bikes in nine cities across Europe. Our members open a vehicle with their phone and pay by the minute. We are 80 people, 20 of them in engineering, and we have worked remotely from the start.\n\nThe role\nYou join the team that builds our member app in React Native and TypeScript. You will work on booking, unlocking and paying for a trip, together with two designers and the backend team.\n\nWhat you will do\n- Build and maintain the member app for iOS and Android\n- Work on the parts that talk to the vehicles over Bluetooth\n- Improve how the app behaves with a weak connection in a parking garage\n- Take part in design reviews and code reviews\n\nWhat we ask\n- At least four years of experience with React and TypeScript\n- At least two years of React Native in production, with apps in the App Store and on Google Play\n- Experience with native modules on iOS or Android\n- Experience with payments in an app is a plus\n- You can work at least four hours a day in Central European time\n\nWhat we offer\n- A salary between €62,000 and €72,000 a year, depending on experience\n- 28 days of paid leave\n- Free rides on weekends\n- A training budget of €1,500 a year",
 			"events": [
 				{
-					"at": "2026-11-05",
+					"at": "2026-11-19",
 					"sent": true,
 					"status": {
 						"status": "applying",
@@ -743,18 +743,18 @@
 					}
 				},
 				{
-					"at": "2026-11-12",
+					"at": "2026-11-26",
 					"status": {
 						"status": "interviewing",
 						"round_kind": "Intro",
-						"round_date": "2026-11-17",
+						"round_date": "2026-12-01",
 						"round_time": "11:00",
 						"round_with": "Sofia Rossi, recruiter",
 						"status_note": "Invited for an intro call"
 					}
 				},
 				{
-					"at": "2026-11-17",
+					"at": "2026-12-01",
 					"record": {
 						"type": "interview_recap",
 						"title": "Intro call with Sofia Rossi",
@@ -762,7 +762,7 @@
 					}
 				},
 				{
-					"at": "2026-11-20",
+					"at": "2026-12-04",
 					"record": {
 						"type": "feedback",
 						"title": "Not continuing: they want more React Native experience",
@@ -770,7 +770,7 @@
 					}
 				},
 				{
-					"at": "2026-11-20",
+					"at": "2026-12-04",
 					"status": {
 						"status": "rejected",
 						"status_note": "They want more React Native experience"
@@ -782,7 +782,7 @@
 			"key": "fjord",
 			"company": "Fjord Analytics",
 			"role": "Frontend Developer",
-			"created": "2026-11-10",
+			"created": "2026-11-24",
 			"description": "Frontend Developer\nFjord Analytics, remote (worldwide)\n\nAbout us\nFjord Analytics makes planning software for water utilities and cities. Our customers use it to decide which pipes, pumps and sewers to maintain first. We are 45 people, based in Vancouver, working from eleven countries, and profitable.\n\nThe role\nYou become one of four frontend developers on the team that builds the planning screens: a map of a city's pipes, and the plans drawn on top of it.\n\nWhat you will do\n- Build the screens planners use to choose what to maintain, in React and TypeScript\n- Work with map data in MapLibre, with up to 200,000 pipes on one screen\n- Improve our test coverage and our release process\n- Work closely with our two designers\n\nWhat we ask\n- Four years or more of experience with React and TypeScript\n- Experience with maps in the browser, for example Leaflet, MapLibre or Mapbox\n- You know how to keep a screen fast with a lot of data on it\n- Automated tests are part of how you work\n- Experience with D3 or other data visualization is a plus\n\nWhat we offer\n- A salary between $80,000 and $95,000 a year, paid in US dollars wherever you live\n- A four-day week if you prefer one\n- 25 days of paid leave\n- One week every quarter together in Vancouver",
 			"tailor": {
 				"doc_type": "resume",
@@ -790,7 +790,7 @@
 			},
 			"events": [
 				{
-					"at": "2026-11-11",
+					"at": "2026-11-25",
 					"sent": true,
 					"status": {
 						"status": "applying",
@@ -799,18 +799,18 @@
 					}
 				},
 				{
-					"at": "2026-11-16",
+					"at": "2026-11-30",
 					"status": {
 						"status": "interviewing",
 						"round_kind": "Intro",
-						"round_date": "2026-11-19",
+						"round_date": "2026-12-03",
 						"round_time": "15:00",
 						"round_with": "Hannah Lee, head of engineering",
 						"status_note": "Hannah replied within the week"
 					}
 				},
 				{
-					"at": "2026-11-19",
+					"at": "2026-12-03",
 					"record": {
 						"type": "interview_recap",
 						"title": "First conversation with Hannah Lee",
@@ -818,19 +818,19 @@
 					}
 				},
 				{
-					"at": "2026-11-23",
+					"at": "2026-12-07",
 					"status": {
 						"status": "interviewing",
 						"new_round": true,
 						"round_kind": "Technical",
-						"round_date": "2026-11-27",
+						"round_date": "2026-12-11",
 						"round_time": "10:00",
 						"round_with": "Peter Nowak and Lian Tan, senior engineers",
 						"status_note": "Technical round booked"
 					}
 				},
 				{
-					"at": "2026-11-27",
+					"at": "2026-12-11",
 					"record": {
 						"type": "interview_recap",
 						"title": "Technical round with Peter and Lian",
@@ -838,15 +838,15 @@
 					}
 				},
 				{
-					"at": "2026-12-08",
+					"at": "2026-12-22",
 					"record": {
 						"type": "offer",
 						"title": "Offer from Fjord Analytics",
-						"content": "Hannah Lee called with an offer and sent it by email afterwards. $90,000 a year, 25 days of paid leave, a laptop of my choice and a training budget of $2,000 a year. Four-day week possible at 80 percent of the salary. Start on February 1, 2027. They would like an answer by December 22."
+						"content": "Hannah Lee called with an offer and sent it by email afterwards. $90,000 a year, 25 days of paid leave, a laptop of my choice and a training budget of $2,000 a year. Four-day week possible at 80 percent of the salary. Start on February 15, 2027. They would like an answer by December 22."
 					}
 				},
 				{
-					"at": "2026-12-08",
+					"at": "2026-12-22",
 					"status": {
 						"status": "negotiating",
 						"status_step": "Offer received",
@@ -854,11 +854,11 @@
 					}
 				},
 				{
-					"at": "2026-12-09",
+					"at": "2026-12-23",
 					"record": {
 						"type": "note",
 						"title": "What I want to ask before answering",
-						"content": "Asked Hannah for time until after the final round at Northwind on December 22; she agreed to December 23. Open questions for Fjord: are the weeks in Vancouver fixed or can they move, and would they employ me in Germany through a local partner or as a contractor."
+						"content": "Asked Hannah for time until after the final round at Northwind on January 5; she agreed to January 6. Open questions for Fjord: are the weeks in Vancouver fixed or can they move, and would they employ me in Germany through a local partner or as a contractor."
 					}
 				}
 			]
@@ -867,7 +867,7 @@
 			"key": "northwind",
 			"company": "Northwind Logistics",
 			"role": "Full-Stack Developer (React, TypeScript)",
-			"created": "2026-11-24",
+			"created": "2026-12-08",
 			"description": "Full-Stack Developer (React, TypeScript)\nNorthwind Logistics, Berlin (hybrid, two days a week at the office)\n\nAbout us\nNorthwind Logistics moves goods for 1,200 retailers between warehouses and stores across Europe. Every night our software plans the routes of 900 trucks, and our planners spend their day in the web app that shows those plans. We are 300 people, and our product team of eight builds the tools the planners and drivers rely on.\n\nThe role\nOur planning app shows the plan made the night before. Retailers now want to change an order at ten in the morning and see the route adjust, and our planners want to see that happen on their screen. We are looking for a full-stack developer to build that with us: screens that update as the day goes on, and the services behind them.\n\nWhat you will do\n- Build features in React and TypeScript, from the screen to the Node.js services behind it\n- Make the planning screens update live as orders and trucks change\n- Keep the app fast with thousands of stops on one screen\n- Work with the planners: sit with them, test with them, ship what they need\n- Write tests and review the code of your colleagues\n- Take part in the on-call rotation, one week in eight\n\nWhat we ask\n- Four years or more of experience building web applications\n- Strong in React and TypeScript\n- Experience with Node.js and PostgreSQL\n- Experience with live updates in the browser, with WebSockets or server-sent events\n- Automated tests are part of how you work, for example with Playwright or Cypress\n- Experience with GraphQL is a plus\n- Experience with maps in the browser is a plus\n- Experience in logistics is a plus\n\nWhat we offer\n- A salary between €60,000 and €70,000 a year\n- 30 days of paid leave\n- Two days a week at our office in Berlin, the rest where you like\n- A training budget of €2,000 a year and the time to use it\n- A team that works in English",
 			"letters": [
 				{
@@ -896,7 +896,7 @@
 			},
 			"events": [
 				{
-					"at": "2026-11-26",
+					"at": "2026-12-10",
 					"sent": true,
 					"status": {
 						"status": "applying",
@@ -905,7 +905,7 @@
 					}
 				},
 				{
-					"at": "2026-11-28",
+					"at": "2026-12-12",
 					"record": {
 						"type": "message",
 						"title": "Aisha Khan invites me for an intro call",
@@ -913,18 +913,18 @@
 					}
 				},
 				{
-					"at": "2026-11-28",
+					"at": "2026-12-12",
 					"status": {
 						"status": "interviewing",
 						"round_kind": "Intro",
-						"round_date": "2026-12-02",
+						"round_date": "2026-12-16",
 						"round_time": "10:00",
 						"round_with": "Aisha Khan, talent partner",
 						"status_note": "Intro call booked"
 					}
 				},
 				{
-					"at": "2026-12-02",
+					"at": "2026-12-16",
 					"record": {
 						"type": "interview_recap",
 						"title": "Intro call with Aisha Khan",
@@ -932,19 +932,19 @@
 					}
 				},
 				{
-					"at": "2026-12-04",
+					"at": "2026-12-18",
 					"status": {
 						"status": "interviewing",
 						"new_round": true,
 						"round_kind": "Technical",
-						"round_date": "2026-12-08",
+						"round_date": "2026-12-22",
 						"round_time": "14:00",
 						"round_with": "Tom Alvarez, engineering manager, and Iris Sato, staff engineer",
 						"status_note": "Through to the technical round"
 					}
 				},
 				{
-					"at": "2026-12-08",
+					"at": "2026-12-22",
 					"record": {
 						"type": "interview_recap",
 						"title": "Technical interview with Tom Alvarez and Iris Sato",
@@ -952,27 +952,27 @@
 					}
 				},
 				{
-					"at": "2026-12-09",
+					"at": "2026-12-23",
 					"record": {
 						"type": "feedback",
 						"title": "Feedback after the technical round",
-						"content": "Aisha Khan called. Tom and Iris were positive, in particular about keeping the reload as a fallback. One point to prepare: David Okafor, the CTO, will want to hear how I would work with the planners, since some of them have used the current app for eight years. The final conversation is on December 22 at 1:30 pm at the office."
+						"content": "Aisha Khan called. Tom and Iris were positive, in particular about keeping the reload as a fallback. One point to prepare: David Okafor, the CTO, will want to hear how I would work with the planners, since some of them have used the current app for eight years. The final conversation is on January 5, 2027 at 1:30 pm at the office."
 					}
 				},
 				{
-					"at": "2026-12-09",
+					"at": "2026-12-23",
 					"status": {
 						"status": "interviewing",
 						"new_round": true,
 						"round_kind": "Final",
-						"round_date": "2026-12-22",
+						"round_date": "2027-01-05",
 						"round_time": "13:30",
 						"round_with": "David Okafor, CTO",
 						"status_note": "Final conversation with the CTO"
 					}
 				},
 				{
-					"at": "2026-12-15",
+					"at": "2026-12-29",
 					"record": {
 						"type": "research",
 						"title": "What I found about their platform",
@@ -985,7 +985,7 @@
 			"key": "harbor",
 			"company": "Harbor & Finch",
 			"role": "Design System Engineer",
-			"created": "2026-12-08",
+			"created": "2026-12-22",
 			"description": "Design System Engineer\nHarbor & Finch, remote (Europe and the Americas)\n\nAbout us\nHarbor & Finch makes accounting software for small hotels and restaurants in 20 countries. We are a remote company of 60 people, spread between Lisbon, Toronto and Singapore.\n\nThe role\nOur design system team of three looks after the components every product team builds with: buttons, forms, tables, dialogs and the rules for using them. We are looking for a fourth engineer.\n\nWhat you will do\n- Build and maintain our component library in React and TypeScript\n- Document every component in Storybook, with examples\n- Make sure every component works with a keyboard and a screen reader\n- Turn our designers' tokens in Figma into code\n- Help 30 developers in the product teams adopt new components\n\nWhat we ask\n- Four years or more of experience with React and TypeScript\n- You have built or maintained a component library before\n- Good knowledge of accessibility and WCAG\n- You know CSS well, layout included\n- You work in English every day\n\nWhat we offer\n- A salary that fits where you live, published in our handbook\n- 30 days of paid leave and your local public holidays\n- A budget for your home office\n- Two company weeks a year, each time in a different city",
 			"letters": [
 				{
@@ -999,7 +999,7 @@
 			},
 			"events": [
 				{
-					"at": "2026-12-11",
+					"at": "2026-12-25",
 					"sent": true,
 					"status": {
 						"status": "applying",
@@ -1008,7 +1008,7 @@
 					}
 				},
 				{
-					"at": "2026-12-11",
+					"at": "2026-12-25",
 					"record": {
 						"type": "message",
 						"title": "Confirmation that the application arrived",
@@ -1021,7 +1021,7 @@
 			"key": "lumen",
 			"company": "Lumen Health",
 			"role": "Full-Stack Developer",
-			"created": "2026-12-15",
+			"created": "2026-12-29",
 			"description": "Full-Stack Developer\nLumen Health, London (remote)\n\nAbout us\nLumen Health builds the appointment and intake software used by 400 family practices in the United Kingdom and Ireland. Patients book online and fill in their questions at home, so the doctor has more time in the consulting room.\n\nThe role\nYou join one of our two product teams as a full-stack developer. You will work on the patient-facing application in React and on the Node.js services behind it.\n\nWhat you will do\n- Build new features from the database to the screen\n- Work closely with a designer and with the doctors who test with us\n- Write tests and review the code of your colleagues\n- Help keep the application accessible for every patient\n\nWhat we ask\n- Three years or more of experience as a developer\n- Good knowledge of React and TypeScript\n- Experience with Node.js and PostgreSQL\n- An eye for accessibility and for a good user experience\n- You live in the United Kingdom, or elsewhere in Europe within two hours of London time\n\nWhat we offer\n- A salary between £55,000 and £65,000 a year, or the same in euros\n- 26 days of paid leave\n- A team of 25 colleagues, most of them in London\n- A budget for your home office",
 			"events": []
 		}

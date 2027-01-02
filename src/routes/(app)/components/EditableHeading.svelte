@@ -119,14 +119,14 @@
 			return;
 		}
 
-		return async ({ result, update }) => {
+		return async ({ result }) => {
 			try {
 				// Not left to `update`, which shows the error page and loses the text.
 				if (result.type === 'failure' || result.type === 'error') {
 					error = saveProblem(result);
 					return;
 				}
-				await refreshAfterSave()({ update });
+				await refreshAfterSave()({ result });
 				await close();
 			} finally {
 				saving = false;

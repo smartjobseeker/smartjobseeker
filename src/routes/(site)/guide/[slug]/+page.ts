@@ -15,8 +15,8 @@ export const load: PageLoad = async ({ params, parent }) => {
 		error(404, 'Guide section not found');
 	}
 	// Content is authored by us (trusted), so rendering its HTML is safe.
-	const { supportEmail } = await parent();
-	const markdown = sectionMarkdown(section.slug, section.markdown, supportEmail);
+	const { supportEmail, jobPicks } = await parent();
+	const markdown = sectionMarkdown(section.slug, section.markdown, { supportEmail, jobPicks });
 	const html = renderGuideHtml(markdown);
 	return {
 		slug: section.slug,

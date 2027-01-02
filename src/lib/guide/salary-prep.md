@@ -23,10 +23,12 @@ Set a different ask, in its own currency, for a region where pay is different.
 ## On an application
 
 An application's **Salary** tab shows whether your ask sits within, above or
-below the posting's range, across currencies and periods, and offers the ask
-worked out for that job in one click. Your asks can also hide jobs that pay
-below them ([Matching & emails](/guide/matching#pay)).
+below the posting's range, across currencies and periods. It starts from your
+ask here, and you can set another one for that job alone. Your asks can also
+hide jobs that pay below them ([Matching & emails](/guide/matching#pay)).
 
-> **A job that pays below your ask gets a lower match score.** One that doesn't
-> state its pay loses a little. See [what the score is made
+> **A job that pays well below your ask gets a lower match score.** Up to 10%
+> below costs nothing, unless you changed that in [Job
+> Preferences](/jobs/import/config). One that doesn't state its pay loses a
+> little. See [what the score is made
 > of](/guide/matching#what-the-score-is-made-of).

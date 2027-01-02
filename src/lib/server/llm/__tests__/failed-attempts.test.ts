@@ -25,10 +25,11 @@ vi.mock('#lib/server/config.ts', () => ({
 	}
 }));
 
-const { invoke, chargeCredits, countFailedCredits } = vi.hoisted(() => ({
+const { invoke, chargeCredits, countFailedCredits, countHouseCall } = vi.hoisted(() => ({
 	invoke: vi.fn(),
 	chargeCredits: vi.fn(),
-	countFailedCredits: vi.fn()
+	countFailedCredits: vi.fn(),
+	countHouseCall: vi.fn()
 }));
 
 vi.mock('@langchain/google-genai', () => ({
@@ -41,15 +42,17 @@ vi.mock('@langchain/google-genai', () => ({
 }));
 vi.mock('../spend-limit.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../spend-limit.js')>()),
-	assertUnderDailyLimit: async () => undefined,
+	holdDailySpend: async () => async () => undefined,
 	recordSpend: async () => undefined
 }));
 vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/billing/credits.ts')>()),
 	chargeCredits,
-	countFailedCredits
+	countFailedCredits,
+	countHouseCall
 }));
 
+import { failedAttemptCounter } from '../failed-attempts';
 import { asBackgroundWork } from '../background-work';
 import { generateChatCompletionCharged } from '../charged';
 
@@ -156,6 +159,34 @@ describe('a call that comes to nothing', () => {
 		invoke.mockImplementation(async () => useless());
 		countFailedCredits.mockRejectedValue(new Error('redis is down'));
 		await expect(call()).rejects.not.toThrow('redis is down');
+	});
+});
+
+describe('an attempt for a job we pay for', () => {
+	const attempt = {
+		provider: 'groq',
+		model: 'openai/gpt-oss-120b',
+		usage: {
+			inputTokens: 10_000,
+			outputTokens: 0,
+			totalTokens: 10_000,
+			cachedInputTokens: 0,
+			reasoningTokens: 0
+		}
+	};
+	const count = failedAttemptCounter('alex', 'score_job_match', { onTheHouse: true })!;
+
+	it('counts as ours, and never stops the call at the owner’s limit', async () => {
+		countHouseCall.mockReset().mockResolvedValue(undefined);
+		countFailedCredits.mockResolvedValue(true);
+		expect(await count(attempt)).toBe(false);
+		expect(countHouseCall).toHaveBeenCalledExactlyOnceWith('alex', expect.closeTo(0.0015, 6));
+		expect(countFailedCredits).not.toHaveBeenCalled();
+	});
+
+	it('leaves the call alone when the count fails', async () => {
+		countHouseCall.mockReset().mockRejectedValue(new Error('redis is down'));
+		expect(await count(attempt)).toBe(false);
 	});
 });
 

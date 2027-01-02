@@ -184,35 +184,6 @@
 	});
 	$effect(() => payField.set({ enabled: hideBelowAsk, tolerancePct: belowAskTolerance }));
 
-	// Corpus picks: the switch and the daily number save as one PATCH.
-	type PicksConfig = { enabled: boolean; perDay: number };
-	const PICKS_PER_DAY = [5, 10, 25, 50];
-	const picksOf = (d: PageData): PicksConfig => ({
-		enabled: d.config.corpus_picks_enabled,
-		perDay: d.config.corpus_picks_per_day
-	});
-	let corpusPicks = $state<boolean>(loaded.config.corpus_picks_enabled);
-	let picksPerDay = $state<number>(loaded.config.corpus_picks_per_day);
-	const picksField = autoSaveField<PicksConfig>({
-		armOnInteraction: true,
-		initial: picksOf(loaded),
-		follow: () => picksOf(data),
-		save: (v, prev) => {
-			const changed = diffPayload(
-				{ corpus_picks_enabled: v.enabled, corpus_picks_per_day: v.perDay },
-				{ corpus_picks_enabled: prev.enabled, corpus_picks_per_day: prev.perDay }
-			);
-			if (Object.keys(changed).length === 0) return Promise.resolve();
-			return patchConfig(changed);
-		},
-		onSaved: (v) => {
-			corpusPicks = v.enabled;
-			picksPerDay = v.perDay;
-		},
-		equal: recordsEqual
-	});
-	$effect(() => picksField.set({ enabled: corpusPicks, perDay: picksPerDay }));
-
 	const PER: Record<string, string> = {
 		hour: 'an hour',
 		day: 'a day',
@@ -248,17 +219,25 @@
 		avoidWorkField.arm();
 		placesField.arm();
 		payField.arm();
-		picksField.arm();
 	}}
 >
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		Configure your job scoring preferences. Jobs are filtered based on these settings before being
-		scored by the AI. Jobs must have at least one overlapping skill and meet your job type and work
-		location criteria to be considered for scoring.
+		Configure your job scoring preferences. An imported job is only scored if it fits your job
+		types, work mode and experience levels. A job you add yourself is always scored.
 	</p>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
 		These are standing preferences, separate from the filters on any one Import Task.
+		{#if data.jobPicksOn}
+			They also decide which jobs
+			<a
+				href={resolve('/(app)/jobs/import/tasks/career-sites')}
+				class="text-[var(--dash-primary)] hover:underline"
+			>
+				career sites and remote job boards
+			</a>
+			bring you every day.
+		{/if}
 		<a
 			href={resolve('/(site)/guide/[slug]', { slug: 'matching' })}
 			class="text-[var(--dash-primary)] hover:underline"
@@ -506,53 +485,6 @@
 			{/if}
 		</Card>
 	{/if}
-
-	<!-- Corpus picks -->
-	<Card padding="responsive">
-		<ToggleSwitch
-			bind:checked={corpusPicks}
-			label="Find jobs for me from company career sites"
-			description="Each night SJS looks through the openings on company career sites for ones that fit your profile and these settings, adds the best to your jobs marked “Fits your search”, and scores them. No search task needed, and it doesn't use your plan. Turning it off keeps the jobs found so far."
-		/>
-		{#if corpusPicks}
-			<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
-				<p class="mb-2 text-xs text-[var(--dash-text-muted)]">At most this many a day:</p>
-				<div class="flex flex-wrap gap-2">
-					{#each PICKS_PER_DAY as n (n)}
-						<button
-							type="button"
-							onclick={() => (picksPerDay = n)}
-							class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors {picksPerDay ===
-							n
-								? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-								: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
-						>
-							<span
-								class="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full border {picksPerDay ===
-								n
-									? 'border-[var(--dash-primary)]'
-									: 'border-[var(--dash-border)]'}"
-							>
-								{#if picksPerDay === n}
-									<span class="h-2 w-2 rounded-full bg-[var(--dash-primary)]"></span>
-								{/if}
-							</span>
-							{n}
-						</button>
-					{/each}
-				</div>
-				<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
-					The first night brings up to 50, from the openings of the last four months; after that
-					only openings new since the night before.
-				</p>
-			</div>
-		{/if}
-		{#if picksField.status !== 'idle' || picksField.canUndo}
-			<div class="mt-3">
-				<AutoSaveIndicator field={picksField} />
-			</div>
-		{/if}
-	</Card>
 
 	<!-- Pay -->
 	<Card padding="responsive">

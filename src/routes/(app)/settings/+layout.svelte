@@ -16,7 +16,7 @@
 
 <TabNav {tabs} isActive={(href) => page.url.pathname === href} inset>
 	{#snippet header()}
-		<SectionHeader title="Account Settings" icon={faCog} />
+		<SectionHeader title="Account" icon={faCog} />
 	{/snippet}
 	{@render children()}
 </TabNav>

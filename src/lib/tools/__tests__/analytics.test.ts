@@ -7,6 +7,7 @@
  * event name was recorded through the one-argument call and there is no reason
  * to find out whether a future script version agrees.
  */
+import { readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/env', () => ({ browser: true }));
@@ -36,10 +37,10 @@ describe('track', () => {
 	it('passes event data through when given', async () => {
 		const { track } = await import('../analytics');
 
-		track('pricing_plan_clicked', { plan: 'hunter', next: 'signup' });
+		track('pricing_plan_clicked', { plan: 'plus', next: 'signup' });
 
 		expect(umamiTrack).toHaveBeenCalledWith('pricing_plan_clicked', {
-			plan: 'hunter',
+			plan: 'plus',
 			next: 'signup'
 		});
 	});
@@ -85,11 +86,38 @@ describe('what the statistics keep of an address (SEC-015)', () => {
 			})
 		).toEqual({
 			url: 'https://app.example.com/signup/invite?utm_source=news',
-			referrer: 'https://app.example.com/invite/…',
-			title: 'Sign up'
+			referrer: 'https://app.example.com/invite/…'
 		});
 		expect(countedPayload('event', { url: '/jobs?next=%2Fdemo%2FSECRET' })).toEqual({
 			url: '/jobs'
 		});
+	});
+
+	it('leaves out what says whose page it is', async () => {
+		const { countedPayload } = await import('../analytics');
+		const kept = (path: string) =>
+			countedPayload('event', { url: `http://10.0.0.7:3000${path}` })?.url.slice(20);
+
+		expect(kept('/applications/102/texts/7#letter')).toBe('/applications/…/texts/…');
+		expect(kept('/admin/users/WxYzAbCd')).toBe('/admin/users/…');
+		expect(kept('/blog/my-first-post')).toBe('/blog/…');
+		expect(kept('/profile/work-experience')).toBe('/profile/work-experience');
+		expect(kept('/guide/devices')).toBe('/guide/devices');
+	});
+
+	it('does so on every page with something of its own in the address', async () => {
+		const { countedPayload } = await import('../analytics');
+		const fill = (param: string) => (/id$/i.test(param) ? '1234' : 'alex-morgan');
+		const routes = (readdirSync('src/routes', { recursive: true }) as string[])
+			.filter((file) => /\[.+\+page\.svelte$/.test(file))
+			.map((file) => `/${file.replace(/\/\+page\.svelte$/, '').replace(/\([^)]+\)\//g, '')}`)
+			// The guide's chapters are ours, and a token's page is not counted at all.
+			.filter((route) => route !== '/guide/[slug]' && !route.includes('[token]'));
+
+		expect(routes.length).toBeGreaterThan(20);
+		for (const route of routes) {
+			const url = route.replace(/\[([^\]]+)\]/g, (_, param) => fill(param));
+			expect(countedPayload('event', { url })?.url, route).toBe(route.replace(/\[[^\]]+\]/g, '…'));
+		}
 	});
 });

@@ -21,7 +21,7 @@ export type RedisLike = ReturnType<typeof getRedisClient>;
 const COMMAND_TIMEOUT_MS = 150;
 
 /** Resolve `promise`, or null if it has not settled within `timeoutMs`. */
-async function withDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+export async function withDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		const deadline = new Promise<null>((resolve) => {

@@ -195,4 +195,20 @@ describe('the status track of an application', () => {
 		await press(panel, 'Move back to here');
 		expect(stored()).toMatchObject({ status: 'applying', step: 'Applied', rounds: [] });
 	});
+
+	it('leaves the focus where it went while a save was on its way', async () => {
+		await b.page.route(/updateStatus/, async (route) => {
+			await new Promise((done) => setTimeout(done, 500));
+			await route.continue();
+		});
+		const panel = await at('Applied');
+		await panel.getByRole('button', { name: 'Not sent yet after all' }).click();
+		const elsewhere = track().getByRole('button').last();
+		await elsewhere.focus();
+		await at('Preparing');
+		// SvelteKit moves it a moment after the page is new.
+		await b.page.waitForTimeout(300);
+		expect(await elsewhere.evaluate((node) => node === document.activeElement)).toBe(true);
+		await b.page.unroute(/updateStatus/);
+	});
 });

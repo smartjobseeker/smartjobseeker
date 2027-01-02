@@ -49,7 +49,12 @@ export {
 	getUnmatchedJobs,
 	getIneligibleUnmatchedJobs
 } from './matcher/eligibility.js';
-export { createIneligibleMatch, readStoredMatch, upsertJobMatch } from './matcher/store.js';
+export {
+	createIneligibleMatch,
+	housePays,
+	readStoredMatch,
+	upsertJobMatch
+} from './matcher/store.js';
 
 /**
  * The profile snapshot every scoring prompt is interpolated with.
@@ -105,8 +110,8 @@ export async function loadCollectedData(profileId: number) {
  * @param profileId - Profile ID
  * @param job - Job to match against
  * @param config - User's matching config
- * @param charge - `false` when the house pays (a corpus pick's first scoring, set
- *   by its promotion through the match job's `houseCharge`)
+ * @param charge - `false` when the house pays (a corpus pick's first scoring: the
+ *   match job's `houseCharge`, and `housePays` in the loop)
  * @returns Match result with score and details
  *
  * One trace per match, in the matcher's sample group, with its model calls

@@ -1,4 +1,5 @@
 import type { LayoutServerLoad } from './$types';
+import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { siteIndexingOn, siteOrigin } from '#lib/server/site/indexing.ts';
 import { supportAddress } from '#lib/server/support/address.ts';
@@ -13,6 +14,8 @@ export const load: LayoutServerLoad = async () => {
 		siteIndexing: siteIndexingOn(),
 		siteOrigin: siteOrigin(),
 		/** Where to write without signing in; the guide's Getting help prints it. */
-		supportEmail: supportAddress()
+		supportEmail: supportAddress(),
+		/** The guide leaves out what this server doesn't do. */
+		jobPicks: jobPicksOn()
 	};
 };

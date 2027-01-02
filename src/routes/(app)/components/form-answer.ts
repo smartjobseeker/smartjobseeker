@@ -33,3 +33,14 @@ export async function applyInPlace(result: ActionResult, otherwise?: string): Pr
 	if (result.type !== 'error') await applyAction(result);
 	return saveProblem(result, otherwise);
 }
+
+/**
+ * `applyInPlace` for a page that shows `form.error` itself: a save that never got to the
+ * server is said there as well.
+ */
+export async function answerInPlace(result: ActionResult): Promise<void> {
+	const error = await applyInPlace(result);
+	if (result.type !== 'error') return;
+	const { status = 500, location = '' } = result;
+	await applyAction({ type: 'failure', status, data: { error }, location });
+}

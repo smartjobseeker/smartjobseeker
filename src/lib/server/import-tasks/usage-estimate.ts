@@ -1,17 +1,16 @@
 /**
  * About how much of a plan a set of imports takes, for whoever approves them.
  *
- * In shares of the plan's month and in euros, as the Plan & Usage page speaks:
- * a user never sees a credit. An upper figure: it takes every run to bring in
- * all the jobs it may, where a repeat run mostly meets jobs already held.
+ * In shares of the plan and in euros, as the Plan & Usage page speaks: a user never
+ * sees a credit. An upper figure: it takes every run to bring in all the jobs it
+ * may, where a repeat run mostly meets jobs already held.
  */
 import { getBalance } from '#lib/server/billing/credits.ts';
-import { CREDIT_COST_EXAMPLES, getExtraUsage } from '#lib/server/billing/plans.ts';
+import { CREDITS_PER_JOB, getExtraUsage } from '#lib/server/billing/plans.ts';
 
 export interface PlannedImport {
 	/** The most jobs one run brings in. */
 	jobs: number;
-	isFeed: boolean;
 	runNow: boolean;
 	/** Null when it is not put on a schedule. */
 	intervalHours: number | null;
@@ -19,13 +18,10 @@ export interface PlannedImport {
 
 const HOURS_A_MONTH = 30 * 24;
 
-type CostExamples = Partial<Record<'importLocal' | 'importFeed', { avgCredits: number }>>;
-
-function shareWords(share: number): string {
-	if (share >= 1.5)
-		return `up to about ${Math.round(share * 10) / 10} times the plan's monthly usage`;
+function shareWords(share: number, whole: string): string {
+	if (share >= 1.5) return `up to about ${Math.round(share * 10) / 10} times ${whole}`;
 	const percent = Math.round(share * 100);
-	return `${percent < 1 ? 'less than 1' : `up to about ${percent}`}% of the plan's monthly usage`;
+	return `${percent < 1 ? 'less than 1' : `up to about ${percent}`}% of ${whole}`;
 }
 
 /** Null on an install that counts no usage. */
@@ -33,13 +29,13 @@ export async function usageEstimate(
 	userId: string,
 	imports: PlannedImport[]
 ): Promise<string | null> {
-	const { importLocal, importFeed } = CREDIT_COST_EXAMPLES as CostExamples;
-	if (!importLocal || !importFeed) return null;
-	const { allowance } = await getBalance(userId);
+	if (!CREDITS_PER_JOB) return null;
+	const { allowance, periodEnd, renews } = await getBalance(userId);
 	if (allowance <= 0) return null;
+	// The free plan's comes once, so a schedule uses it up and nothing renews it.
+	const whole = periodEnd ? "the plan's monthly usage" : 'what the free plan comes with';
 
-	const cost = (task: PlannedImport) =>
-		(task.jobs * (task.isFeed ? importFeed : importLocal).avgCredits) / 100;
+	const cost = (task: PlannedImport) => task.jobs * CREDITS_PER_JOB;
 	const sum = (of: (task: PlannedImport) => number) =>
 		imports.reduce((total, task) => total + of(task), 0);
 	const now = sum((task) => (task.runNow ? cost(task) : 0));
@@ -48,8 +44,8 @@ export async function usageEstimate(
 	);
 
 	const parts = [
-		now > 0 ? `running now takes ${shareWords(now / allowance)}` : null,
-		monthly > 0 ? `the schedule takes ${shareWords(monthly / allowance)}, every month` : null
+		now > 0 ? `running now takes ${shareWords(now / allowance, whole)}` : null,
+		monthly > 0 ? `the schedule takes ${shareWords(monthly / allowance, whole)}, every month` : null
 	].filter(Boolean);
 	if (parts.length === 0) return null;
 	const said = parts.join(', and ');
@@ -66,7 +62,7 @@ export async function usageEstimate(
 					? ` (about €${Math.ceil(over / extra.creditsPerEuro)}${monthly > now ? ' a month' : ''})`
 					: '') +
 				'. Without it, imports stop once the plan is used up' +
-				(monthly > 0 ? ', and the schedule goes on when it renews.' : '.')
+				(renews && monthly > 0 ? ', and the schedule goes on when it renews.' : '.')
 		);
 	}
 	return sentences.join(' ');

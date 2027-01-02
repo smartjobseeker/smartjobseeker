@@ -53,7 +53,7 @@ import {
 	markItemSkipped,
 	markRemainingItemsSkipped
 } from '#lib/server/import-runs/run-items.ts';
-import { stoppedByItsOwner, stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
+import { stoppedMessage } from '#lib/server/import-tasks/stop-run.ts';
 import { recordFilterOutcome } from '#lib/server/import-runs/filter-outcome.ts';
 import { setRunLogger } from '#lib/server/import-runs/run-log.ts';
 import { createRunLogger } from '#lib/server/import-runs/run-logger.ts';
@@ -66,9 +66,6 @@ import { jobOfPosting, type Hit } from './postings.js';
 export interface FeedRunResult {
 	jobsProcessed: number;
 }
-
-/** A feed run's base price; one more per newly linked job. No browser, so no time term. */
-export const FEED_IMPORT_BASE_CREDITS = 2;
 
 async function loadTask(searchTaskId: number) {
 	const task = await db.query.search_tasks.findFirst({
@@ -203,24 +200,18 @@ export async function promote(
 	return { jobId: result.id, created: !!result.created, linked: true };
 }
 
-/**
- * What a run that ended early costs: the jobs it brought in, and the base with
- * them when it ended on the person's side (they stopped it, or their plan ran
- * out) and not on ours. A run that brought in nothing costs nothing.
- */
-function endedEarlyCost(newlyLinked: number, theirSide: boolean): number {
-	if (newlyLinked === 0) return 0;
-	return newlyLinked + (theirSide ? FEED_IMPORT_BASE_CREDITS : 0);
-}
-
 export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Promise<FeedRunResult> {
 	const log = createRunLogger(ctx.runId);
 	setRunLogger(ctx.runId);
 	let completed = 0;
 	let newlyLinked = 0;
 	let userId: string | null = null;
-	/** Never throws: the run is over by then, however it ended. */
-	const charge = async (cost: number) => {
+	/**
+	 * A credit for each job it brought in, however it ended. Never throws: the run
+	 * is over by then.
+	 */
+	const charge = async () => {
+		const cost = newlyLinked;
 		if (!userId || cost <= 0) return;
 		try {
 			await chargeCredits(userId, cost, 'feed_import', `Feed import: ${newlyLinked} jobs`, {
@@ -329,21 +320,19 @@ export async function runFeedImport(ctx: RunContext, signal?: AbortSignal): Prom
 		}
 		await updateRunStatus(ctx, importOutcomeStatus(completed, failed));
 
-		await charge(FEED_IMPORT_BASE_CREDITS + newlyLinked);
+		await charge();
 		return { jobsProcessed: completed };
 	} catch (err) {
 		if (err instanceof JobCancelledError) {
 			log.info('Stopped by user', { audience: 'user' });
-			// Asked first: finishing writes over what tells.
-			const byOwner = await stoppedByItsOwner(ctx.runId);
 			await finishCancelled(ctx);
-			await charge(endedEarlyCost(newlyLinked, byOwner));
+			await charge();
 			throw err;
 		}
 		const status = endedEarlyStatus(err, completed);
 		await updateRunStatus(ctx, status);
 		await markRemainingItemsSkipped(ctx.runId, `Not reached: ${status.status_message}`);
-		await charge(endedEarlyCost(newlyLinked, err instanceof AccountBlockedError));
+		await charge();
 		throw err;
 	} finally {
 		setRunLogger(null);

@@ -623,9 +623,9 @@
 						Complete profile{localeLabel}
 					</div>
 					<p class="mt-0.5 text-xs text-[var(--dash-text-muted)]">
-						Every role, achievement, project, skill and course in one document, with what you keep
-						off your resumes and CVs after what you show and each skill's level and years. For an
-						agency that tailors your CV in its own template. Only you can open it.
+						Every role, achievement, project and course in one document, with what you keep off your
+						resumes and CVs after what you show. The skills you show have their level and years. For
+						an agency that tailors your CV in its own template. Only you can open it.
 					</p>
 				</div>
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->

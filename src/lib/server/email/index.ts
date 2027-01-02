@@ -37,6 +37,7 @@ export type EmailType =
 	| 'invite'
 	| 'purchase_confirmation'
 	| 'withdrawal_confirmation'
+	| 'plan_reminder'
 	| 'support_reply'
 	| 'security_notice'
 	| 'service_notice';

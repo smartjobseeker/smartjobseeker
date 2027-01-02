@@ -198,7 +198,7 @@
 		<p class="mt-1 text-sm text-[var(--dash-text-muted)]">
 			{#if step === 'choose'}
 				Untick the ones you don't want. We then read the rest for title, company, location, closing
-				date and skills, which costs a fraction of a credit each.
+				date and skills, which takes a little of your plan.
 			{:else}
 				Check what we read and correct anything that's off. Nothing is saved until you add them, and
 				you can undo the whole upload afterwards.

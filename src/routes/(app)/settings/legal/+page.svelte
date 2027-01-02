@@ -3,21 +3,17 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faFileContract } from '@fortawesome/free-solid-svg-icons';
+	import { faExternalLinkAlt, faFileContract } from '@fortawesome/free-solid-svg-icons';
 	import { formatDate } from '#lib/format-date.ts';
 	import Card from '../../components/Card.svelte';
 	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
 
 	let { data }: { data: PageData } = $props();
 
-	// Follows the load after a save.
-	const visitsLinked = $derived(data.analyticsConsentedAt !== null);
-	let linkSaving = $state(false);
-	let linkMessage = $state<{ text: string; failed: boolean } | null>(null);
-
-	// The consent to sensitive details: ticking or unticking it asks first.
-	const consentGiven = $derived(!!data.specialCategories?.givenAt);
-	let confirmingConsent = $state(false);
+	// The consent to sensitive details. It is given beside an upload; here it is
+	// only taken back, so there is nothing to show before that.
+	const consentGivenAt = $derived(data.specialCategories?.givenAt);
+	let confirmingWithdrawal = $state(false);
 	let consentError = $state('');
 	let consentForm = $state<HTMLFormElement>();
 </script>
@@ -33,28 +29,19 @@
 			<div class="flex items-start gap-3">
 				<FontAwesomeIcon
 					icon={faFileContract}
-					class="mt-0.5 h-5 w-5 flex-shrink-0 text-[var(--dash-text-muted)]"
+					class="mt-1 h-5 w-5 flex-shrink-0 text-[var(--dash-text-muted)]"
 				/>
-				<div class="space-y-1">
-					<p class="text-sm font-medium text-[var(--dash-text)]">
-						<a
-							href={resolve('terms')}
-							target="_blank"
-							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline"
-						>
+				<div class="space-y-2">
+					<div class="flex flex-wrap gap-2">
+						<a href={resolve('terms')} target="_blank" rel="noopener" class="dash-link-ext">
 							Terms of service
+							<FontAwesomeIcon icon={faExternalLinkAlt} class="h-3 w-3" />
 						</a>
-						<span class="text-[var(--dash-text-muted)]"> · </span>
-						<a
-							href={resolve('privacy')}
-							target="_blank"
-							rel="noopener"
-							class="text-[var(--dash-primary)] hover:underline"
-						>
+						<a href={resolve('privacy')} target="_blank" rel="noopener" class="dash-link-ext">
 							Privacy policy
+							<FontAwesomeIcon icon={faExternalLinkAlt} class="h-3 w-3" />
 						</a>
-					</p>
+					</div>
 					{#if data.legal.acceptedAt}
 						<p class="text-xs text-[var(--dash-text-muted)]">
 							You accepted the terms on {formatDate(data.legal.acceptedAt, {
@@ -70,115 +57,62 @@
 		</Card>
 	{/if}
 
-	<Card padding="lg">
-		<form
-			method="POST"
-			action="?/analytics"
-			class="space-y-2"
-			use:enhance={({ formData, formElement }) => {
-				const on = formData.get('enabled') === 'on';
-				linkSaving = true;
-				linkMessage = null;
-				return async ({ result, update }) => {
-					const saved = result.type === 'success';
-					if (saved) await update({ reset: false });
-					// The box shows what is saved, not what was asked for.
-					else formElement.querySelector('input')!.checked = visitsLinked;
-					linkSaving = false;
-					linkMessage = {
-						failed: !saved,
-						text: !saved
-							? 'That could not be saved. Please try again.'
-							: on
-								? 'Saved. Your visits are linked from your next page load.'
-								: 'Saved. Your visits are anonymous from your next page load.'
-					};
-				};
-			}}
-		>
-			<p class="text-sm font-medium text-[var(--dash-text)]">Page statistics</p>
-			<label
-				class="flex items-start gap-2 text-xs text-[var(--dash-text-secondary)] {data.adminUser
-					? 'opacity-60'
-					: 'cursor-pointer'}"
-			>
-				<input
-					type="checkbox"
-					name="enabled"
-					checked={visitsLinked}
-					disabled={linkSaving || !!data.adminUser}
-					onchange={(e) => e.currentTarget.form?.requestSubmit()}
-					class="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-[var(--dash-border-input)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-				/>
-				<span>Link my visits to my account in Smart Job Seeker's own statistics.</span>
-			</label>
-			<p class="text-xs text-[var(--dash-text-muted)]">
-				Helps us see how the app is really used. Without it, the statistics don't know who you are.
-				The link is removed after 30 days, nothing is shared with anyone else, and turning this off
-				stops the linking at once.
-			</p>
-			{#if linkMessage}
-				<p
-					class="text-xs {linkMessage.failed
-						? 'text-[var(--dash-error)]'
-						: 'text-[var(--dash-text-muted)]'}"
-				>
-					{linkMessage.text}
-				</p>
-			{/if}
-		</form>
-	</Card>
-
-	{#if data.specialCategories}
+	{#if data.specialCategories && consentGivenAt}
 		<Card padding="lg">
-			<div class="space-y-2">
+			<form
+				bind:this={consentForm}
+				method="POST"
+				action="?/withdrawSpecialCategories"
+				class="space-y-2"
+				use:enhance={() => {
+					consentError = '';
+					return async ({ result, update }) => {
+						if (result.type === 'success') await update({ reset: false });
+						else consentError = 'That could not be saved. Please try again.';
+					};
+				}}
+			>
 				<p class="text-sm font-medium text-[var(--dash-text)]">
 					Sensitive details in your documents
 				</p>
-				<form
-					bind:this={consentForm}
-					method="POST"
-					action={consentGiven ? '?/withdrawSpecialCategories' : '?/giveSpecialCategories'}
-					use:enhance={() => {
-						consentError = '';
-						return async ({ result, update }) => {
-							if (result.type === 'success') await update({ reset: false });
-							else consentError = 'That could not be saved. Please try again.';
-						};
-					}}
+				<!-- The present wording, which the line below says when it is not the one they agreed to. -->
+				<blockquote
+					class="border-l-2 border-[var(--dash-border)] pl-3 text-sm text-[var(--dash-text-secondary)]"
 				>
-					<label
-						class="flex items-start gap-2 text-xs text-[var(--dash-text-secondary)] {data.adminUser
-							? 'opacity-60'
-							: 'cursor-pointer'}"
+					{data.specialCategories.text}
+				</blockquote>
+				<p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--dash-text-muted)]">
+					<span>
+						{#if data.specialCategories.earlier}
+							You agreed to an earlier wording of this on {formatDate(consentGivenAt, {
+								timezone: data.userTimezone
+							})}. We ask again at your next upload.
+						{:else}
+							You agreed to this on {formatDate(consentGivenAt, { timezone: data.userTimezone })}.
+						{/if}
+					</span>
+					<a
+						href="{resolve('privacy')}#sensitive-details"
+						target="_blank"
+						rel="noopener"
+						class="text-[var(--dash-primary)] hover:underline"
 					>
-						<!-- A click only asks: the box changes once the dialog is confirmed. -->
-						<input
-							type="checkbox"
-							checked={consentGiven}
-							disabled={!!data.adminUser}
-							onclick={(e) => {
-								e.preventDefault();
-								confirmingConsent = true;
-							}}
-							class="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-[var(--dash-border-input)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-						/>
-						<span>{data.specialCategories.text}</span>
-					</label>
-				</form>
-				{#if consentError}
-					<p class="text-xs text-[var(--dash-error)]">{consentError}</p>
-				{/if}
-				<p class="text-xs text-[var(--dash-text-muted)]">
-					{#if data.specialCategories.givenAt}
-						You agreed on {formatDate(data.specialCategories.givenAt, {
-							timezone: data.userTimezone
-						})}.
-					{:else}
-						Needed before you can upload a CV or a document.
+						Why we ask
+					</a>
+					{#if !data.adminUser}
+						<button
+							type="button"
+							onclick={() => (confirmingWithdrawal = true)}
+							class="text-[var(--dash-primary)] hover:underline"
+						>
+							Take back
+						</button>
 					{/if}
 				</p>
-			</div>
+				{#if consentError}
+					<p class="text-xs text-[var(--dash-error)]" role="alert">{consentError}</p>
+				{/if}
+			</form>
 		</Card>
 	{/if}
 
@@ -196,16 +130,24 @@
 </div>
 
 <ConfirmModal
-	isOpen={confirmingConsent}
-	title={consentGiven ? 'Withdraw your consent?' : 'Give your consent?'}
-	message={consentGiven
-		? 'You will be asked again before your next CV or document upload. What you already uploaded stays until you delete it.'
-		: 'You agree that SJS keeps the sensitive details in your CV and documents and has AI services read them, as the text beside the box says.'}
-	confirmLabel={consentGiven ? 'Withdraw' : 'I agree'}
-	variant={consentGiven ? 'destructive' : 'primary'}
-	onCancel={() => (confirmingConsent = false)}
+	isOpen={confirmingWithdrawal}
+	title="Take back your consent?"
+	message="We ask again before your next CV or document upload. What you already uploaded stays, and the AI can still read it, until you delete it."
+	confirmLabel="Take back"
+	onCancel={() => (confirmingWithdrawal = false)}
 	onConfirm={() => {
-		confirmingConsent = false;
+		confirmingWithdrawal = false;
 		consentForm?.requestSubmit();
 	}}
-/>
+>
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Documents are on the Materials tab of each role and project, under
+		<a href={resolve('profile/work-experience')} class="text-[var(--dash-primary)] hover:underline">
+			Experience
+		</a>
+		and
+		<a href={resolve('profile/side-projects')} class="text-[var(--dash-primary)] hover:underline">
+			Side Projects
+		</a>. What came from your CV is in the texts of your profile.
+	</p>
+</ConfirmModal>

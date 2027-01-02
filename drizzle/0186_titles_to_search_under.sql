@@ -1,0 +1,1 @@
+ALTER TABLE "match_config" ADD COLUMN "corpus_titles" jsonb;

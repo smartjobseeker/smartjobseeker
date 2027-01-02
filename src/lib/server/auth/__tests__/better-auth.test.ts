@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	allowTry: vi.fn(),
 	allowDomain: vi.fn(),
 	allowReset: vi.fn(),
+	allowResend: vi.fn(),
 	resetRoom: vi.fn(),
 	allowChange: vi.fn(),
 	allowChanges: vi.fn(),
@@ -86,7 +87,7 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	RESETS_PER_DAY: 100,
 	signupsRateLimiter: { consumeKey: mocks.allowSignup },
 	confirmResendsRateLimiter: {
-		consumeKey: async () => true,
+		consumeKey: mocks.allowResend,
 		giveBack: async () => {},
 		hasRoom: mocks.resendRoom
 	},
@@ -149,6 +150,9 @@ async function signedIn(email = 'alex@acme.io'): Promise<string> {
 		.join('; ');
 }
 
+/** Mail goes out after the answer: wait for it, or it lands in the next test. */
+const mailsSent = (n: number) => vi.waitFor(() => expect(mocks.sendEmail).toHaveBeenCalledTimes(n));
+
 const mailTypes = () => mocks.sendEmail.mock.calls.map(([mail]) => mail.type);
 
 beforeEach(() => {
@@ -163,6 +167,7 @@ beforeEach(() => {
 	mocks.allowTry.mockReset().mockResolvedValue(true);
 	mocks.allowDomain.mockReset().mockResolvedValue(true);
 	mocks.allowReset.mockReset().mockResolvedValue(true);
+	mocks.allowResend.mockReset().mockResolvedValue(true);
 	mocks.resendRoom.mockReset().mockResolvedValue(true);
 	mocks.resetRoom.mockReset().mockResolvedValue(true);
 	mocks.allowChange.mockReset().mockResolvedValue(true);
@@ -416,7 +421,8 @@ describe('confirming the address of a new account', () => {
 		// The password alone, as whoever made the account on this address has it.
 		expect(
 			(await post('/sign-in/email', { email: 'alex@acme.io', password: PASSWORD })).status
-		).toBe(403);
+		).toBe(401);
+		await mailsSent(2);
 		// The mail alone, as the owner of the address has it.
 		expect((await confirmBy('alex@acme.io', token, 'not that one')).status).toBe(401);
 		expect(user('alex@acme.io')!.emailVerified).toBe(false);
@@ -428,14 +434,16 @@ describe('confirming the address of a new account', () => {
 	});
 
 	it('takes no link of another account, and none that was made up', async () => {
-		await signUp('alex@acme.io');
 		await signUp('sam@acme.io');
+		await signUp('alex@acme.io');
 		const sams = await mailedToken('verification', 'sam@acme.io');
-		expect((await confirmBy('alex@acme.io', sams)).status).toBe(403);
+		expect((await confirmBy('alex@acme.io', sams)).status).toBe(401);
 
 		const claims = Buffer.from(JSON.stringify({ email: 'alex@acme.io' })).toString('base64url');
-		expect((await confirmBy('alex@acme.io', `e30.${claims}.x`)).status).toBe(403);
+		expect((await confirmBy('alex@acme.io', `e30.${claims}.x`)).status).toBe(401);
 		expect(mocks.store.users.map((u) => u.emailVerified)).toEqual([false, false]);
+		// One for each sign-up, and a new one for each right password.
+		await mailsSent(4);
 	});
 
 	it('sends one mail for a sign-up, and the welcome and the note once it is confirmed', async () => {
@@ -915,5 +923,66 @@ describe('turning two-step sign-in on', () => {
 			.join('; ');
 		expect(await session(other)).toBeNull();
 		expect(await session(renewed)).toBe('alex@acme.io');
+	});
+});
+
+// SEC-133: signing up and then signing in must not tell whether the address was free.
+describe('signing in to an account that is not confirmed', () => {
+	const signIn = (email: string, password = PASSWORD, headers: Record<string, string> = {}) =>
+		post('/sign-in/email', { email, password }, headers);
+	const answer = async (res: Response) => ({
+		status: res.status,
+		statusText: res.statusText,
+		headers: [...res.headers.keys()].sort(),
+		body: await res.json()
+	});
+
+	it('answers a right password as any wrong one', async () => {
+		await signedIn('sam@acme.io');
+		await signUp('alex@acme.io');
+
+		const taken = await answer(await signIn('sam@acme.io', 'somebody elses'));
+		expect(taken.status).toBe(401);
+		expect(await answer(await signIn('alex@acme.io'))).toEqual(taken);
+		expect(await answer(await signIn('Alex@acme.io', 'not that one'))).toEqual(taken);
+		expect(await answer(await signIn('nobody@acme.io'))).toEqual(taken);
+		await mailsSent(3);
+	});
+
+	it('answers a password that is too long alike for every address', async () => {
+		await signedIn('sam@acme.io');
+		await signUp('alex@acme.io');
+		const long = 'x'.repeat(200);
+		const taken = await answer(await signIn('sam@acme.io', long));
+		expect(await answer(await signIn('alex@acme.io', long))).toEqual(taken);
+	});
+
+	it('mails a new link that works, with the page they wanted, for a right password only', async () => {
+		const cookie = await signedIn('sam@acme.io');
+		await signUp('alex@acme.io');
+		await mailedToken('verification', 'alex@acme.io');
+		mocks.sendEmail.mockClear();
+
+		await signIn('alex@acme.io', 'not that one');
+		// Also in a browser where another account is signed in.
+		await signIn('alex@acme.io', PASSWORD, {
+			cookie,
+			'x-confirmed-url': '/login?redirect=%2Fjobs'
+		});
+
+		const token = await mailedToken('verification', 'alex@acme.io');
+		expect(mailTypes()).toEqual(['verification']);
+		expect(mocks.sendEmail.mock.calls[0][0].html).toContain('redirect=%2Fjobs');
+		expect((await confirmBy('alex@acme.io', token)).status).toBe(200);
+	});
+
+	it('takes the new link from the number for a day that links sent again have', async () => {
+		await signUp('alex@acme.io');
+		await mailedToken('verification', 'alex@acme.io');
+		mocks.sendEmail.mockClear();
+		mocks.allowResend.mockClear().mockResolvedValue(false);
+		expect((await signIn('alex@acme.io')).status).toBe(401);
+		await vi.waitFor(() => expect(mocks.allowResend).toHaveBeenCalled());
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
 	});
 });

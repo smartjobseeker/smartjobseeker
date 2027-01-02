@@ -15,6 +15,7 @@ import {
 	fieldsFromChanges,
 	type LiveCapability
 } from '#lib/server/ai-chat/capabilities.ts';
+import { changedFields } from '#lib/server/mcp/tiers.ts';
 import { isTextCapability } from '#lib/server/ai-chat/text-version-capabilities.ts';
 import { traceStep } from '#lib/server/monitoring/telemetry.ts';
 
@@ -48,9 +49,10 @@ export type DroppedProposal = {
 	/**
 	 * What went wrong, for a caller that can say what to do instead: the
 	 * executor's refusal names the live capabilities for an `unlive` drop and
-	 * the tool's fields for an `empty` one. The user-facing notice reads `why`.
+	 * the tool's fields for an `empty` one. The user-facing notice reads `why`, and
+	 * leaves an `unchanged` one out: nothing was lost, and asking again won't help.
 	 */
-	kind: 'unnamed' | 'unlive' | 'target' | 'empty' | 'invalid';
+	kind: 'unnamed' | 'unlive' | 'target' | 'empty' | 'unchanged' | 'invalid';
 };
 
 export type ReadProposal =
@@ -128,15 +130,12 @@ export async function readProposal(
 	}
 
 	const changes = Array.isArray(candidate.changes) ? candidate.changes : [];
-	const fields = fieldsFromChanges(
-		match.capability,
-		changes as { field: string; value: unknown }[]
-	);
+	const sent = fieldsFromChanges(match.capability, changes as { field: string; value: unknown }[]);
 	// A fieldless verb — hiding a row — is complete once it has named one. Only
 	// a capability that asked for values and got none is empty.
 	if (
 		Object.keys(CAPABILITIES[match.capability].fields).length > 0 &&
-		Object.keys(fields).length === 0
+		Object.keys(sent).length === 0
 	) {
 		console.warn(`[agent] dropped an empty proposal for ${match.capability}`);
 		return {
@@ -153,6 +152,17 @@ export async function readProposal(
 	// there is no single `current`, and validating an edit to one row against
 	// another row's values is how a check passes for the wrong reason.
 	const current = match.current ?? (await CAPABILITIES[match.capability].current(target, actor));
+
+	// The model repeats what the row already holds now and then (a job's title, beside
+	// the salary it was asked to change), and the card showed that as a change.
+	const changed = changedFields(match.capability, sent, current);
+	if (Object.keys(sent).length > 0 && Object.keys(changed).length === 0) {
+		return {
+			ok: false,
+			drop: { what: title, why: 'every value sent is what it already says', kind: 'unchanged' }
+		};
+	}
+	const fields = CAPABILITIES[match.capability].writesOneState ? sent : changed;
 
 	const valid = CAPABILITIES[match.capability].validate(fields, current);
 	if (!valid.ok) {
@@ -274,7 +284,8 @@ export function versionReceipt(proposal: {
  * Written in the user's terms, not ours: capability ids are internal, so a drop
  * we can't name says only that something didn't come through.
  */
-export function renderDropNotice(drops: DroppedProposal[]): string {
+export function renderDropNotice(all: DroppedProposal[]): string {
+	const drops = all.filter((drop) => drop.kind !== 'unchanged');
 	if (drops.length === 0) return '';
 
 	const lines = drops.map(({ what, why }) =>

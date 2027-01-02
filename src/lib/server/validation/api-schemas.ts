@@ -4,7 +4,6 @@ import { FEATURED_RESULT_MAX, FEATURED_SUMMARY_MAX } from '#lib/featured-card.ts
 import { MAX_JOBS_PER_RUN } from '#lib/import-tasks/limits.ts';
 import { TASK_BROWSER_PROVIDERS } from '#lib/import-tasks/readiness.ts';
 import { MAX_BELOW_ASK_TOLERANCE_PCT } from '#lib/salary/pay-fit.ts';
-import { MAX_CORPUS_PICKS_PER_DAY } from '#lib/server/job/match-preferences.ts';
 import { WORK_MODES } from '#lib/work-mode.ts';
 import { error as httpError } from '@sveltejs/kit';
 import {
@@ -241,7 +240,6 @@ export const jobPreferencesSchema = z.object({
 	hide_below_ask: z.boolean().optional(),
 	below_ask_tolerance_pct: z.number().int().min(0).max(MAX_BELOW_ASK_TOLERANCE_PCT).optional(),
 	corpus_picks_enabled: z.boolean().optional(),
-	corpus_picks_per_day: z.number().int().min(1).max(MAX_CORPUS_PICKS_PER_DAY).optional(),
 	remote_abroad: z.boolean().optional(),
 	avoid_work: avoidWorkSchema.optional().nullable()
 });
@@ -260,7 +258,6 @@ export const jobPreferencesPatchSchema = z.object({
 	hide_below_ask: z.boolean().optional(),
 	below_ask_tolerance_pct: z.number().int().min(0).max(MAX_BELOW_ASK_TOLERANCE_PCT).optional(),
 	corpus_picks_enabled: z.boolean().optional(),
-	corpus_picks_per_day: z.number().int().min(1).max(MAX_CORPUS_PICKS_PER_DAY).optional(),
 	remote_abroad: z.boolean().optional(),
 	avoid_work: avoidWorkSchema.optional().nullable()
 });

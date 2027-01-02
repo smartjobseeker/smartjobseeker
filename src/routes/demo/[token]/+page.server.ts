@@ -8,7 +8,7 @@ import { establishDemoSession } from '#lib/server/demo/session.ts';
 
 /**
  * Public demo entry point. Validates the link, then on first open provisions a
- * fresh demo user (clone template + grant devices + Seeker plan) or on a later
+ * fresh demo user (clone template + grant devices + Plus plan) or on a later
  * open within TTL resumes the same one — auto-logs in and drops the visitor on
  * the overview page. A dead/expired link renders a friendly notice.
  *

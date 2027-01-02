@@ -1,5 +1,5 @@
 /**
- * Subscription stub — OSS version (always free/explorer plan).
+ * Subscription stub — OSS version (always the free plan).
  * The cloud version overlays this file with real Stripe subscription management.
  */
 
@@ -8,8 +8,15 @@ import type { PlanId } from './plans';
 /** Cloud's grace for a failed renewal; OSS has no renewals. */
 export const PAST_DUE_GRACE_DAYS = 7;
 
+/** Cloud: a plan paid once for a fixed time has an id that starts with this. */
+export const PASS_PREFIX = 'pass_';
+
+/** What stands behind a plan: nothing, a renewing payment, one payment, or a gift. */
+export type PlanKind = 'free' | 'subscription' | 'pass' | 'grant';
+
 export interface ActiveSubscription {
 	plan: PlanId;
+	kind: PlanKind;
 	status: string;
 	currentPeriodStart: Date | null;
 	currentPeriodEnd: Date | null;
@@ -24,7 +31,8 @@ export interface ActiveSubscription {
  */
 export async function getActiveSubscription(_userId: string): Promise<ActiveSubscription> {
 	return {
-		plan: 'explorer',
+		plan: 'free',
+		kind: 'free',
 		status: 'active',
 		currentPeriodStart: null,
 		currentPeriodEnd: null,
@@ -83,6 +91,9 @@ export async function forgetBillingCustomers(
 export async function syncLiveSubscriptions(_customerId: string): Promise<number> {
 	return 0;
 }
+
+/** Cloud: what Checkout's metadata calls a page that sells a pass. */
+export const PASS_CHECKOUT_TYPE = 'plan_pass';
 
 /** Cloud closes a customer's open plan Checkout pages; OSS has none. */
 export async function expireOpenPlanCheckouts(_customerId: string): Promise<number> {

@@ -486,7 +486,7 @@
 								{/each}
 							</select>
 						</div>
-						{#if subPlan !== 'explorer'}
+						{#if subPlan !== 'free'}
 							<div>
 								<label
 									for="sub-expires"
@@ -507,9 +507,9 @@
 					<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
 						This is an admin override. No Stripe charge will be created.
 					</p>
-					{#if subscription.stripeSubscriptionId?.startsWith('sub_')}
+					{#if subscription.kind === 'subscription' || subscription.kind === 'pass'}
 						<p class="mt-2 text-xs text-amber-500">
-							This account pays for its plan. Saving ends that subscription at Stripe now, with no
+							This account pays for its plan. Saving ends that plan now, at Stripe too, with no
 							refund for the days left; refund those in Stripe if they are owed.
 						</p>
 					{/if}

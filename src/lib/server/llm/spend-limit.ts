@@ -18,11 +18,10 @@
  * fails open: a Redis that cannot answer reads as nothing spent and drops the
  * write, because a Redis outage must not take every AI feature down with it.
  *
- * The check and the tally are separate steps, so calls already in flight when
- * the limit is reached still finish and count: the day can end a few calls
- * over. That is bounded by concurrency (a handful of workers, most queues one
- * job at a time) times a call's cost (cents), which is noise against the
- * limit, so nothing reserves ahead of the call.
+ * A call is tallied after it answers, so while it runs it holds the most it may
+ * cost (queue/day-room.ts). Without that, calls that start together all pass: a
+ * hundred new accounts could spend five times the limit in a minute (SEC-135).
+ * The day can still end one call over, and what a retry costs beyond its hold.
  *
  * `SJS_LLM_DAILY_LIMIT_USD` sets the limit (default 25, 0 turns it off).
  * Measured 2026-11-13: dev's busiest day in 180 was $2.78 and preview's p95
@@ -35,9 +34,11 @@
 import { config } from '#lib/server/config.ts';
 import { estimateProviderCostUsd } from '#lib/server/billing/provider-costs.ts';
 import { errorTracker } from '#lib/server/monitoring/error-tracker.ts';
+import { takeDayRoom } from '../queue/day-room.js';
 import { failOpen } from '../queue/redis-fail-open.js';
 
 const KEY_PREFIX = 'llm:spend:';
+const RUNNING_KEY = `${KEY_PREFIX}running`;
 
 /** A day's key outlives the day by long enough to read yesterday's total. */
 const KEY_TTL_SECONDS = 3 * 86400;
@@ -57,11 +58,15 @@ const MICRO = 1_000_000;
 export class DailySpendLimitReached extends Error {
 	constructor(
 		public readonly spentUsd: number,
-		public readonly limitUsd: number
+		public readonly limitUsd: number,
+		/** Not reached yet, but it may be once the calls that run now are done. */
+		public readonly busy = false
 	) {
 		super(
-			`Daily AI spending limit reached ($${spentUsd.toFixed(2)} of $${limitUsd.toFixed(2)}). ` +
-				`AI features resume at 00:00 UTC.`
+			busy
+				? 'Too many AI requests are running at once. Try again in a minute.'
+				: `Daily AI spending limit reached ($${spentUsd.toFixed(2)} of $${limitUsd.toFixed(2)}). ` +
+						`AI features resume at 00:00 UTC.`
 		);
 		this.name = 'DailySpendLimitReached';
 	}
@@ -84,12 +89,39 @@ export async function spentTodayUsd(): Promise<number> {
 	return Number.isFinite(micros) ? micros / MICRO : 0;
 }
 
-/** Throws DailySpendLimitReached when today's spend is at the limit. */
-export async function assertUnderDailyLimit(): Promise<void> {
+/**
+ * The most a call may cost: all of its input at the full price, at no fewer than
+ * three characters a token, and twice the length its answer may have, since a model
+ * that thinks gets as much again for that (langchain/model.ts). 0 for a model
+ * without a price, which the tally doesn't count either.
+ */
+export function mostItCosts(
+	provider: string,
+	model: string,
+	inputChars: number,
+	maxTokens: number
+): number {
+	return estimateProviderCostUsd(provider, model, Math.ceil(inputChars / 3), maxTokens * 2) ?? 0;
+}
+
+/**
+ * Hold `usd` of today's limit for a call that is about to run, and answer how to
+ * let go of it, once the call is tallied. Throws DailySpendLimitReached when today's
+ * spend is at the limit, or would be with the calls that run now.
+ */
+export async function holdDailySpend(usd: number): Promise<() => Promise<void>> {
 	const limit = limitUsd();
-	if (!(limit > 0)) return;
-	const spent = await spentTodayUsd();
-	if (spent >= limit) throw new DailySpendLimitReached(spent, limit);
+	if (!(limit > 0)) return async () => {};
+	const room = await takeDayRoom({
+		countKey: dayKey(),
+		holdsKey: RUNNING_KEY,
+		limit: limit * MICRO,
+		cost: usd * MICRO
+	});
+	if (room.state !== 'held') {
+		throw new DailySpendLimitReached(room.count / MICRO, limit, room.state === 'busy');
+	}
+	return room.release;
 }
 
 /**

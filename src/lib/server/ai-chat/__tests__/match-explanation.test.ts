@@ -36,7 +36,8 @@ import {
 	ensureMatchExplanation,
 	factorLines,
 	needsExplanation,
-	skillsByMatch
+	skillsByMatch,
+	thinPostingLine
 } from '../match-explanation';
 import { MATCH_SCORE_MODEL } from '../match-decisions';
 
@@ -119,6 +120,18 @@ describe('match explanation', () => {
 		});
 	});
 
+	it('says when a short posting holds the score back, and only then', () => {
+		const short = {
+			job_description: 'x'.repeat(752),
+			skills_required: ['Python', 'AWS', 'API Integration'],
+			skills_preferred: []
+		};
+		expect(thinPostingLine(81, short)).toContain('This holds the score back');
+		// Nothing is held back at 40 and below.
+		expect(thinPostingLine(35, short)).toBe('');
+		expect(thinPostingLine(81, { ...short, job_description: 'x'.repeat(4000) })).toBe('');
+	});
+
 	it('writes the text from the score and the verdicts, and stores it', async () => {
 		await expect(ensureMatchExplanation(1, 9)).resolves.toEqual(WRITTEN);
 
@@ -127,6 +140,8 @@ describe('match explanation', () => {
 		expect(prompt).toBe('explain_job_match');
 		expect(variables['match.score']).toBe('72');
 		expect(variables['match.factors']).toContain('- Domain: ');
+		// The posting is one sentence and three skills.
+		expect(variables['match.factors']).toContain('- How much the posting says: Little');
 		expect(variables['match.matched_skills']).toBe('Python, SQL');
 		expect(variables['match.missing_skills']).toBe('Kafka');
 		expect(variables['preferences.work_location']).toBe('["Remote"]');

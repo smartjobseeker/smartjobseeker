@@ -38,6 +38,12 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 					? { ok: false, error: 'Title cannot be empty' }
 					: { ok: true }
 		},
+		update_application_status: {
+			title: 'Update the status',
+			fields: { status: 'string', stage: 'string' },
+			writesOneState: true,
+			validate: () => ({ ok: true })
+		},
 		hide_language: {
 			title: 'Hide this language',
 			fields: {},
@@ -49,6 +55,7 @@ vi.mock('#lib/server/ai-chat/capabilities.ts', () => ({
 		const known: Record<string, string[]> = {
 			edit_language: ['language.name', 'language.proficiency'],
 			edit_job_details: ['title', 'salary_min'],
+			update_application_status: ['status', 'stage'],
 			hide_language: []
 		};
 		return Object.fromEntries(
@@ -215,6 +222,59 @@ describe('readProposal', () => {
 			actor
 		);
 		expect(hide).toMatchObject({ ok: true, proposal: { fields: {} } });
+	});
+
+	it('leaves out a value the row already holds', async () => {
+		const read = await readProposal(
+			{
+				capability: 'edit_job_details',
+				rationale: 'r',
+				changes: [
+					{ field: 'title', value: 'Data Engineer' },
+					{ field: 'salary_min', value: 6 }
+				]
+			},
+			[job],
+			actor
+		);
+		expect(read).toMatchObject({ ok: true });
+		expect(read.ok && read.proposal.fields).toEqual({ salary_min: 6 });
+		expect(read.ok && read.proposal.previous).toEqual({ salary_min: 5 });
+	});
+
+	it('drops one that changes nothing, without a notice to the user', async () => {
+		const read = await readProposal(
+			{
+				capability: 'edit_job_details',
+				rationale: 'r',
+				changes: [{ field: 'title', value: 'Data Engineer' }]
+			},
+			[job],
+			actor
+		);
+		expect(read).toMatchObject({ ok: false, drop: { kind: 'unchanged' } });
+		expect(read.ok ? null : renderDropNotice([read.drop])).toBe('');
+	});
+
+	it('keeps a repeated value where the fields are one state', async () => {
+		const status = {
+			capability: 'update_application_status' as never,
+			targets: [{ id: 7, label: 'Data Engineer at Testco' }],
+			current: { status: 'interview', stage: 'first' }
+		};
+		const read = await readProposal(
+			{
+				capability: 'update_application_status',
+				rationale: 'r',
+				changes: [
+					{ field: 'status', value: 'interview' },
+					{ field: 'stage', value: 'second' }
+				]
+			},
+			[status],
+			actor
+		);
+		expect(read.ok && read.proposal.fields).toEqual({ status: 'interview', stage: 'second' });
 	});
 
 	it("drops what the capability's own validate refuses, with its reason", async () => {

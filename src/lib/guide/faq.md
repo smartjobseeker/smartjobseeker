@@ -22,9 +22,10 @@ within seconds of the device coming online.
 
 ## A search got rate-limited. Why?
 
-Each device has a daily limit, and each person invited to it a smaller one,
-so it doesn't ask a job board for more than a person would. Try again later. See
-[fair-use limits](/guide/devices#fair-use-limits).
+A device needs a few minutes between runs and has a daily limit, and each person
+invited to it a smaller one, so it doesn't ask a job board for more than a
+person would. Try again later. See [fair-use
+limits](/guide/devices#fair-use-limits).
 
 ## My matches aren't great.
 
@@ -33,9 +34,10 @@ Usually your **profile is thin** or your **search is too broad**. See
 
 ## Is my data private?
 
-Your searches run on **your** device, or one shared with you, in a browser
-signed in as you. You sign in to job boards yourself in that browser, and Smart
-Job Seeker never holds your passwords for them.
+Job boards you sign in to are searched on **your** device, or one shared with
+you, in a browser signed in as you. Career sites and remote job boards are
+searched from our server. You sign in to job boards yourself in that browser,
+and Smart Job Seeker never holds your passwords for them.
 
 Your profile, your applications and the postings your searches import are kept
 on the server you signed in to. Other people see a CV of yours only when you
@@ -52,9 +54,9 @@ yet, so both still warn on first launch.
 
 ## What uses my plan?
 
-Running a job search, matching the jobs it finds, AI writing and PDF exports.
-Everything else is free. When your plan runs out you can add extra usage. See
-**[Usage & costs](/guide/usage)**.
+Running a job search, matching the jobs it finds, and what AI reads or writes for
+you. Everything else is free, PDFs too. When your plan runs out you can add extra
+usage. See **[Usage & costs](/guide/usage)**.
 
 ## I changed something in my profile by accident
 
@@ -64,8 +66,8 @@ has its older versions: see **[Your data](/guide/your-data)**.
 ## Can I delete my account?
 
 Yes, from [Delete Account](/data/delete). Access stops at once and your data is
-removed after 30 days. There's no undo, so read **[Your data](/guide/your-data)**
-first.
+removed after 30 days. You can't undo it yourself, so read **[Your
+data](/guide/your-data)** first.
 
 ## Can I use my own AI assistant?
 

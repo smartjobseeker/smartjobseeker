@@ -84,6 +84,11 @@ export const LOCATION_FIT = {
 	abroad: 0.2
 } as const;
 
+/** Whether a job's place is one they would have to go to and cannot: too far away, or abroad. */
+export function isOutOfReach(location: PreferencePart | null): boolean {
+	return location?.fit != null && location.fit <= LOCATION_FIT.tooFar;
+}
+
 /** A work mode, job type or level they did not ask for. */
 export const MISS_FIT = 0.4;
 

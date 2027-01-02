@@ -121,8 +121,7 @@ export function instructionsFor(
 		// Same list the assistant is given in-app — see ability-manifest.ts.
 		`Most of the app has no tool here: ` +
 			`${areas.join(', ')}. ` +
-			`When they want one of those, name it and say it is theirs to do, not that it ` +
-			`cannot be done.`,
+			`When they want one, name it and say it is theirs to do, not impossible.`,
 
 		// Names above and addresses there: with the paths, the list took 600 of the
 		// characters a client shows. What is said here is when to call it, since a
@@ -153,7 +152,7 @@ export function instructionsFor(
 				`and PDF exports there are theirs to do. The letters and answers on an ` +
 				`application's texts tab, the stories under Stories, the cheat sheets under ` +
 				`Cheat Sheets, and ` +
-				`the blog posts under Posts, ` +
+				`the posts under Portfolio Blog, ` +
 				`are readable with list_texts and read_text, and each can take a NEW VERSION ` +
 				`in its timeline: a proposal that waits for them to use it, not a change to ` +
 				`the text. Where that call is itself a request, approving it uses the version. ` +

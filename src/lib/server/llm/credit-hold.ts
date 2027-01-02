@@ -9,8 +9,12 @@
  * eleven of its calls run at once: what a call costs when it fails is known only
  * once it did, and by then every call beside it has started (SEC-090).
  *
- * A call with no other before it is never refused here: whether an account may
+ * A call with no other before it is refused here for the free plan's share only: whether an account may
  * start at all is asked by its caller (`requireCredits`, `spendBlock`).
+ *
+ * A free account's call then also holds a part of what all free accounts may
+ * spend in a day (`holdFreePlanShare`), since many accounts can start one each
+ * (SEC-135).
  *
  * The line is a Redis sorted set per account, shared by the app and the
  * worker, and fails open like the day counters: with no Redis the calls run,
@@ -18,7 +22,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { getBalance } from '#lib/server/billing/credits.ts';
+import { getBalance, holdFreePlanShare } from '#lib/server/billing/credits.ts';
 import { failOpen } from '#lib/server/queue/redis-fail-open.ts';
 import { isBackgroundWork } from './background-work';
 
@@ -53,9 +57,12 @@ return redis.call('ZRANK', KEYS[1], ARGV[1])`;
 const TOO_MANY_AT_ONCE =
 	'Too much is running at once for the credits you have left. Wait for it to finish and try again.';
 
+const FREE_PLAN_BUSY =
+	'The free plan is very busy right now. Wait a minute and try again. Your credits are untouched.';
+
 export class CreditHoldError extends Error {
-	constructor() {
-		super(TOO_MANY_AT_ONCE);
+	constructor(message = TOO_MANY_AT_ONCE) {
+		super(message);
 		this.name = 'CreditHoldError';
 	}
 }
@@ -77,7 +84,13 @@ export async function withCreditHold<T>(userId: string | null, call: () => Promi
 
 	try {
 		if (ahead) await waitForCredits(userId, key, id, ahead);
-		return await call();
+		const release = await holdFreePlanShare(userId);
+		if (!release) throw new CreditHoldError(FREE_PLAN_BUSY);
+		try {
+			return await call();
+		} finally {
+			await release();
+		}
 	} finally {
 		await failOpen('[Credit hold] remove', 'leaving it to expire', (client) =>
 			client.zrem(key, id)

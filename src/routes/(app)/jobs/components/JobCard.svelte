@@ -275,9 +275,9 @@
 						{#if foundForYou}
 							<span
 								class="rounded-full bg-[var(--dash-primary)]/10 px-2 py-0.5 text-[var(--dash-primary)]"
-								title="Picked from company career sites because it fits your title, skills and preferences. The Profile score says how well your profile shows you fit it."
+								title="Found on a career site or remote job board, because it fits your title, skills and preferences. The Profile score says how well your profile shows you fit it."
 							>
-								Fits your search
+								Found for you
 							</span>
 						{/if}
 					</div>

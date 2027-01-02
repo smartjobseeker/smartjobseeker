@@ -2,6 +2,7 @@
  * The guide as its pages render it: a link to a part of a page lands there.
  */
 import { describe, expect, it } from 'vitest';
+import { sectionMarkdown, withJobPicks } from '#lib/guide/sections.ts';
 import { guideSections, headingId, renderGuideHtml } from '#lib/guide/index.ts';
 
 describe('renderGuideHtml', () => {
@@ -45,5 +46,23 @@ describe('links between guide pages', () => {
 
 	it('names headings the way headingId does', () => {
 		expect(headingId('Fair-use limits')).toBe('fair-use-limits');
+	});
+});
+
+describe('the parts for a server that finds jobs by itself', () => {
+	const supportEmail = null;
+
+	it.each([true, false])('leave no mark on any page (picks on: %s)', (jobPicks) => {
+		for (const { slug, markdown } of guideSections) {
+			expect(sectionMarkdown(slug, markdown, { supportEmail, jobPicks }), slug).not.toContain(
+				'<!--'
+			);
+		}
+	});
+
+	it('are the only thing that goes', () => {
+		const md = '# A\n\n<!-- job-picks -->\n\n## B\n\nb\n\n<!-- /job-picks -->\n\n## C\n';
+		expect(withJobPicks(md, true)).toBe('# A\n\n## B\n\nb\n\n## C\n');
+		expect(withJobPicks(md, false)).toBe('# A\n\n## C\n');
 	});
 });

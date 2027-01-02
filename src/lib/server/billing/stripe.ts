@@ -14,10 +14,6 @@ export function getStripeWebhookSecret(): string {
 	return '';
 }
 
-export function getStripePublishableKey(): string {
-	return '';
-}
-
 export function isStripeConfigured(): boolean {
 	return false;
 }

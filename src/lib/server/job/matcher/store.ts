@@ -5,7 +5,7 @@ import { and, dbDirect as db, eq } from '#lib/server/db/index.ts';
 import { job_match_history, job_matches } from '#lib/server/db/schema.ts';
 import { refreshPayFitQuietly } from '#lib/server/salary/pay-fit-store.ts';
 import { judgeAvoidedWorkQuietly } from '#lib/server/job/avoid-work-store.ts';
-import type { Jobs as jobs } from '#lib/server/db/schema.ts';
+import type { ImportSource, Jobs as jobs } from '#lib/server/db/schema.ts';
 import { type MatchResult, toDateOrNull } from './config.js';
 
 /**
@@ -45,6 +45,17 @@ export async function readStoredMatch(profileId: number, jobId: number) {
 		where: and(eq(job_matches.profile_id, profileId), eq(job_matches.job_id, jobId)),
 		columns: { score: true, skip_reason: true, rescore_requested_at: true }
 	});
+}
+
+/**
+ * Whether the house pays for this scoring: the first one of a job it found for
+ * the profile itself. The match queue hears it from whoever adds the job
+ * (`houseCharge`). The loop asks here, because fifty jobs come in faster than the
+ * queue scores them and it gets to some of them first. A re-score is charged as
+ * any other.
+ */
+export function housePays(source: ImportSource | null, stored: object | undefined): boolean {
+	return source === 'corpus' && !stored;
 }
 
 /**

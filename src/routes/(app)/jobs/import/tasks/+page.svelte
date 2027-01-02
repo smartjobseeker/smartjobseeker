@@ -27,6 +27,7 @@
 	import { connectedSharedDevices } from './shared-devices.ts';
 	import SearchTaskCounts from '../../../components/SearchTaskCounts.svelte';
 	import { signsInFirst } from '#lib/import-tasks/sign-in.ts';
+	import DailyPicksRow from '../components/DailyPicksRow.svelte';
 	import StartAdded from '../components/StartAdded.svelte';
 	import SimplifiedAddTaskForm from '../components/SimplifiedAddTaskForm.svelte';
 	import ImportTaskBlockerBadge from '../components/ImportTaskBlockerBadge.svelte';
@@ -424,6 +425,10 @@
 		/>
 	{/if}
 
+	{#if !showAddForm && !filter && data.dailyPicks}
+		<DailyPicksRow picks={data.dailyPicks} profileId={data.profileId} ago={formatRelativeTime} />
+	{/if}
+
 	<!-- Job Searches List -->
 	{#if searchTasks.length === 0 && !showAddForm}
 		<div
@@ -432,7 +437,9 @@
 			<div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--dash-bg)]">
 				<FontAwesomeIcon icon={faSearch} class="h-8 w-8 text-[var(--dash-text-muted)]" />
 			</div>
-			<h3 class="mb-2 text-lg font-medium text-[var(--dash-text)]">No search tasks yet</h3>
+			<h3 class="mb-2 text-lg font-medium text-[var(--dash-text)]">
+				{data.dailyPicks ? 'Search other job boards too' : 'No search tasks yet'}
+			</h3>
 			<p class="mb-6 max-w-sm text-center text-[var(--dash-text-secondary)]">
 				Say what you're looking for, and pick the job boards to search.
 			</p>

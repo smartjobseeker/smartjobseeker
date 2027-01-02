@@ -1,10 +1,10 @@
-import { deserialize } from '$app/forms';
+import { deserialize, type ActionResult } from '$app/forms';
 import { refreshAll } from '$app/navigation';
 import type { DeleteScope, TurnLabels } from '#lib/server/ai-chat/entity-versions.ts';
 import type { VersionMark } from '#lib/texts/text-marks.ts';
 import { type AssistantRequest, assistantRequest } from '#lib/texts/assistant-requests.ts';
 import { askAssistant, openAssistant } from './agent-chat-state.svelte';
-import { saveProblem } from './form-answer';
+import { answerInPlace, saveProblem } from './form-answer';
 
 /**
  * What the page of a text gives its timeline (ConversationTimeline): saving,
@@ -220,11 +220,9 @@ export function turnLabels(noun: string): TurnLabels {
 /**
  * `use:enhance` for a form beside the timeline, such as a title: the saved value
  * shows at once. Not reset, which would empty the fields: they are bound, and
- * a save that changed nothing brings no new values to fill them with.
+ * a save that changed nothing brings no new values to fill them with. The focus
+ * stays in the text, which is often typed in again by the time this answers.
  */
 export function refreshAfterSave() {
-	return async ({ update }: { update: (options?: { reset?: boolean }) => Promise<void> }) => {
-		await update({ reset: false });
-		await refreshAll();
-	};
+	return ({ result }: { result: ActionResult }) => answerInPlace(result);
 }

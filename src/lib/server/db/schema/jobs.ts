@@ -72,11 +72,12 @@ export const match_config = pgTable(
 		below_ask_tolerance_pct: integer().default(10).notNull(),
 		/**
 		 * Corpus picks (planning/CORPUS-MATCHING.md): each night the worker picks
-		 * up to `corpus_picks_per_day` career-site postings for this profile and
+		 * up to ten career-site postings for this profile and
 		 * imports them as `job_importers.source = 'corpus'`. Off stops the nightly
 		 * run and leaves the jobs found so far.
 		 */
 		corpus_picks_enabled: boolean().default(true).notNull(),
+		/** Not read since 2027-01-02: the number is the same for everyone. */
 		corpus_picks_per_day: integer().default(10).notNull(),
 		/**
 		 * Remote jobs fenced to other countries count as within reach ("Remote
@@ -100,7 +101,15 @@ export const match_config = pgTable(
 		 */
 		corpus_fingerprint: text(),
 		corpus_checked_at: timestamp({ withTimezone: true, mode: 'date' }),
-		corpus_rerun_at: timestamp({ withTimezone: true, mode: 'date' })
+		corpus_rerun_at: timestamp({ withTimezone: true, mode: 'date' }),
+		/**
+		 * The other titles this person's work is advertised under, which the picks
+		 * search for besides the profile's own (the `suggest_job_titles` prompt, in
+		 * cloud `corpus-match/titles.ts`). `from` is a hash of what the model was
+		 * told, so that it is asked again once that has changed. Null before the
+		 * first search.
+		 */
+		corpus_titles: jsonb().$type<{ from: string; titles: string[] }>()
 	},
 	(table) => [
 		index('match_config_profile_id_idx').on(table.profile_id),

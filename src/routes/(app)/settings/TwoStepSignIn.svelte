@@ -215,7 +215,7 @@
 		/>
 		<div class="space-y-1">
 			<p class="text-sm font-medium text-[var(--dash-text)]">
-				Two-step sign-in
+				Two-step sign-in (2FA)
 				{#if enabled}
 					<span
 						class="ml-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
@@ -226,9 +226,14 @@
 					</span>
 				{/if}
 			</p>
-			<p class="max-w-2xl text-sm text-[var(--dash-text-muted)]">
-				Protects your account if someone gets hold of your password. When you sign in, you also
-				enter a six-digit code from an app on your phone, like Google Authenticator.
+			<p class="max-w-2xl text-sm text-[var(--dash-text)]">
+				{#if enabled}
+					After your password, you also enter a code from your authenticator app, which changes
+					every 30 seconds. So nobody can sign in with your password alone.
+				{:else}
+					Protect your account with an extra check when you sign in: a code from an authenticator
+					app on your phone, like Google Authenticator or Aegis.
+				{/if}
 			</p>
 		</div>
 	</div>

@@ -4,7 +4,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faCompass, faTimes } from '@fortawesome/free-solid-svg-icons';
+	import { faChevronRight, faCompass, faTimes } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../components/Card.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import SectionHeader from '../components/SectionHeader.svelte';
@@ -40,8 +40,15 @@
 
 	const existing = new Set(loaded.skills.map((s) => s.toLowerCase()));
 	const skillCount = $derived(loaded.skills.length + newSkills.length);
+	// A CV brings more than enough; then adding one is an extra, not a question.
+	const asksSkills = loaded.skills.length < loaded.suggestedSkills;
 	const placeOnSite = $derived(workLocation.some((w) => w !== 'Remote'));
-	const ready = $derived(title.trim().length > 0 && workLocation.length > 0 && jobTypes.length > 0);
+	const ready = $derived(
+		title.trim().length > 0 &&
+			workLocation.length > 0 &&
+			jobTypes.length > 0 &&
+			(skillCount > 0 || skillInput.trim().length > 0)
+	);
 
 	function toggle(list: string[], value: string): string[] {
 		return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -72,6 +79,70 @@
 		'flex items-center gap-1 rounded-lg bg-[var(--dash-bg)] py-1 pr-1 pl-3 text-sm text-[var(--dash-text)]';
 </script>
 
+{#snippet choices(options: string[], picked: string[], onPick: (option: string) => void)}
+	<div class="mt-2 flex flex-wrap gap-2">
+		{#each options as option (option)}
+			<label
+				class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm text-[var(--dash-text)] transition-colors {picked.includes(
+					option
+				)
+					? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10'
+					: 'border-[var(--dash-border)] hover:border-[var(--dash-primary)]'}"
+			>
+				<input type="checkbox" checked={picked.includes(option)} onchange={() => onPick(option)} />
+				{option}
+			</label>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet skillsField()}
+	<span class="font-medium text-[var(--dash-text)]">Skills</span>
+	<span class="mt-1 block text-sm text-[var(--dash-text-secondary)]">
+		{#if loaded.skills.length}
+			Your profile has {loaded.skills.length}
+			{loaded.skills.length === 1 ? 'skill' : 'skills'}. Add any that are missing.
+		{:else}
+			At least {data.suggestedSkills}, the ones a job posting for this role would ask for.
+		{/if}
+	</span>
+	{#if loaded.skills.length}
+		<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
+			{loaded.skills.slice(0, 12).join(', ')}{loaded.skills.length > 12 ? ', ...' : ''}
+		</p>
+	{/if}
+	{#if newSkills.length}
+		<div class="mt-2 flex flex-wrap gap-2">
+			{#each newSkills as skill (skill)}
+				<span class={chipClass}>
+					{skill}
+					<button
+						type="button"
+						onclick={() => (newSkills = newSkills.filter((s) => s !== skill))}
+						class="p-1 text-[var(--dash-text-secondary)] hover:text-[var(--dash-error)]"
+						aria-label="Remove {skill}"
+					>
+						<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
+					</button>
+				</span>
+			{/each}
+		</div>
+	{/if}
+	<input
+		bind:value={skillInput}
+		onkeydown={onSkillKeydown}
+		onblur={() => addSkills(skillInput)}
+		placeholder="Type a skill and press Enter, or paste a comma-separated list"
+		aria-label="Add a skill"
+		class="mt-2 {inputClass}"
+	/>
+	{#if skillCount > 0 && skillCount < data.suggestedSkills}
+		<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
+			{data.suggestedSkills - skillCount} more would help the first jobs a lot.
+		</p>
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>What are you looking for? - Smart Job Seeker</title>
 </svelte:head>
@@ -96,9 +167,12 @@
 	<SectionHeader title="What are you looking for?" icon={faCompass} />
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		A few answers and we can start finding jobs for you.
-		{#if data.picksOn}
-			Your first picks from company career sites start arriving within about ten minutes of saving.
+		{#if data.picksOn && data.startsWithBatch}
+			A few answers, and the first jobs that fit come in right away.
+		{:else if data.picksOn}
+			A few answers, and jobs that fit come in every night.
+		{:else}
+			A few answers, and the jobs you bring in can be compared with what you want.
 		{/if}
 		You can change all of this later.
 	</p>
@@ -157,102 +231,28 @@
 		</label>
 	</Card>
 
-	<Card padding="responsive">
-		<span class="font-medium text-[var(--dash-text)]">Skills</span>
-		<span class="mt-1 block text-sm text-[var(--dash-text-secondary)]">
-			{#if loaded.skills.length}
-				Your profile has {loaded.skills.length}
-				{loaded.skills.length === 1 ? 'skill' : 'skills'}. Add any that are missing.
-			{:else}
-				At least {data.suggestedSkills}, the ones a job posting for this role would ask for.
-			{/if}
-		</span>
-		{#if loaded.skills.length}
-			<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
-				{loaded.skills.slice(0, 12).join(', ')}{loaded.skills.length > 12 ? ', ...' : ''}
-			</p>
-		{/if}
-		{#if newSkills.length}
-			<div class="mt-2 flex flex-wrap gap-2">
-				{#each newSkills as skill (skill)}
-					<span class={chipClass}>
-						{skill}
-						<button
-							type="button"
-							onclick={() => (newSkills = newSkills.filter((s) => s !== skill))}
-							class="p-1 text-[var(--dash-text-secondary)] hover:text-[var(--dash-error)]"
-							aria-label="Remove {skill}"
-						>
-							<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
-						</button>
-					</span>
-				{/each}
-			</div>
-		{/if}
-		<input
-			bind:value={skillInput}
-			onkeydown={onSkillKeydown}
-			onblur={() => addSkills(skillInput)}
-			placeholder="Type a skill and press Enter, or paste a comma-separated list"
-			aria-label="Add a skill"
-			class="mt-2 {inputClass}"
-		/>
-		{#if skillCount > 0 && skillCount < data.suggestedSkills}
-			<p class="mt-2 text-sm text-[var(--dash-text-muted)]">
-				{data.suggestedSkills - skillCount} more would help the first picks a lot.
-			</p>
-		{/if}
-	</Card>
+	{#if asksSkills}
+		<Card padding="responsive">{@render skillsField()}</Card>
+	{/if}
 
 	<Card padding="responsive">
 		<span class="font-medium text-[var(--dash-text)]">How do you want to work?</span>
-		<div class="mt-2 flex flex-wrap gap-4">
-			{#each data.options.workLocation as option (option)}
-				<label class="flex items-center gap-2 text-sm text-[var(--dash-text)]">
-					<input
-						type="checkbox"
-						checked={workLocation.includes(option)}
-						onchange={() => (workLocation = toggle(workLocation, option))}
-					/>
-					{option}
-				</label>
-			{/each}
-		</div>
+		{@render choices(
+			data.options.workLocation,
+			workLocation,
+			(option) => (workLocation = toggle(workLocation, option))
+		)}
 
-		<span class="mt-4 block font-medium text-[var(--dash-text)]">Job types</span>
-		<div class="mt-2 flex flex-wrap gap-4">
-			{#each data.options.jobTypes as option (option)}
-				<label class="flex items-center gap-2 text-sm text-[var(--dash-text)]">
-					<input
-						type="checkbox"
-						checked={jobTypes.includes(option)}
-						onchange={() => (jobTypes = toggle(jobTypes, option))}
-					/>
-					{option}
-				</label>
-			{/each}
-		</div>
+		<span class="mt-5 block font-medium text-[var(--dash-text)]">What kind of contract?</span>
+		{@render choices(
+			data.options.jobTypes,
+			jobTypes,
+			(option) => (jobTypes = toggle(jobTypes, option))
+		)}
 
-		<span class="mt-4 block font-medium text-[var(--dash-text)]">Level</span>
-		<span class="mt-1 block text-sm text-[var(--dash-text-secondary)]">
-			Optional. Leave it empty to see every level.
-		</span>
-		<div class="mt-2 flex flex-wrap gap-4">
-			{#each data.options.experienceLevels as option (option)}
-				<label class="flex items-center gap-2 text-sm text-[var(--dash-text)]">
-					<input
-						type="checkbox"
-						checked={levels.includes(option)}
-						onchange={() => (levels = toggle(levels, option))}
-					/>
-					{option}
-				</label>
-			{/each}
-		</div>
-	</Card>
-
-	<Card padding="responsive">
-		<label for="start-place" class="font-medium text-[var(--dash-text)]">Where do you live?</label>
+		<label for="start-place" class="mt-5 block font-medium text-[var(--dash-text)]">
+			Where do you live?
+		</label>
 		<span class="mt-1 mb-2 block text-sm text-[var(--dash-text-secondary)]">
 			Your city. Remote jobs are matched to its country.
 		</span>
@@ -262,33 +262,62 @@
 			onpick={onPlacePicked}
 			placeholder="e.g. Lisbon"
 		/>
+	</Card>
 
-		{#if placeOnSite}
-			<span class="mt-4 block font-medium text-[var(--dash-text)]">Other places to work</span>
-			<span class="mt-1 mb-2 block text-sm text-[var(--dash-text-secondary)]">
-				Optional, for hybrid and on-site jobs outside where you live: a city, a country or a region
-				such as Europe.
-			</span>
-			{#if locations.length}
-				<div class="mb-2 flex flex-wrap gap-2">
-					{#each locations as text (text)}
-						<span class={chipClass}>
-							{text}
-							<button
-								type="button"
-								onclick={() => (locations = locations.filter((l) => l !== text))}
-								class="p-1 text-[var(--dash-text-secondary)] hover:text-[var(--dash-error)]"
-								aria-label="Remove {text}"
-							>
-								<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
-							</button>
-						</span>
-					{/each}
+	<details class="group">
+		<summary
+			class="flex w-fit cursor-pointer list-none items-center gap-2 text-sm text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
+		>
+			<FontAwesomeIcon
+				icon={faChevronRight}
+				class="h-3 w-3 transition-transform group-open:rotate-90"
+			/>
+			More options: level{placeOnSite ? ', other places' : ''}{asksSkills ? '' : ', skills'}
+		</summary>
+		<Card padding="responsive" class="mt-3 space-y-5">
+			<div>
+				<span class="font-medium text-[var(--dash-text)]">Level</span>
+				<span class="mt-1 block text-sm text-[var(--dash-text-secondary)]">
+					Leave it empty to see every level.
+				</span>
+				{@render choices(
+					data.options.experienceLevels,
+					levels,
+					(option) => (levels = toggle(levels, option))
+				)}
+			</div>
+
+			{#if placeOnSite}
+				<div>
+					<span class="font-medium text-[var(--dash-text)]">Other places to work</span>
+					<span class="mt-1 mb-2 block text-sm text-[var(--dash-text-secondary)]">
+						For hybrid and on-site jobs outside where you live: a city, a country or a region such
+						as Europe.
+					</span>
+					{#if locations.length}
+						<div class="mb-2 flex flex-wrap gap-2">
+							{#each locations as text (text)}
+								<span class={chipClass}>
+									{text}
+									<button
+										type="button"
+										onclick={() => (locations = locations.filter((l) => l !== text))}
+										class="p-1 text-[var(--dash-text-secondary)] hover:text-[var(--dash-error)]"
+										aria-label="Remove {text}"
+									>
+										<FontAwesomeIcon icon={faTimes} class="h-3 w-3" />
+									</button>
+								</span>
+							{/each}
+						</div>
+					{/if}
+					<PlacePicker multiple bind:places placeholder="Add a city, country or region" />
 				</div>
 			{/if}
-			<PlacePicker multiple bind:places placeholder="Add a city, country or region" />
-		{/if}
-	</Card>
+
+			{#if !asksSkills}<div>{@render skillsField()}</div>{/if}
+		</Card>
+	</details>
 
 	{#if form?.error}
 		<p class="text-sm text-[var(--dash-error)]">{form.error}</p>
@@ -307,7 +336,7 @@
 			class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
 		>
 			{#if saving}<Spinner />{/if}
-			Start finding jobs
+			{data.picksOn && data.startsWithBatch ? 'Show me jobs' : 'Save'}
 		</button>
 	</div>
 </form>

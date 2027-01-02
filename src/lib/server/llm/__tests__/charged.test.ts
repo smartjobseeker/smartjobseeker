@@ -2,8 +2,8 @@
  * generateChatCompletionCharged: the model call, and its tokens charged to the
  * user it was made for.
  *
- * The model and the ledger are mocks; the credit arithmetic and the pricing
- * are the real ones.
+ * The model, the ledger and the credit arithmetic are mocks; the pricing is the
+ * real one.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -19,8 +19,12 @@ vi.mock('../langchain.js', async (importOriginal) => ({
 	generateChatCompletionTracked: mockTracked
 }));
 
+// What a call costs is cloud's (tokens-to-cost.test.ts there); this pins what it is
+// worked out from.
+const mockCost = vi.hoisted(() => vi.fn(() => 12.5));
 vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/billing/credits.ts')>()),
+	tokensToCost: mockCost,
 	chargeCredits: mockCharge
 }));
 
@@ -57,8 +61,8 @@ describe('generateChatCompletionCharged', () => {
 		expect(mockCharge).toHaveBeenCalledTimes(1);
 		const [userId, credits, operation, description, metadata] = mockCharge.mock.calls[0];
 		expect(userId).toBe('user-1');
-		// 15,000 tokens at 1 credit per 10,000, rounded up.
-		expect(credits).toBe(2);
+		expect(mockCost).toHaveBeenCalledWith(usage, 'gemini', 'gemini-2.5-pro');
+		expect(credits).toBe(12.5);
 		expect(operation).toBe('ai_generation');
 		expect(description).toBe('translate_fields (15000 tokens)');
 		expect(metadata).toMatchObject({

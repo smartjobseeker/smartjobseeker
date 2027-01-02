@@ -16,7 +16,6 @@ const mockProfileFindFirst = vi.fn();
 const mockGetSelectedProfileId = vi.fn();
 const mockRetagVersionSlug = vi.fn();
 const mockGenerateVersionPdfs = vi.fn();
-const mockChargeCredits = vi.fn();
 
 /** Every `update(table).set(values)` the action performs, in order. */
 const updates: { table: unknown; values: Record<string, unknown> }[] = [];
@@ -125,12 +124,8 @@ vi.mock('#lib/server/profile/version-tags.ts', () => ({
 	versionDeleteImpact: vi.fn().mockResolvedValue(null)
 }));
 
-vi.mock('#lib/server/billing/credits.ts', () => ({
-	chargeCredits: (...a: unknown[]) => mockChargeCredits(...a),
-	getBalance: async () => ({ available: credits }),
-	outOfCreditsMessage: () => 'No credits left.'
-}));
-let credits = 10;
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({ pdfLimit: async () => limited }));
+let limited: string | null = null;
 vi.mock('#lib/resume-contact-fields.ts', async (original) => ({
 	...(await original<typeof import('#lib/resume-contact-fields.ts')>()),
 	buildToggles: vi.fn(() => [])
@@ -169,7 +164,7 @@ describe('library version editor', () => {
 		});
 		mockRetagVersionSlug.mockResolvedValue(0);
 		mockGenerateVersionPdfs.mockResolvedValue(true);
-		credits = 10;
+		limited = null;
 		mockAnonymity.mockReset().mockResolvedValue(new Map());
 		mockStoredPdfs.mockResolvedValue([]);
 		mockRemoveStoredPdfs.mockResolvedValue(undefined);
@@ -253,33 +248,27 @@ describe('library version editor', () => {
 		});
 	});
 
-	describe('the credit for the PDFs a save makes', () => {
+	describe('the PDFs a save makes', () => {
 		const save = () => actions.update(createEvent({ slug: 'frontend', name: 'Frontend' }));
 
-		it('is charged once they are made', async () => {
-			await save();
-			await vi.waitFor(() => expect(mockChargeCredits).toHaveBeenCalledOnce());
-			expect(mockChargeCredits.mock.calls[0].slice(0, 3)).toEqual(['user-1', 1, 'pdf_export']);
-			expect(mockChargeCredits.mock.invocationCallOrder[0]).toBeGreaterThan(
-				mockGenerateVersionPdfs.mock.invocationCallOrder[0]
-			);
+		it('are the plain pair of this version', async () => {
+			expect(await save()).toEqual({ success: true, pdfsNotMade: null });
+			expect(mockGenerateVersionPdfs).toHaveBeenCalledExactlyOnceWith(12, 'frontend');
 		});
 
-		it('is not charged when they fail, and the save stands', async () => {
+		it('can fail, and the save stands', async () => {
 			const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 			mockGenerateVersionPdfs.mockRejectedValue(new Error('no browser'));
 			expect(await save()).toEqual({ success: true, pdfsNotMade: null });
 			await vi.waitFor(() => expect(logged).toHaveBeenCalled());
-			expect(mockChargeCredits).not.toHaveBeenCalled();
 		});
 
-		it('when there is none: the save stands, and says the PDFs were not made', async () => {
-			credits = 0;
-			expect(await save()).toEqual({ success: true, pdfsNotMade: 'No credits left.' });
+		it('are not made past the limit: the save stands, and says so', async () => {
+			limited = 'A lot of PDFs.';
+			expect(await save()).toEqual({ success: true, pdfsNotMade: 'A lot of PDFs.' });
 			await vi.waitFor(() => expect(mockPrintAgain).toHaveBeenCalled());
 			expect(updates.some((u) => tableOf(u) === 'profile_versions')).toBe(true);
 			expect(mockGenerateVersionPdfs).not.toHaveBeenCalled();
-			expect(mockChargeCredits).not.toHaveBeenCalled();
 		});
 	});
 
@@ -341,7 +330,7 @@ describe('library version editor', () => {
 		});
 
 		it('makes the ones under its old slug again under the new one', async () => {
-			credits = 0;
+			limited = 'A lot of PDFs.';
 			anonymity(false, true, 'old-name');
 			const old = { ...styled, slug: 'old-name' };
 			mockStoredPdfs.mockResolvedValue([{ ...plain, slug: 'old-name' }, old, child]);
@@ -352,15 +341,14 @@ describe('library version editor', () => {
 			);
 		});
 
-		it('does all of it without a credit', async () => {
-			credits = 0;
+		it('does all of it past the limit', async () => {
+			limited = 'A lot of PDFs.';
 			anonymity(false, true);
 			expect(await save()).toEqual({ success: true, pdfsNotMade: null });
 			expect(mockRemoveStoredPdfs.mock.calls[0][1]).toContain('frontend');
 			await vi.waitFor(() =>
 				expect(mockPrintAgain).toHaveBeenCalledWith(12, [plain, styled, child])
 			);
-			expect(mockChargeCredits).not.toHaveBeenCalled();
 		});
 
 		it('makes the others when the plain pair fails', async () => {
@@ -381,7 +369,7 @@ describe('library version editor', () => {
 		});
 
 		it('takes down the ones that show a detail it hides now, and makes them again', async () => {
-			credits = 0;
+			limited = 'A lot of PDFs.';
 			anonymity(false, false, 'frontend', ['hide:phone']);
 			await save();
 			expect(mockRemoveStoredPdfs.mock.calls[0][1]).toEqual(

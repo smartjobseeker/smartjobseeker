@@ -55,7 +55,7 @@ vi.mock('#lib/server/db/schema.ts', () => ({
 }));
 
 vi.mock('#lib/server/billing/plans.ts', () => ({
-	PLAN_LIMITS: { explorer: {}, seeker: {}, hunter: {}, contractor: {} }
+	PLAN_LIMITS: { free: {}, plus: {} }
 }));
 
 const mockEnsureAcceptedContact = vi.fn().mockResolvedValue(undefined);
@@ -100,8 +100,8 @@ beforeEach(() => {
 });
 
 describe('parseInviteGrants', () => {
-	it('treats explorer as no plan grant', async () => {
-		const res = await parseInviteGrants(form([['plan', 'explorer']]), 'admin');
+	it('treats the free plan as no plan grant', async () => {
+		const res = await parseInviteGrants(form([['plan', 'free']]), 'admin');
 		expect(res).toEqual({ grants: { inviterId: 'admin' } });
 	});
 
@@ -111,14 +111,14 @@ describe('parseInviteGrants', () => {
 	});
 
 	it('defaults the duration when none is given', async () => {
-		const res = await parseInviteGrants(form([['plan', 'seeker']]), 'admin');
-		expect(res).toMatchObject({ grants: { plan: 'seeker', planMonths: 12 } });
+		const res = await parseInviteGrants(form([['plan', 'plus']]), 'admin');
+		expect(res).toMatchObject({ grants: { plan: 'plus', planMonths: 12 } });
 	});
 
 	it('rejects an out-of-range duration', async () => {
 		const res = await parseInviteGrants(
 			form([
-				['plan', 'seeker'],
+				['plan', 'plus'],
 				['plan_months', '0']
 			]),
 			'admin'
@@ -165,13 +165,13 @@ describe('grantsFromInvitePayload', () => {
 	it('reads plan, duration, inviter and devices', () => {
 		const grants = grantsFromInvitePayload({
 			inviterId: 'admin',
-			plan: 'hunter',
+			plan: 'plus',
 			planMonths: 6,
 			deviceIds: [3, 7]
 		});
 		expect(grants).toEqual({
 			inviterId: 'admin',
-			plan: 'hunter',
+			plan: 'plus',
 			planMonths: 6,
 			deviceIds: [3, 7]
 		});
@@ -188,7 +188,7 @@ describe('applyInviteGrants', () => {
 
 	it('writes an admin-granted subscription ending planMonths out', async () => {
 		const warnings = await applyInviteGrants('bob', {
-			plan: 'seeker',
+			plan: 'plus',
 			planMonths: 3
 		});
 
@@ -196,7 +196,7 @@ describe('applyInviteGrants', () => {
 		const row = mockInsertValues.mock.calls[0][0];
 		expect(row).toMatchObject({
 			user_id: 'bob',
-			plan: 'seeker',
+			plan: 'plus',
 			status: 'active',
 			stripe_price_id: 'admin_grant'
 		});
@@ -208,7 +208,7 @@ describe('applyInviteGrants', () => {
 	it('leaves an existing subscription alone and warns', async () => {
 		mockSubscriptionsFindFirst.mockResolvedValue({ id: 1 });
 
-		const warnings = await applyInviteGrants('bob', { plan: 'seeker' });
+		const warnings = await applyInviteGrants('bob', { plan: 'plus' });
 
 		expect(mockInsertFn).not.toHaveBeenCalled();
 		expect(warnings).toHaveLength(1);

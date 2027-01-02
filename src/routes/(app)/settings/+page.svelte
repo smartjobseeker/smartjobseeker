@@ -57,7 +57,7 @@
 		timeFormat: data.timeFormatRaw
 	}));
 	let timezone = $state(loadedDisplay.timezone);
-	// Time format: null = auto, "12h", "24h"
+	// Time format: null = the timezone's own, "12h", "24h"
 	let timeFormat = $state<string | null>(loadedDisplay.timeFormat);
 
 	const displayField = autoSaveField<DisplaySettings>({
@@ -96,9 +96,20 @@
 	// Resolved format for display (never null)
 	const resolvedFormat = $derived(resolveTimeFormat(timeFormat, timezone));
 
-	const autoLabel = $derived(
-		`Auto (${defaultTimeFormat(timezone) === '12h' ? '12-hour' : '24-hour'})`
-	);
+	const TIME_FORMATS = [
+		{ value: '12h', label: '12-hour' },
+		{ value: '24h', label: '24-hour' }
+	] as const;
+
+	// The timezone's own format is kept as null, so another timezone brings its
+	// own. One picked against the timezone stays.
+	function pickTimeFormat(format: '12h' | '24h') {
+		timeFormat = format === defaultTimeFormat(timezone) ? null : format;
+	}
+	function pickTimezone(next: string) {
+		if (timezone) pickTimeFormat(resolvedFormat);
+		timezone = next;
+	}
 
 	// Live clock for selected timezone
 	let currentTime = $state('');
@@ -205,10 +216,14 @@
 </script>
 
 <svelte:head>
-	<title>Account Settings - Smart Job Seeker</title>
+	<title>Account - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="space-y-6" use:armOn={displayField.arm}>
+	<!-- Here and not beside the page's title, where it read as being about the
+	     other tabs too. -->
+	<p class="text-sm text-[var(--dash-text-muted)]">These settings apply to all your profiles.</p>
+
 	{#if data.emailChange}
 		<Card padding="lg">
 			<!-- A plain form: the page loads again afterwards, with the new address. -->
@@ -502,7 +517,7 @@
 					</label>
 					<select
 						id="account-timezone"
-						bind:value={timezone}
+						bind:value={() => timezone, pickTimezone}
 						class="w-full max-w-xs rounded-md border border-[var(--dash-border-input)] bg-[var(--dash-card)] px-3 py-2 text-sm text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:outline-none"
 						style="--tw-ring-color: var(--dash-primary);"
 					>
@@ -523,9 +538,6 @@
 							Current time: <span class="font-medium">{currentTime}</span>
 						</p>
 					{/if}
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Used to time your matches by email. Applies to all your profiles.
-					</p>
 				</div>
 
 				<div>
@@ -540,38 +552,20 @@
 						aria-labelledby="time-format-label"
 						class="inline-flex overflow-hidden rounded-lg border border-[var(--dash-border-input)]"
 					>
-						<button
-							type="button"
-							onclick={() => (timeFormat = null)}
-							class="px-3 py-1.5 text-sm transition-colors {timeFormat === null
-								? 'bg-[var(--dash-primary)] text-white'
-								: 'bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
-						>
-							{autoLabel}
-						</button>
-						<button
-							type="button"
-							onclick={() => (timeFormat = '12h')}
-							class="border-x border-[var(--dash-border-input)] px-3 py-1.5 text-sm transition-colors {timeFormat ===
-							'12h'
-								? 'bg-[var(--dash-primary)] text-white'
-								: 'bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
-						>
-							12-hour
-						</button>
-						<button
-							type="button"
-							onclick={() => (timeFormat = '24h')}
-							class="px-3 py-1.5 text-sm transition-colors {timeFormat === '24h'
-								? 'bg-[var(--dash-primary)] text-white'
-								: 'bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
-						>
-							24-hour
-						</button>
+						{#each TIME_FORMATS as format (format.value)}
+							<button
+								type="button"
+								onclick={() => pickTimeFormat(format.value)}
+								aria-pressed={resolvedFormat === format.value}
+								class="border-[var(--dash-border-input)] px-3 py-1.5 text-sm transition-colors not-first:border-l {resolvedFormat ===
+								format.value
+									? 'bg-[var(--dash-primary)] text-white'
+									: 'bg-[var(--dash-card)] text-[var(--dash-text)] hover:bg-[var(--dash-bg-hover)]'}"
+							>
+								{format.label}
+							</button>
+						{/each}
 					</div>
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Controls how times are displayed across the app.
-					</p>
 				</div>
 
 				{#if !timezone}

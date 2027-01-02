@@ -221,17 +221,17 @@ let namesToCodes: Map<string, string> | null = null;
 
 function languageNames(): Map<string, string> {
 	if (namesToCodes) return namesToCodes;
-	const map = new Map<string, string>();
-	const english = new Intl.DisplayNames(['en'], { type: 'language' });
-	for (const code of LANGUAGE_CODES) {
-		map.set(code, code);
-		const names = [english.of(code)];
-		try {
-			names.push(new Intl.DisplayNames([code], { type: 'language' }).of(code));
-		} catch {
-			// A runtime without that locale's data names it in English only.
+	const map = new Map<string, string>(LANGUAGE_CODES.map((code) => [code, code]));
+	// As each of these languages names all of them: a Dutch CV says "Engels".
+	// English first, so that a name two of them share is read as English has it.
+	for (const inLanguage of ['en', ...LANGUAGE_CODES]) {
+		const names = new Intl.DisplayNames([inLanguage], { type: 'language' });
+		// A runtime without that locale's data answers in another one.
+		if (!names.resolvedOptions().locale.startsWith(inLanguage)) continue;
+		for (const code of LANGUAGE_CODES) {
+			const name = names.of(code)?.toLowerCase();
+			if (name && !map.has(name)) map.set(name, code);
 		}
-		for (const name of names) if (name) map.set(name.toLowerCase(), code);
 	}
 	// Names Intl writes differently from how people do.
 	map.set('flemish', 'nl');

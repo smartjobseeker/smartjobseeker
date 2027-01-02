@@ -393,7 +393,6 @@ site can ignore the keywords. Only then ask for a schedule.
 			user.id,
 			tasks.map((task, i) => ({
 				jobs: jobsPerRun(task),
-				isFeed: isFeed(task.job_platform),
 				runNow,
 				intervalHours: asked[i].after?.schedule_interval_hours ?? null
 			}))

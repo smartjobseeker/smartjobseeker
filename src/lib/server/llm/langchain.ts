@@ -4,7 +4,7 @@
  */
 
 import { llmCache } from './cache.js';
-import { assertUnderDailyLimit, DailySpendLimitReached, recordSpend } from './spend-limit.js';
+import { DailySpendLimitReached, holdDailySpend, mostItCosts, recordSpend } from './spend-limit.js';
 import { callName, traceAttempt, traceLlmCall } from './trace';
 import { DEFAULT_TEMPERATURE } from '#lib/server/ai-chat/prompt-templates.ts';
 import { promptRef } from '#lib/server/ai-chat/prompt-registry.ts';
@@ -149,18 +149,14 @@ export async function generateChatCompletionTracked(
 	);
 }
 
+const DEFAULT_MAX_TOKENS = 8192;
+
 async function completeTracked(
 	messages: ChatMessage[],
 	options: ChatCompletionOptions,
 	markCache: (use: 'hit' | 'off') => void
 ): Promise<CompletionResult> {
-	const {
-		model = config.llmModel,
-		maxTokens = 8192,
-		temperature = DEFAULT_TEMPERATURE,
-		structuredOutput,
-		provider
-	} = options;
+	const { model = config.llmModel, maxTokens = DEFAULT_MAX_TOKENS, provider } = options;
 	const tools = boundTools(options);
 
 	// Check cache first (cached = no usage, already billed), unless the caller
@@ -178,12 +174,37 @@ async function completeTracked(
 	}
 
 	// After the cache, since a cached answer costs nothing (llm/spend-limit.ts).
+	let release: () => Promise<void>;
 	try {
-		await assertUnderDailyLimit();
+		const inputChars = JSON.stringify([messages, tools?.definitions]).length;
+		release = await holdDailySpend(
+			mostItCosts(provider || config.llmProvider, model, inputChars, maxTokens)
+		);
 	} catch (error) {
 		if (!(error instanceof DailySpendLimitReached)) throw error;
 		throw new LLMQuotaExceededError(error.message, provider || config.llmProvider, model);
 	}
+	try {
+		return await askProviders(messages, options, tools, cacheKey);
+	} finally {
+		await release();
+	}
+}
+
+/** The call itself, with its retries and its fallback. Each attempt is tallied as it ends. */
+async function askProviders(
+	messages: ChatMessage[],
+	options: ChatCompletionOptions,
+	tools: ReturnType<typeof boundTools>,
+	cacheKey: string | null
+): Promise<CompletionResult> {
+	const {
+		model = config.llmModel,
+		maxTokens = DEFAULT_MAX_TOKENS,
+		temperature = DEFAULT_TEMPERATURE,
+		structuredOutput,
+		provider
+	} = options;
 
 	// Billed and answered nothing, each reported as it happens. Whoever counts them
 	// may end the call there (ChatCompletionOptions.onFailedAttempt).

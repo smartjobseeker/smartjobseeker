@@ -66,7 +66,7 @@
 		const sent = { ...details };
 		const id = data.post.id;
 		const refresh = refreshAfterSave();
-		return async (submit: Parameters<typeof refresh>[0] & { result: { type: string } }) => {
+		return async (submit: Parameters<typeof refresh>[0]) => {
 			await refresh(submit);
 			if (submit.result.type !== 'success' || data.post.id !== id) return;
 			details = followStored({ ...details }, sent, seed());
@@ -95,7 +95,7 @@
 </script>
 
 <svelte:head>
-	<title>{post.title} - Posts - Smart Job Seeker</title>
+	<title>{post.title} - Portfolio Blog - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">

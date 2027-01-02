@@ -135,6 +135,18 @@ describeDb('the job list and the marks on its jobs', () => {
 		expect((await show({})).ids).toContain(4);
 	});
 
+	it('gives an agent the saved jobs, and how many there are beyond its page', async () => {
+		await mark('saved', 2, 4, UNSCORED);
+		await mark('rejected', 1);
+		const { listProfileJobs } = await import('#lib/server/jobs/profile-jobs.ts');
+		const saved = await listProfileJobs(PROFILE, { savedOnly: true });
+		expect(saved.jobs.map((job) => job.id).sort()).toEqual([2, 4, UNSCORED]);
+		expect(saved.total).toBe(3);
+		const page = await listProfileJobs(PROFILE, { savedOnly: true, limit: 1 });
+		expect([page.jobs.length, page.total]).toEqual([1, 3]);
+		expect((await listProfileJobs(PROFILE, { limit: 2 })).total).toBe(6);
+	});
+
 	it('skips no job when some were marked before scrolling on', async () => {
 		expect((await show({}, 0, 3)).ids).toEqual([1, 2, 3]);
 		await mark('rejected', 1, 3);

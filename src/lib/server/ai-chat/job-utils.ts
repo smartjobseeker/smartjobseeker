@@ -261,10 +261,11 @@ async function recordDecision<T>(decision: {
 	/** What the trace shows as the generation's input. */
 	traceInput: unknown;
 	read: (response: SystemOneResponse) => { value: T; recorded: unknown };
-	/** False when the house pays: the row records the tokens, no credits are charged. */
+	/** False when the house pays: no credits are charged, and it counts as ours (`countHouseCall`). */
 	charge?: boolean;
 }): Promise<{ value: T; aiChatId: number }> {
 	const { profileId, promptKey, model, requests } = decision;
+	const onTheHouse = decision.charge === false;
 	const template = promptTemplates[promptKey];
 	const aiChatId = await reserveAiChatId();
 	await db.insert(ai_chats).values({
@@ -331,19 +332,20 @@ async function recordDecision<T>(decision: {
 					: {})
 			})
 			.where(eq(ai_chats.id, aiChatId));
-		if (spent && decision.charge !== false) {
+		if (spent) {
 			// Whether that reached the limit is for the caller's next call to find out.
-			await failedAttemptCounter(
-				await ownerOf(profileId),
-				promptKey
-			)?.({ provider: 'typesafe', model, usage: spent });
+			await failedAttemptCounter(await ownerOf(profileId), promptKey, { onTheHouse })?.({
+				provider: 'typesafe',
+				model,
+				usage: spent
+			});
 		}
 		throw error;
 	}
 
 	const usage = tokensOf(response);
 	const { inputTokens, outputTokens, totalTokens } = usage;
-	const credits = decision.charge === false ? 0 : tokensToCost(usage, 'typesafe', model);
+	const credits = onTheHouse ? 0 : tokensToCost(usage, 'typesafe', model);
 	await db
 		.update(ai_chats)
 		.set({
@@ -357,17 +359,20 @@ async function recordDecision<T>(decision: {
 		})
 		.where(eq(ai_chats.id, aiChatId));
 
-	if (credits > 0) {
-		const owner = await ownerOf(profileId);
-		if (owner) {
-			const { chargeCredits } = await import('#lib/server/billing/credits.ts');
+	const owner = credits > 0 || onTheHouse ? await ownerOf(profileId) : null;
+	if (owner) {
+		const { chargeCredits, countHouseCall } = await import('#lib/server/billing/credits.ts');
+		const providerCostUsd = costOf(inputTokens, outputTokens);
+		if (onTheHouse) {
+			await countHouseCall(owner, providerCostUsd);
+		} else {
 			await chargeCredits(owner, credits, 'ai_generation', `${promptKey} (${totalTokens} tokens)`, {
 				aiChatId,
 				promptKey,
 				tokens: { inputTokens, outputTokens, totalTokens },
 				provider: 'typesafe',
 				model,
-				providerCostUsd: costOf(inputTokens, outputTokens)
+				providerCostUsd
 			});
 		}
 	}

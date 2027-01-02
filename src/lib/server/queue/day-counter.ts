@@ -11,6 +11,7 @@
  * queue/redis.ts: this module is loaded from both SvelteKit and the worker.
  */
 
+import { takeDayRoom, type DayRoom } from './day-room.js';
 import { failOpen } from './redis-fail-open.js';
 
 const KEY_PREFIX = 'day:';
@@ -36,6 +37,24 @@ export async function readDayCounter(name: string, now: Date = new Date()): Prom
 	);
 	const value = raw === null ? 0 : Number(raw);
 	return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Hold room for `cost` under `limit` in today's count for `name`, while the work
+ * that is counted afterwards runs (day-room.ts).
+ */
+export async function holdInDayCounter(
+	name: string,
+	cost: number,
+	limit: number,
+	now: Date = new Date()
+): Promise<DayRoom> {
+	return takeDayRoom({
+		countKey: dayKey(name, now),
+		holdsKey: `${KEY_PREFIX}${name}:running`,
+		limit,
+		cost
+	});
 }
 
 /**

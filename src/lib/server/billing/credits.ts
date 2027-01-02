@@ -6,36 +6,40 @@
  * so that feature endpoints don't need any changes.
  */
 
+import { estimateProviderCostUsd } from './provider-costs';
+import type { PlanId } from './plans';
+
 // ---------------------------------------------------------------------------
 // Cost calculations (pure math — kept in OSS for shared use)
 // ---------------------------------------------------------------------------
 
+/** What a credit is worth in model calls. */
+export const CREDIT_USD = 0.0015;
+
+/** An amount as the database keeps it, to four decimals. */
+export function roundCredits(amount: number): number {
+	return Math.round(amount * 10_000) / 10_000;
+}
+
 /**
- * What a call's tokens cost in credits (1 credit per 10k tokens). Cloud weighs
- * the costlier models and what they write more; the stub charges nothing anyway.
+ * What a call costs in credits: what it costs by the price list. The stub charges
+ * nothing with it, but the amount is kept with the call (`ai_chats.credits_charged`).
+ * Nothing for a model without a price, such as one that runs on your own machine.
  */
 export function tokensToCost(
-	usage: { inputTokens: number; totalTokens: number },
-	_provider?: string,
-	_model?: string
+	usage: { inputTokens: number; totalTokens: number; cachedInputTokens?: number },
+	provider?: string,
+	model?: string
 ): number {
-	return Math.ceil(usage.totalTokens / 10000);
-}
-
-/** Calculate scraping credit cost */
-export interface ScrapeCostParams {
-	jobCount: number;
-	browserTimeSeconds: number;
-	usedAutoLogin: boolean;
-}
-
-export function calculateScrapeCost(params: ScrapeCostParams): number {
-	let cost = 2;
-	cost += params.jobCount;
-	const timeUnits = Math.ceil(params.browserTimeSeconds / 30);
-	cost += timeUnits;
-	if (params.usedAutoLogin) cost += 3;
-	return cost;
+	const written = Math.max(0, usage.totalTokens - usage.inputTokens);
+	const usd = estimateProviderCostUsd(
+		provider ?? '',
+		model ?? '',
+		usage.totalTokens - written,
+		written,
+		usage.cachedInputTokens ?? 0
+	);
+	return roundCredits((usd ?? 0) / CREDIT_USD);
 }
 
 // ---------------------------------------------------------------------------
@@ -43,7 +47,7 @@ export function calculateScrapeCost(params: ScrapeCostParams): number {
 // ---------------------------------------------------------------------------
 
 export interface CreditBalance {
-	plan: string;
+	plan: PlanId;
 	used: number;
 	/** The part of `used` that is the last period's overdraft. */
 	carried: number;
@@ -53,8 +57,13 @@ export interface CreditBalance {
 	extraFull: number;
 	creditsPerEuro: number;
 	available: number;
+	/** What is left, in the two things people do most. Null where usage isn't counted. */
+	enoughFor: EnoughFor | null;
 	period: string;
-	periodEnd: Date;
+	/** Cloud: null for the free plan, whose credits have no month. */
+	periodEnd: Date | null;
+	/** Whether the credits come again at `periodEnd`. */
+	renews: boolean;
 	usedToday: number;
 	/** The most one day may use; 0 means no daily limit. */
 	dailyLimit: number;
@@ -72,6 +81,15 @@ export interface CreditBalance {
 }
 
 export type FailedPause = 'all' | 'background' | null;
+
+/** About how many jobs to import and match, or how many letters: one or the other. */
+export interface EnoughFor {
+	jobs: number;
+	letters: number;
+}
+
+/** The period key of a plan whose credits are given once. */
+export const FREE_PERIOD = 'once';
 
 /**
  * About what matching one job costs, in credits, or null where credits are not
@@ -91,7 +109,7 @@ export async function getBalance(
 	const now = new Date();
 	const periodEnd = new Date(now.getTime() + 30 * 86400000);
 	return {
-		plan: 'explorer',
+		plan: 'free',
 		used: 0,
 		carried: 0,
 		allowance: 999999,
@@ -99,8 +117,10 @@ export async function getBalance(
 		extraFull: 0,
 		creditsPerEuro: 100,
 		available: 999999,
+		enoughFor: null,
 		period: now.toISOString().split('T')[0],
 		periodEnd,
+		renews: true,
 		usedToday: 0,
 		dailyLimit: 0,
 		dayEnd: periodEnd,
@@ -110,9 +130,35 @@ export async function getBalance(
 	};
 }
 
+/**
+ * Hold part of what all free accounts together may spend in a day while a call of
+ * this account runs. Answers how to let go of it, or null when there is no room.
+ * OSS has no such share.
+ */
+export async function holdFreePlanShare(_userId: string): Promise<(() => Promise<void>) | null> {
+	return async () => {};
+}
+
+/**
+ * Cloud counts here what the service paid for an account's own jobs (the first
+ * batch and the daily ones), which the person is not charged. OSS counts nothing.
+ */
+export async function countHouseCall(
+	_userId: string,
+	_costUsd: number | null | undefined
+): Promise<void> {}
+
+/** Whether the service may go on paying for an account's jobs today. Always, in OSS. */
+export async function freePlanHasRoom(
+	_userId: string,
+	_opts: { nightly?: boolean } = {}
+): Promise<boolean> {
+	return true;
+}
+
 /** What to tell someone whose balance has run out. OSS has no limits to name. */
 export function outOfCreditsMessage(_balance: CreditBalance): string {
-	return "You've used up your plan for this month. Add extra usage or upgrade on the Plan & Usage page.";
+	return "You've used up your plan for this month.";
 }
 
 // ---------------------------------------------------------------------------

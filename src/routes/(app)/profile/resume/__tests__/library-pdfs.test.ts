@@ -1,15 +1,13 @@
 /**
- * What the library's PDF buttons cost: one credit, and only for files that were
- * made. A render can fail for reasons that are ours, and used to be paid for.
+ * The library's PDF buttons. PDFs cost nothing, up to a number per account
+ * (`pdfLimit`), and a version is saved whether or not its PDFs can be made.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	generate: vi.fn(),
-	charge: vi.fn(),
 	complete: vi.fn(),
-	available: 10,
-	requireCredits: vi.fn(),
+	limit: vi.fn(),
 	removeNamed: vi.fn(),
 	inTransaction: false
 }));
@@ -51,14 +49,7 @@ vi.mock('#lib/server/profile/versions.ts', () => ({
 	createVersion: async () => ({ id: 7, slug: 'frontend' }),
 	VersionError: class extends Error {}
 }));
-vi.mock('#lib/server/billing/credits.ts', () => ({
-	chargeCredits: mocks.charge,
-	getBalance: async () => ({ available: mocks.available }),
-	outOfCreditsMessage: () => 'No credits left.'
-}));
-vi.mock('#lib/server/billing/require-credits.ts', () => ({
-	requireCredits: mocks.requireCredits
-}));
+vi.mock('#lib/server/middleware/rate-limit.ts', () => ({ pdfLimit: mocks.limit }));
 
 import { actions } from '../+page.server';
 
@@ -76,44 +67,35 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	mocks.generate.mockResolvedValue(true);
-	mocks.available = 10;
+	mocks.limit.mockResolvedValue(null);
 });
 
 describe('generating a version’s PDFs', () => {
 	const generate = () => actions.generateExports(event({ slug: 'frontend' }));
 
-	it('costs a credit once they are made', async () => {
+	it('makes them', async () => {
 		expect(await generate()).toMatchObject({ success: true, generatedSlug: 'frontend' });
-		expect(mocks.charge).toHaveBeenCalledExactlyOnceWith('user-1', 1, 'pdf_export', 'PDF export');
-		expect(mocks.charge.mock.invocationCallOrder[0]).toBeGreaterThan(
-			mocks.generate.mock.invocationCallOrder[0]
-		);
+		expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(12, 'frontend', null, null);
 	});
 
-	it('costs nothing when it fails, and says so', async () => {
+	it('says so when it fails', async () => {
 		mocks.generate.mockRejectedValue(new Error('no browser'));
 		expect(await generate()).toMatchObject({
 			status: 500,
-			data: { error: expect.stringContaining('no credit was used') }
+			data: { error: expect.stringContaining("couldn't be made") }
 		});
-		expect(mocks.charge).not.toHaveBeenCalled();
 	});
 
-	it('costs nothing when the profile has no page to print', async () => {
+	it('says so when the profile has no page to print', async () => {
 		mocks.generate.mockResolvedValue(false);
 		expect(await generate()).toMatchObject({ status: 400 });
-		expect(mocks.charge).not.toHaveBeenCalled();
 	});
 
-	it('does not start without a credit to pay for it', async () => {
-		mocks.requireCredits.mockRejectedValue(new Error('no credits'));
-		await expect(generate()).rejects.toThrow('no credits');
+	it('does not start past the limit', async () => {
+		mocks.limit.mockResolvedValue('A lot of PDFs.');
+		expect(await generate()).toMatchObject({ status: 429, data: { error: 'A lot of PDFs.' } });
+		expect(mocks.limit).toHaveBeenCalledWith('user-1');
 		expect(mocks.generate).not.toHaveBeenCalled();
-	});
-
-	it('succeeds when only the charge fails: the files are there', async () => {
-		mocks.charge.mockRejectedValue(new Error('database gone'));
-		expect(await generate()).toMatchObject({ success: true });
 	});
 });
 
@@ -126,23 +108,21 @@ describe('creating a version', () => {
 		expect(mocks.removeNamed).toHaveBeenCalledExactlyOnceWith(12);
 	});
 
-	it('costs a credit once its PDFs are made', async () => {
+	it('makes its PDFs', async () => {
 		expect(await create()).toEqual({ success: true, pdfsNotMade: null });
-		await vi.waitFor(() => expect(mocks.charge).toHaveBeenCalledOnce());
+		expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(12, 'frontend');
 	});
 
-	it('costs nothing when they fail', async () => {
+	it('works when they fail', async () => {
 		mocks.generate.mockRejectedValue(new Error('no browser'));
 		expect(await create()).toEqual({ success: true, pdfsNotMade: null });
 		await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
-		expect(mocks.charge).not.toHaveBeenCalled();
 	});
 
-	it('works without a credit, and says the PDFs were not made', async () => {
-		mocks.available = 0;
-		expect(await create()).toEqual({ success: true, pdfsNotMade: 'No credits left.' });
+	it('works past the limit, and says the PDFs were not made', async () => {
+		mocks.limit.mockResolvedValue('A lot of PDFs.');
+		expect(await create()).toEqual({ success: true, pdfsNotMade: 'A lot of PDFs.' });
 		expect(mocks.generate).not.toHaveBeenCalled();
-		expect(mocks.charge).not.toHaveBeenCalled();
 	});
 });
 
@@ -152,6 +132,12 @@ describe('generating the complete profile', () => {
 	it('makes both files', async () => {
 		expect(await generate()).toMatchObject({ success: true });
 		expect(mocks.complete).toHaveBeenCalledOnce();
+	});
+
+	it('makes none past the limit', async () => {
+		mocks.limit.mockResolvedValue('A lot of PDFs.');
+		expect(await generate()).toMatchObject({ status: 429, data: { error: 'A lot of PDFs.' } });
+		expect(mocks.complete).not.toHaveBeenCalled();
 	});
 
 	it('says so on the page when it fails', async () => {

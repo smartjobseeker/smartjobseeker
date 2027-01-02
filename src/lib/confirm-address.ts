@@ -1,7 +1,8 @@
 /**
  * The link that confirms an address, for someone who signs in without having
- * followed it. It works for an hour, so whoever came back later had no way in:
- * signing in only said "Email not verified", and nothing sent another.
+ * followed it. It works for an hour, so whoever comes back later needs another:
+ * the server mails one when the password was right (`guardUnconfirmed` in
+ * server/auth/better-auth.ts).
  */
 
 /**
@@ -10,6 +11,9 @@
  * (server/auth/confirm-link.ts).
  */
 export const CONFIRM_HEADER = 'x-confirm-token';
+
+/** The header a sign-in carries `confirmedURL` in, for the link it may have sent. */
+export const CONFIRMED_URL_HEADER = 'x-confirmed-url';
 
 /**
  * What is asked of better-auth as the place to go to after confirming. It carries
@@ -20,45 +24,15 @@ export function confirmedURL(wanted?: string | null): string {
 	return `/login${wanted ? `?redirect=${encodeURIComponent(wanted)}` : ''}`;
 }
 
-/** better-auth's code for a right password on an address still to be confirmed. */
-export const NOT_CONFIRMED = 'EMAIL_NOT_VERIFIED';
-
 /** Our code for a day on which no further links can be sent (server/auth/signup-room.ts). */
 export const LINKS_FULL = 'LINKS_FULL';
 
-type SendLink = (request: {
-	email: string;
-	callbackURL: string;
-}) => Promise<{ error: { status: number; code?: string } | null }>;
-
 /**
- * Send a new link, and say what happened in words. `sent` is false when no
- * mail went out by this request.
+ * better-auth's code for a sign-in that is refused. An address that is still to be
+ * confirmed gets the same one, so that nobody can read from it whether an address
+ * has an account (SEC-133). The page has to cover both.
  */
-export async function sendNewConfirmLink(
-	send: SendLink,
-	email: string,
-	wanted?: string | null
-): Promise<{ sent: boolean; message: string }> {
-	const notYet = 'Your email address is not confirmed yet.';
-	const { error } = await send({ email, callbackURL: confirmedURL(wanted) });
-	if (!error) {
-		return {
-			sent: true,
-			message: `${notYet} We've sent a new link to ${email}. Open it within an hour and sign in there. Check your spam folder if you don't see it.`
-		};
-	}
-	if (error.code === LINKS_FULL) {
-		return {
-			sent: false,
-			message: `${notYet} We can't send a new link right now, because so many were asked for today. Sign in again in a few hours to get one.`
-		};
-	}
-	return {
-		sent: false,
-		message:
-			error.status === 429
-				? `${notYet} We've just sent you a link: check your inbox and spam folder, or sign in again in a minute for a new one.`
-				: `${notYet} We couldn't send you a new link just now. Try again in a few minutes.`
-	};
-}
+export const WRONG_SIGN_IN = 'INVALID_EMAIL_OR_PASSWORD';
+
+export const WRONG_SIGN_IN_MESSAGE =
+	"That email address and password don't match, or the address isn't confirmed yet. If you signed up and never confirmed it, check your inbox and spam folder: with the right password, we've just sent you a new link.";

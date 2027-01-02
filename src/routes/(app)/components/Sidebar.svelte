@@ -16,7 +16,6 @@
 		faBars,
 		faBinoculars,
 		faBriefcase,
-		faBuilding,
 		faChartBar,
 		faChartLine,
 		faChevronDown,
@@ -26,7 +25,6 @@
 		faCommentDots,
 		faComments,
 		faCompass,
-		faCrosshairs,
 		faDiagramProject,
 		faEnvelope,
 		faExchangeAlt,
@@ -34,7 +32,6 @@
 		faGlobe,
 		faHistory,
 		faHome,
-		faImages,
 		faLink,
 		faNewspaper,
 		faMoneyBillWave,
@@ -57,13 +54,11 @@
 	import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 
 	const planIcons: Record<string, { icon: IconDefinition; color: string }> = {
-		explorer: { icon: faCompass, color: 'text-green-500' },
-		seeker: { icon: faBinoculars, color: 'text-blue-500' },
-		hunter: { icon: faCrosshairs, color: 'text-amber-500' },
-		contractor: { icon: faBuilding, color: 'text-purple-500' }
+		free: { icon: faCompass, color: 'text-green-500' },
+		plus: { icon: faBinoculars, color: 'text-blue-500' }
 	};
 
-	import { extraUsageEuros, usageBar } from '#lib/usage-bar.ts';
+	import { enoughForWords, extraUsageEuros, usageBar } from '#lib/usage-bar.ts';
 	import type { CreditBalance } from '#lib/server/billing/credits.ts';
 	import type { PaymentIssue } from '#lib/server/billing/subscription.ts';
 
@@ -72,7 +67,7 @@
 		paymentIssue = null
 	}: { creditBalance?: CreditBalance; paymentIssue?: PaymentIssue | null } = $props();
 
-	let planIcon = $derived(planIcons[creditBalance?.plan ?? 'explorer'] ?? planIcons.explorer);
+	let planIcon = $derived(planIcons[creditBalance?.plan ?? 'free'] ?? planIcons.free);
 	let planLabel = $derived((creditBalance?.plan ?? 'Free').replace(/^./, (c) => c.toUpperCase()));
 
 	const onBilling = $derived(page.url.pathname.startsWith('/billing'));
@@ -82,13 +77,20 @@
 	);
 	const usageTitle = $derived.by(() => {
 		if (!creditBalance || !usage) return undefined;
-		const used = `${usage.usedPct}% of your ${planLabel} plan used`;
-		const days = Math.max(
-			0,
-			Math.ceil((new Date(creditBalance.periodEnd).getTime() - Date.now()) / 86400000)
-		);
-		const extra = usage.onExtra ? `, ${extraLeft} of extra usage left` : '';
-		return `${used}${extra} · plan resets in ${days}d`;
+		const { enoughFor, periodEnd } = creditBalance;
+		const left = usage.onExtra
+			? `${extraLeft} of extra usage left`
+			: `${usage.leftPct}% of your ${planLabel} plan left`;
+		const words = enoughFor && enoughForWords(enoughFor);
+		const days =
+			periodEnd && Math.max(0, Math.ceil((new Date(periodEnd).getTime() - Date.now()) / 86400000));
+		return [
+			left,
+			words && `enough for ${words}`,
+			days !== null && `${days} ${days === 1 ? 'day' : 'days'} to go`
+		]
+			.filter(Boolean)
+			.join(' · ');
 	});
 
 	interface MenuItem {
@@ -152,6 +154,13 @@
 					href: '/applications/active',
 					icon: faPaperPlane
 				},
+				// Made from the profile, but what an application sends, so it is looked
+				// for here. The route keeps its old path.
+				{
+					label: 'Resumes & CVs',
+					href: '/profile/resume',
+					icon: faFileAlt
+				},
 				{
 					label: 'Salary Prep',
 					href: '/applications/salary',
@@ -191,34 +200,26 @@
 						'/profile/languages',
 						'/profile/references',
 						'/profile/certificates',
-						'/profile/business'
+						'/profile/business',
+						// Photos & Images has no link here: an image slot picks, uploads and
+						// crops by itself, and links to this page for the rest.
+						'/profile/media'
 					]
 				},
-				{
-					label: 'Resumes & CVs',
-					href: '/profile/resume',
-					icon: faFileAlt
-				},
-				// A third rendering of the same profile, beside the other two
-				// rather than under Data & Settings: what it produces is a
-				// document for an audience, not configuration.
+				// Another rendering of the same profile, here rather than under
+				// Settings: what it produces is for an audience, not
+				// configuration.
 				{
 					label: 'Portfolio Site',
 					href: '/profile/portfolio',
 					icon: faGlobe
 				},
-				// The portfolio's blog: the applicant's own writing about their work.
+				// The applicant's own writing about their work. Not "Posts", which could
+				// be job postings or LinkedIn, and not "Blog", which could be ours.
 				{
-					label: 'Posts',
+					label: 'Portfolio Blog',
 					href: '/profile/posts',
 					icon: faNewspaper
-				},
-				// Every picture the profile shows or a platform asks for, with its
-				// original: the slots on the profile pick from here.
-				{
-					label: 'Media',
-					href: '/profile/media',
-					icon: faImages
 				},
 				{
 					label: 'Share Links',
@@ -228,7 +229,7 @@
 			]
 		},
 		{
-			label: 'Data & Settings',
+			label: 'Settings',
 			href: '/data',
 			icon: faCog,
 			children: [
@@ -254,7 +255,7 @@
 				},
 				// Also in the menu under the avatar, where people look for it first.
 				{
-					label: 'Account Settings',
+					label: 'Account',
 					href: '/settings',
 					icon: faUserGear,
 					// Deleting a profile and deleting the account, both opened from there.
@@ -540,8 +541,8 @@
 		</ul>
 
 		<!-- Plan & Usage: one item for what is being used now. The plan and how much
-		     of it is used, or the extra usage left once the plan is at 100%. Without
-		     the fill or border of a button, which a bar doesn't sit well on. -->
+		     of it is left, or the extra usage once the plan is used up. Without the
+		     fill or border of a button, which a bar doesn't sit well on. -->
 		<div class="mt-3 border-t border-[var(--dash-border)] pt-3">
 			<a
 				href={resolve('billing')}
@@ -562,7 +563,7 @@
 					{/if}
 					{#if usage}
 						<span class="ml-auto text-xs whitespace-nowrap text-[var(--dash-text-secondary)]">
-							{usage.onExtra ? `${extraLeft} left` : `${usage.usedPct}%`}
+							{usage.onExtra ? extraLeft : `${usage.leftPct}%`} left
 						</span>
 					{/if}
 				</span>

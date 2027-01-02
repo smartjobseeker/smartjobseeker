@@ -211,7 +211,7 @@ describe('profile creation flow', () => {
 		expect(heading?.trim()).toBe('Languages');
 	});
 
-	it('deletes the open profile from Account Settings, and the menu moves to another', async () => {
+	it('deletes the open profile from Account, and the menu moves to another', async () => {
 		// First ensure the test profile is selected
 		await b.page.goto(`/home?profile=${profileId}`);
 		await b.page.waitForLoadState('networkidle');
@@ -220,6 +220,7 @@ describe('profile creation flow', () => {
 		await b.page.waitForLoadState('networkidle');
 		const menu = b.page.locator('header').getByRole('button', { name: profileName });
 		expect(await menu.isVisible()).toBe(true);
+		await b.page.getByRole('button', { name: `Options for ${profileName}` }).click();
 		await b.page.getByRole('link', { name: `Delete ${profileName}` }).click();
 
 		// Type the profile name in the confirmation input
@@ -239,7 +240,8 @@ describe('profile creation flow', () => {
 		// Back to the list, without it, and the menu shows the profile that is open now
 		await b.page.waitForURL('**/settings/profiles**', { timeout: 10000 });
 		await b.page
-			.getByRole('link', { name: `Delete ${profileName}` })
+			.getByRole('listitem')
+			.filter({ hasText: profileName })
 			.waitFor({ state: 'detached' });
 		await menu.waitFor({ state: 'detached' });
 	});
@@ -374,12 +376,12 @@ describe('settings page', () => {
 	it('shows settings heading', async () => {
 		await loginViaUI(b.page);
 		// /export/settings is a 301 to /data/settings, which deletes the profile it
-		// is given and without one goes to the list on Account Settings.
+		// is given and without one goes to the list under Account.
 		await b.page.goto('/export/settings');
 		await b.page.waitForLoadState('networkidle');
 
 		const heading = await b.page.locator('h1').first().textContent();
-		expect(heading?.trim()).toBe('Account Settings');
+		expect(heading?.trim()).toBe('Account');
 	});
 });
 
@@ -450,7 +452,7 @@ describe('sidebar navigation', () => {
 		expect(b.page.url()).toContain('/profile/edit');
 	});
 
-	it('expands Data & Settings and navigates to import', async () => {
+	it('expands Settings and navigates to import', async () => {
 		const importLink = b.page.locator('aside a').filter({
 			hasText: 'Import & Export'
 		});
@@ -458,7 +460,7 @@ describe('sidebar navigation', () => {
 			await b.page
 				.locator('aside button')
 				.filter({
-					hasText: 'Data & Settings'
+					hasText: 'Settings'
 				})
 				.click();
 			await b.page.waitForTimeout(300);

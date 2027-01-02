@@ -7,7 +7,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { initializeTheme, themeState, updateDOM } from '#lib/stores/theme.svelte.ts';
-	import { countedPayload, countsVisit, identify } from '#lib/tools/analytics.ts';
+	import { countedPayload, countsVisit } from '#lib/tools/analytics.ts';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
@@ -28,9 +28,8 @@
 
 	// Inject Umami analytics script if configured. The script itself is
 	// anonymous statistics on our own server: no cookie, no storage, a visitor
-	// hash that rotates. Linking a visit to the account is a different thing
-	// and only happens for people who turned it on at /settings/legal; see
-	// users.analytics_consented_at in the schema for why.
+	// hash that rotates. Nothing may be sent along that says whose visit it is:
+	// countedPayload takes that out of the addresses.
 	onMount(() => {
 		if (data.umamiUrl && data.umamiWebsiteId && countsVisit(page.route.id, page.url)) {
 			(window as { sjsBeforeSend?: typeof countedPayload }).sjsBeforeSend = countedPayload;
@@ -39,13 +38,6 @@
 			script.src = `${data.umamiUrl}/script.js`;
 			script.dataset.websiteId = data.umamiWebsiteId;
 			script.dataset.beforeSend = 'sjsBeforeSend';
-			script.onload = () => {
-				const consented = (data.user as { analytics_consented_at?: Date | null } | null)
-					?.analytics_consented_at;
-				if (data.user && consented) {
-					identify({ id: data.user.id });
-				}
-			};
 			document.head.appendChild(script);
 		}
 	});

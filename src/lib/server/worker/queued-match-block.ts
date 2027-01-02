@@ -13,7 +13,7 @@ import { describeSpendBlock, getSpendEligibility } from '#lib/server/account/spe
 import { getBalance, outOfCreditsMessage } from '#lib/server/billing/credits.ts';
 import { notifyOutOfCredits } from './out-of-credits-notice.ts';
 
-/** What an account needs left for a match to start; one costs about four. */
+/** What an account needs left for a match to start: the dearest one costs about half of it. */
 export const MIN_MATCH_CREDITS = 5;
 
 /**

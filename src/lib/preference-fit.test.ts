@@ -4,6 +4,8 @@ import {
 	avoidedWorkPart,
 	combinePreferences,
 	inReadingOrder,
+	isOutOfReach,
+	LOCATION_FIT,
 	payPart,
 	sameParts,
 	UNKNOWN_FIT,
@@ -33,6 +35,19 @@ describe('payPart', () => {
 
 	it('is unknown without a ratio', () => {
 		expect(payPart(null, 10).fit).toBeNull();
+	});
+});
+
+describe('isOutOfReach', () => {
+	it('is a job too far away or abroad, and not a remote one listed for another country', () => {
+		const at = (fit: number | null) => isOutOfReach(part('location', fit));
+		expect([at(LOCATION_FIT.tooFar), at(LOCATION_FIT.abroad)]).toEqual([true, true]);
+		expect([at(LOCATION_FIT.remoteAbroad), at(1)]).toEqual([false, false]);
+	});
+
+	it('takes what is not known for within reach', () => {
+		expect(isOutOfReach(part('location', null))).toBe(false);
+		expect(isOutOfReach(null)).toBe(false);
 	});
 });
 

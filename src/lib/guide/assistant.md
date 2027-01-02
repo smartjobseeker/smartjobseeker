@@ -1,9 +1,9 @@
 # The AI assistant
 
-Open the assistant with the round button in the bottom-right corner of any
-page, or from the menu on a phone. It knows your profile and what you're looking
-at, so you can ask about "this job" or "this application" without explaining
-which.
+Once you're signed in, open the assistant with the round button in the
+bottom-right corner of any page, or with **Ask AI** in the menu on a phone. It
+knows your profile and what you're looking at, so you can ask about "this job"
+or "this application" without explaining which.
 
 A new chat starts with what the assistant can do on the page you're on, and a
 few questions to begin with. Click one to put it in the message box, where you
@@ -45,20 +45,21 @@ can be undone.
 ## Writing together
 
 On the page of a letter, an email, an application answer, a story, a cheat sheet
-or a blog post, the assistant writes with you. Press **Write a draft** or **Get advice** to start, and
-**Ask for changes** once there is a text, then say what you want in your own
-words: "shorter", "mention my start date".
+or a blog post, the assistant writes with you. Press **Write a draft** or **Get
+advice** to start, and **Ask for changes** once there is a text, then say what
+you want in your own words: "shorter", "mention my start date".
 
 Each time it writes, a **new version** appears on the page. It replaces nothing:
-compare the versions and press **Use** on the one you like. A letter or an answer
-that is still empty takes the first draft right away. Until you press Use you can
-keep asking for changes, and each one starts from the version it wrote last.
-When a letter or an answer is done, you mark it as final. If you write or use a newer
-version after that, it is a draft again until you mark that one. When you mark the application
-as sent, its cover letter and answers are marked sent with it, so you can always
-see what the company has.
-You can still write or edit a version yourself, and **Review**
-asks your assistant what it thinks of the latest one.
+compare the versions and press **Use** on the one you like. To go back to an
+older version of a letter or an answer, press **Mark as final** on it. A letter
+or an answer that is still empty takes the first draft right away. Until you
+press Use you can keep asking for changes, and each one starts from the version
+it wrote last. When a letter or an answer is done, you mark it as final. If you
+write or use a newer version after that, it is a draft again until you mark that
+one. When you mark the application as sent, its cover letter and answers are
+marked sent with it, so you can always see what the company has. You can still
+write or edit a version yourself, and **Review** asks your assistant what it
+thinks of the latest one.
 
 A blog post is your own writing, so there it works from what you give it: your
 notes, your draft, or the story or project the post is about. With nothing to go

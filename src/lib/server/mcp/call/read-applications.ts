@@ -37,29 +37,42 @@ import { type Args, type ReadActor, type ToolResult, argInt, ok, fail } from './
  * applicant *why* it did not fix the salary on the one they asked about.
  */
 export async function listJobs(args: Args, key: ReadActor): Promise<ToolResult> {
-	const jobs = await listProfileJobs(key.profileId, {
+	const editableOnly = args.editable_only === true;
+	const savedOnly = args.saved_only === true;
+	const { jobs, total } = await listProfileJobs(key.profileId, {
 		limit: argInt(args, 'limit') ?? undefined,
-		editableOnly: args.editable_only === true
+		editableOnly,
+		savedOnly
 	});
 
 	if (jobs.length === 0) {
 		return ok(
-			args.editable_only === true
-				? 'None of their jobs were entered by hand, so none can be changed.'
-				: 'They have no jobs yet.',
-			{ jobs }
+			savedOnly
+				? `They have no saved jobs${editableOnly ? ' that can be changed' : ''}.`
+				: editableOnly
+					? 'None of their jobs were entered by hand, so none can be changed.'
+					: 'They have no jobs yet.',
+			{ jobs, total }
 		);
 	}
 
+	// The whole number, or "how many" is answered with the length of one page.
+	const what = `${savedOnly ? 'saved ' : ''}${total === 1 ? 'job' : 'jobs'}${editableOnly ? ' that can be changed' : ''}`;
+	const count =
+		total > jobs.length
+			? `${total} ${what} in all. The newest ${jobs.length}:`
+			: `${total} ${what} in all:`;
+
 	return ok(
-		jobs
-			.map(
-				(job) =>
-					`- [${job.id}] ${job.title ?? 'Untitled'}${job.company ? ` — ${job.company}` : ''}` +
-					`${job.editable ? '' : ' (read-only: imported, not hand-entered)'}`
-			)
-			.join('\n'),
-		{ jobs }
+		`${count}\n` +
+			jobs
+				.map(
+					(job) =>
+						`- [${job.id}] ${job.title ?? 'Untitled'}${job.company ? ` — ${job.company}` : ''}` +
+						`${job.editable ? '' : ' (read-only: imported, not hand-entered)'}`
+				)
+				.join('\n'),
+		{ jobs, total }
 	);
 }
 

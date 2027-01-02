@@ -303,7 +303,7 @@ describe('how a write names its row', () => {
 		const PROFILE_PAGES: Record<string, { name: string; path: string }> = {
 			add_story: { name: 'Experience', path: '/profile/work-experience' },
 			add_cheat_sheet: { name: 'Cheat Sheets', path: '/profile/cheat-sheets' },
-			add_post: { name: 'Posts', path: '/profile/posts' }
+			add_post: { name: 'Portfolio Blog', path: '/profile/posts' }
 		};
 		for (const capability of TEXT_CREATE_CAPABILITY_NAMES) {
 			if (textCreateOwner(kindForTextCreateCapability(capability)) !== 'profile') continue;

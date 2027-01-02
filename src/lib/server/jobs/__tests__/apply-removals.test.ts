@@ -203,7 +203,8 @@ const USERS_OWN: Record<string, string[]> = {
 		'propose_project_from_code',
 		'write_achievement_from_answer',
 		'ask_project_interview_questions',
-		'write_project_from_interview'
+		'write_project_from_interview',
+		'suggest_job_titles'
 	]
 };
 

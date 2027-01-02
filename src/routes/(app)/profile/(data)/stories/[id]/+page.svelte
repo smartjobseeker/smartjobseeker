@@ -34,12 +34,12 @@
 	const saveCategory: SubmitFunction = () => {
 		savingCategory = true;
 		categoryError = '';
-		return async ({ result, update }) => {
+		return async ({ result }) => {
 			if (result.type === 'failure' || result.type === 'error') {
 				categoryError = saveProblem(result);
 				category = story.category ?? '';
 			} else {
-				await refreshAfterSave()({ update });
+				await refreshAfterSave()({ result });
 			}
 			savingCategory = false;
 		};

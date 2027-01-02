@@ -42,7 +42,7 @@
 	<div>
 		<h1 class="text-2xl font-semibold text-[var(--dash-text)]">Demo Links</h1>
 		<p class="mt-1 text-sm text-[var(--dash-text-secondary)]">
-			Each link mints one throwaway demo account on first open (Seeker plan, pre-filled profile),
+			Each link mints one throwaway demo account on first open (Plus plan, pre-filled profile),
 			auto-logs the visitor in, and grants access to the devices you pick so job imports work
 			immediately. Re-opening within the TTL resumes the same account.
 		</p>

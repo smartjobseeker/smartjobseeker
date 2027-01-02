@@ -47,11 +47,14 @@ const mockEditLogInsert = vi.fn();
 // ReferenceError at import time, not a tidier test.
 const mockTextsSent = vi.hoisted(() => vi.fn());
 const mockTextsUnsent = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/profile/timezone.ts', () => ({
+	profileToday: async () => '2026-12-24'
+}));
 const SENT_MARKS = vi.hoisted(() => ({ on: '2026-12-24', texts: [] }));
 vi.mock('#lib/server/texts/version-marks.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/texts/version-marks.ts')>()),
 	markApplicationTextsSent: mockTextsSent,
-	sentMarksToMake: () => Promise.resolve(SENT_MARKS),
+	sentMarksToMake: (_id: number, on: string) => Promise.resolve({ ...SENT_MARKS, on }),
 	unmarkApplicationTextsSent: mockTextsUnsent
 }));
 vi.mock('#lib/server/db/index.ts', () => ({
@@ -1087,7 +1090,7 @@ describe('update_application_status', () => {
 				rounds: [{ kind: 'Intro', date: '2099-01-08', time: '09:30', with: 'Anna, the CTO' }],
 				description: 'recruiter booked the first round'
 			},
-			{ keepUndecided: false }
+			{ keepUndecided: false, today: '2026-12-24' }
 		);
 	});
 
@@ -1152,7 +1155,7 @@ describe('update_application_status', () => {
 				rounds: [intro],
 				description: null
 			},
-			{ keepUndecided: false }
+			{ keepUndecided: false, today: '2026-12-24' }
 		);
 
 		await apply(
@@ -1168,7 +1171,7 @@ describe('update_application_status', () => {
 				rounds: [intro],
 				description: null
 			},
-			{ keepUndecided: false }
+			{ keepUndecided: false, today: '2026-12-24' }
 		);
 	});
 
@@ -1179,7 +1182,7 @@ describe('update_application_status', () => {
 			49,
 			ACTOR.profileId,
 			expect.objectContaining({ status: 'negotiating', step: null }),
-			{ keepUndecided: false }
+			{ keepUndecided: false, today: '2026-12-24' }
 		);
 	});
 
@@ -1190,6 +1193,11 @@ describe('update_application_status', () => {
 		expect(state).toContain('round 1: Intro, 2020-01-08 (behind them)');
 		expect(state).toContain('round 2: Intro, 2099-01-08 15:30 (booked, current)');
 		expect(state).toContain('next step: Scheduled for 2099-01-08 15:30');
+	});
+
+	it('dates a move that says it was sent on the applicant’s own clock', async () => {
+		await apply({ status: 'applying', status_step: 'Applied' }, { status: 'draft' });
+		expect(mockWriteStatus.mock.calls.at(-1)?.[3]).toMatchObject({ today: '2026-12-24' });
 	});
 
 	it('records the whole state, not only the fields proposed', async () => {

@@ -20,6 +20,7 @@ import {
 import { attachLastActivity } from '#lib/server/applications/activity.ts';
 import { today } from '#lib/application-records.ts';
 import { summarizeSearchTasks } from '#lib/search-task-status.ts';
+import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import { getMatchCounts } from '#lib/server/job/match-counts.ts';
 import { SITE_COLUMNS } from '#lib/server/job-platforms/columns.ts';
 import { visibleJobsOnly } from '#lib/server/jobs/job-access.ts';
@@ -80,6 +81,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			activeApplications: [],
 			activeApplicationCount: 0,
 			hasJobs: false,
+			findsJobs: false,
 			today: today(),
 			wide: false
 		};
@@ -98,7 +100,8 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 			locations: true,
 			places: true,
 			hide_below_ask: true,
-			below_ask_tolerance_pct: true
+			below_ask_tolerance_pct: true,
+			corpus_picks_enabled: true
 		}
 	});
 
@@ -349,6 +352,7 @@ export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 		activeApplications,
 		activeApplicationCount: inPlay.length,
 		hasJobs: jobsRow?.has_jobs ?? false,
+		findsJobs: jobPicksOn() && (matchConfig?.corpus_picks_enabled ?? true),
 		// The server's day, so the nudge a card draws and the ranking that placed
 		// it there cannot disagree because the browser sits in another timezone.
 		today: day,

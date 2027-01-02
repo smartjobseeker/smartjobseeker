@@ -22,7 +22,27 @@ vi.mock('#lib/server/monitoring/error-tracker.ts', () => ({
 }));
 
 vi.mock('../../queue/redis-fail-open.js', () => {
+	const holds = new Map<string, Set<string>>();
 	const client = {
+		// day-room.ts's script, which day-room.test.ts runs on a real Redis.
+		eval: async (
+			_s: string,
+			_n: number,
+			count: string,
+			key: string,
+			hold: string,
+			_ttl: number,
+			limit: number
+		) => {
+			const total = store.get(count) ?? 0;
+			if (!holds.has(key)) holds.set(key, new Set());
+			const held = [...holds.get(key)!].reduce((sum, h) => sum + Number(h.split(':')[1]), 0);
+			if (total >= limit) return ['spent', String(total)];
+			if (total + held >= limit) return ['busy', String(total)];
+			holds.get(key)!.add(hold);
+			return ['held', String(total)];
+		},
+		zrem: async (key: string, hold: string) => Number(holds.get(key)?.delete(hold)),
 		get: async (key: string) => (store.has(key) ? String(store.get(key)) : null),
 		multi() {
 			const ops: Array<() => [null, number]> = [];
@@ -50,13 +70,17 @@ vi.mock('../../queue/redis-fail-open.js', () => {
 });
 
 import {
-	assertUnderDailyLimit,
 	DailySpendLimitReached,
+	holdDailySpend,
+	mostItCosts,
 	recordSpend,
 	spentTodayUsd
 } from '../spend-limit';
 import { isFatalLLMError } from '../index';
 import { isFallbackEligible } from '../langchain';
+
+/** A call that holds nothing of the limit, and is over at once. */
+const assertUnderDailyLimit = async () => (await holdDailySpend(0))();
 
 /** gpt-oss-120b: 1M input tokens is $0.15, 1M output $0.60. */
 const groq = (inputTokens: number, outputTokens = 0) =>
@@ -126,6 +150,37 @@ describe('the refusal', () => {
 		redisDown.value = true;
 		await expect(assertUnderDailyLimit()).resolves.toBeUndefined();
 		await expect(groq(1000)).resolves.toBeUndefined();
+	});
+});
+
+// SEC-135: calls that start together all read the same tally.
+describe('the calls that run', () => {
+	it('count for the most they may cost, until they are done', async () => {
+		await groq(2_000_000); // $0.30
+		const first = await holdDailySpend(0.4);
+		const second = await holdDailySpend(0.4);
+		const refused = await holdDailySpend(0.4).catch((e) => e);
+		expect(refused).toBeInstanceOf(DailySpendLimitReached);
+		expect(refused.message).toMatch(/running at once/);
+		expect(refused.message).not.toMatch(/00:00/);
+
+		await first();
+		const third = await holdDailySpend(0.4);
+		await second();
+		await third();
+	});
+
+	it('never stop one that runs alone, whatever it may cost', async () => {
+		await groq(6_000_000); // $0.90
+		await (
+			await holdDailySpend(5)
+		)();
+	});
+
+	it('are priced at a full answer, thinking included', () => {
+		// 3M characters as 1M tokens in ($0.15), and twice 1M tokens out ($0.60 each).
+		expect(mostItCosts('groq', 'openai/gpt-oss-120b', 3_000_000, 1_000_000)).toBeCloseTo(1.35, 6);
+		expect(mostItCosts('nobody', 'unpriced', 1000, 1000)).toBe(0);
 	});
 });
 
