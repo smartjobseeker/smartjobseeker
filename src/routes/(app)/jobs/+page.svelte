@@ -1,22 +1,27 @@
 <script lang="ts">
 	import type { ActionData, PageData } from './$types';
-	import { goto } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { navigating } from '$app/state';
-	import { tick } from 'svelte';
+	import { navigating, page } from '$app/state';
+	import { onMount, tick, untrack } from 'svelte';
+	import { track } from '#lib/tools/analytics.ts';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faBriefcase, faSliders, faTimes } from '@fortawesome/free-solid-svg-icons';
+	import { faBriefcase, faCompass, faSliders, faTimes } from '@fortawesome/free-solid-svg-icons';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import SectionHeader from '../profile/components/SectionHeader.svelte';
 	import TabNav from '../components/TabNav.svelte';
 	import { JOBS_VIEWS, jobsView, type JobsView } from '../components/jobs-view.svelte';
 	import EmptyState from '../profile/components/EmptyState.svelte';
+	import ProfileCreatedBanner from '../components/ProfileCreatedBanner.svelte';
+	import FirstPicksPanel from './components/FirstPicksPanel.svelte';
 	import JobCard from './components/JobCard.svelte';
 	import JobFilterBar from './components/JobFilterBar.svelte';
 	import JobPreview from './components/JobPreview.svelte';
 	import ResultsCount from './components/ResultsCount.svelte';
+	import { firstPicksWatch } from './first-picks.svelte';
 	import { jobFilters } from './job-filters.svelte';
 	import { jobList } from './job-list.svelte';
+	import { JOBS_DEP } from './jobs-dep';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -31,6 +36,33 @@
 		() => data,
 		() => (expandedId = null)
 	);
+
+	/** Further down than this, someone is reading the list. */
+	const AT_THE_TOP_PX = 300;
+
+	const picks = firstPicksWatch(() => data, {
+		reload: () => invalidate(JOBS_DEP),
+		busy: () =>
+			expandedId !== null ||
+			filters.openDropdown !== null ||
+			filters.searchInput !== data.filters.search ||
+			window.scrollY > AT_THE_TOP_PX
+	});
+
+	async function showNewJobs() {
+		await picks.show();
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
+	// Read once: the server gives it once, and the list is loaded again every few
+	// seconds while the first jobs come in.
+	let wantedPage = $state(untrack(() => data.wantedPage));
+
+	// A new profile's questions end here when jobs are on their way, and on the
+	// dashboard when none are.
+	onMount(() => {
+		if (page.url.searchParams.get('created') === 'true') track('profile_created');
+	});
 
 	async function toggleExpand(id: number) {
 		// Capture clicked card's viewport offset before DOM changes
@@ -79,6 +111,28 @@
 		all: 'No jobs found',
 		saved: 'No saved jobs yet'
 	};
+
+	// Jobs come in by themselves here, and the list is empty all the same: what
+	// they wait for, or that none fitted yet. Both are answered on one page.
+	const waitsFor = $derived.by(() => {
+		if (!data.dailyPicks || data.dailyPicks.last) return null;
+		if (filters.hasActiveFilters || filters.showingMarked || data.markedHidden) return null;
+		if (filters.currentView === 'saved') return null;
+		if (data.dailyPicks.needs) {
+			return {
+				title: 'Get jobs that fit you',
+				description:
+					'Say what you are looking for, and we find jobs on career sites and remote job boards: the first ones right away, new ones every day.',
+				action: 'Find jobs for me'
+			};
+		}
+		return {
+			title: 'No jobs found for you yet',
+			description:
+				'Nothing open fits what you asked for. We look again every day. A broader title, more skills or more places help.',
+			action: "Change what I'm looking for"
+		};
+	});
 
 	// Empty state messages
 	let emptyTitle = $derived.by(() => {
@@ -149,15 +203,23 @@
 			</div>
 		{/if}
 
-		<JobFilterBar {data} {filters} bind:clearMatchResult />
+		{#if wantedPage}
+			<ProfileCreatedBanner {wantedPage} onClose={() => (wantedPage = null)} />
+		{/if}
 
-		<ResultsCount
-			{data}
-			{filters}
-			loadedCount={list.jobs.length}
-			viewHref={viewTabs.find((t) => t.view === filters.currentView)?.href}
-			{viewLabel}
-		/>
+		<FirstPicksPanel {picks} onShow={showNewJobs} />
+
+		{#if list.jobs.length > 0 || picks.phase !== 'finding'}
+			<JobFilterBar {data} {filters} bind:clearMatchResult />
+
+			<ResultsCount
+				{data}
+				{filters}
+				loadedCount={list.jobs.length}
+				viewHref={viewTabs.find((t) => t.view === filters.currentView)?.href}
+				{viewLabel}
+			/>
+		{/if}
 
 		<!--
 		A profile with no roles: its scores are early ones, shown in neutral, and
@@ -190,7 +252,18 @@
 		{/if}
 
 		<!-- Jobs List -->
-		{#if list.jobs.length === 0}
+		{#if list.jobs.length === 0 && picks.phase === 'finding'}
+			<!-- The panel above says what is going on. -->
+		{:else if list.jobs.length === 0 && waitsFor}
+			<EmptyState
+				icon={faBriefcase}
+				title={waitsFor.title}
+				description={waitsFor.description}
+				actionLabel={waitsFor.action}
+				actionIcon={faCompass}
+				onAction={() => goto(resolve('/(app)/profile/start'))}
+			/>
+		{:else if list.jobs.length === 0}
 			<EmptyState
 				icon={faBriefcase}
 				title={emptyTitle}

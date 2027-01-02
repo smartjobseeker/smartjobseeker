@@ -111,11 +111,11 @@ const NOT_READ_RUNS = 2;
 /**
  * Queues that are filled in one go and worked off over hours. The nightly
  * sweep puts every board (about 12,200) on `ats-board` and takes about an
- * hour, and `corpus-match` gets one job per profile on a single lane, so the
- * general limits (50 waiting, 45 minutes) fired every night on a queue doing
- * exactly what it should. For these, depth is not a signal at all, and the
- * oldest job may wait as long as a whole batch reasonably takes. Past that it
- * has stalled.
+ * hour, and `corpus-match` gets one job per profile, which share one pace for
+ * reading postings, so the general limits (50 waiting, 45 minutes) fired every
+ * night on a queue doing exactly what it should. For these, depth is not a
+ * signal at all, and the oldest job may wait as long as a whole batch
+ * reasonably takes. Past that it has stalled.
  */
 export const BATCH_QUEUE_AGE_MIN: Readonly<Record<string, number>> = {
 	'ats-board': 240,

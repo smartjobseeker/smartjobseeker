@@ -17,8 +17,14 @@ import {
 	parseJobListFilters
 } from '#lib/server/job/list-jobs.ts';
 import { isThinProfile } from '#lib/server/profile/thin-profile.ts';
+import { takeWantedPage } from '#lib/server/auth/wanted-page.ts';
+import { firstPicks } from '#lib/server/job/first-picks.ts';
+import { dailyPicks } from '#lib/server/import-tasks/daily-picks.ts';
+import { isDemoAccount } from '#lib/server/utils/demo-account.ts';
+import { JOBS_DEP } from './jobs-dep';
 
-export const load: PageServerLoad = async ({ parent, url }) => {
+export const load: PageServerLoad = async ({ parent, url, locals, cookies, depends }) => {
+	depends(JOBS_DEP);
 	const layoutData = await parent();
 
 	if (!layoutData.selectedProfile) {
@@ -65,6 +71,13 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	// A profile with no roles gets early scores, not verdicts (thin-profile.ts).
 	const thinProfile = await isThinProfile(profileId);
 
+	// A new profile comes here from the questions it was asked, and its first
+	// jobs come in while the page is open (FirstPicksPanel.svelte).
+	const findsJobs = !!locals.user && !isDemoAccount(locals.user);
+	const first = findsJobs ? await firstPicks(profileId) : null;
+	// What an empty list can say about the jobs that come by themselves.
+	const daily = findsJobs && totalCount === 0 ? await dailyPicks(profileId) : null;
+
 	return {
 		jobs,
 		platforms,
@@ -78,6 +91,10 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		thinProfile,
 		pay,
 		markedHidden,
+		firstPicks: first?.running ? first : null,
+		dailyPicks: daily?.enabled ? { needs: daily.needs, last: daily.last } : null,
+		// Offered once, where a new profile lands (wanted-page.ts).
+		wantedPage: url.searchParams.get('created') === 'true' ? takeWantedPage(cookies) : null,
 		filters: {
 			status: filters.status,
 			search: filters.search,

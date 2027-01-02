@@ -7,13 +7,13 @@
  * creating a profile and the "what are you looking for" screen. The query
  * string carries the page as far as the sign-in (the confirmation link's
  * callback holds it), but profile creation starts from a plain redirect and
- * ends on the dashboard.
+ * ends on the job list, or on the dashboard when no jobs are on their way.
  *
- * So the signup page also remembers it in a cookie, and the dashboard offers
- * it once in the "profile created" banner. A cookie rather than a parameter
- * threaded through every onboarding step and form action, because the road can
- * take days (an account may wait for approval) and the cookie only has to say
- * where to go next, which no harm comes of if it is lost.
+ * So the signup page also remembers it in a cookie, and the page a new profile
+ * lands on offers it once in the "profile created" banner. A cookie rather than
+ * a parameter threaded through every onboarding step and form action, because
+ * the road can take days (an account may wait for approval) and the cookie only
+ * has to say where to go next, which no harm comes of if it is lost.
  */
 import type { Cookies } from '@sveltejs/kit';
 import { featureTeaserFor, safeRedirectPath } from '#lib/feature-teasers.ts';

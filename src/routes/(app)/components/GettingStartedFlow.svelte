@@ -18,10 +18,12 @@
 		hasSearchTasks: boolean;
 		/** Any job the profile holds, an import's or one typed in by hand. */
 		hasJobs: boolean;
+		/** Jobs are found for the profile without any search of its own. */
+		findsJobs?: boolean;
 		hasMatches: boolean;
 	}
 
-	let { completeness, hasSearchTasks, hasJobs, hasMatches }: Props = $props();
+	let { completeness, hasSearchTasks, hasJobs, findsJobs = false, hasMatches }: Props = $props();
 
 	const enoughSkills = $derived(completeness.skillCount >= MIN_SKILLS_FOR_MATCHING);
 	const profileComplete = $derived(isProfileReadyForMatching(completeness));
@@ -84,8 +86,9 @@
 			// device is needed only for sites read in a browser, and the search
 			// form says so when one is picked without it. Setting one up is on the
 			// Devices page, the one place that explains it.
-			description:
-				'Search employer career sites and remote job boards for new listings that fit, or add jobs you found yourself.',
+			description: findsJobs
+				? 'We look for jobs that fit on career sites and remote job boards every day. Searches of your own and jobs you found yourself come on top of that.'
+				: 'Search employer career sites and remote job boards for new listings that fit, or add jobs you found yourself.',
 			done: hasSearchTasks || hasJobs,
 			href: '/jobs/import/tasks',
 			actionLabel: 'Add Search',

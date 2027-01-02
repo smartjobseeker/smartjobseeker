@@ -335,6 +335,18 @@ export const slugChangeRateLimiter = new RateLimiter({
 });
 
 /**
+ * First batches of jobs found for a new profile, keyed on the account. Each has
+ * up to fifty postings read and scored at the house's expense, and a profile
+ * that is deleted and made again would get another. Three at once, then three a
+ * day.
+ */
+export const firstPicksRateLimiter = new RateLimiter({
+	name: 'first_picks',
+	maxTokens: 3,
+	refillRate: 3 / 86400
+});
+
+/**
  * Look-ups at GitHub, keyed on the account. GitHub counts them all as this
  * server's: sixty an hour without `SJS_GITHUB_TOKEN`, five thousand with it, and each
  * asks for two. Filling in a profile takes two look-ups a project.

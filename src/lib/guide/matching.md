@@ -49,15 +49,20 @@ employer career sites and remote job boards leave those jobs out until you do.
 
 ## Jobs found for you
 
-At the top of your [Import Tasks](/jobs/import/tasks) stands **Career sites &
-remote job boards**. Every day it looks through new openings there for ones that
-fit your profile and Job Preferences, adds up to 10 of the best to your jobs,
-marked **Found for you**, and scores them. It needs no keywords and no device,
-and finding and scoring these jobs doesn't use your plan. Open it to see which
-companies and boards it looks at, or to turn it off. A hybrid or on-site opening
-has to be within the distance you set around a city you picked, 75 km unless you
-change it. A country, province or region you picked counts anywhere in its
-country.
+Once a profile says what you're looking for, up to 50 jobs that fit it come into
+your list while you watch, from company career sites and remote job boards. After
+that, new openings there are looked through every day, and up to 10 of the best
+are added. They're marked **Found for you**, each with its score. This needs no
+keywords and no device, and finding and scoring these jobs doesn't use your plan.
+
+When you change your title, your skills or your Job Preferences, it looks again
+and adds up to 10 more, at most once an hour.
+
+It stands at the top of your [Import Tasks](/jobs/import/tasks) as **Career sites
+& remote job boards**. Open it to see which companies and boards it looks at, or
+to turn it off. A hybrid or on-site opening has to be within the distance you set
+around a city you picked, 75 km unless you change it. A country, province or
+region you picked counts anywhere in its country.
 
 <!-- /job-picks -->
 
