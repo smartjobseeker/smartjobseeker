@@ -231,7 +231,7 @@
 		{#if data.jobPicksOn}
 			They also decide which jobs
 			<a
-				href={resolve('/(app)/jobs/import/tasks')}
+				href={resolve('/(app)/jobs/import/tasks/career-sites')}
 				class="text-[var(--dash-primary)] hover:underline"
 			>
 				career sites and remote job boards

@@ -16,18 +16,13 @@ function row(picks: object, answer = Response.json({})) {
 }
 const toggle = () => screen.getByRole('switch');
 
-it('is paused and keeps the number', async () => {
+it('is paused in the list, without opening its page', async () => {
 	const sent = row({});
-	await fireEvent.click(toggle());
-	expect(toggle().getAttribute('aria-checked')).toBe('false');
+	const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+	toggle().dispatchEvent(click);
+	expect(click.defaultPrevented).toBe(true);
+	await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'));
 	expect(sent()).toEqual({ profile_id: 12, corpus_picks_enabled: false });
-	expect(screen.queryByRole('combobox')).toBeNull();
-});
-
-it('takes another number a day', async () => {
-	const sent = row({});
-	await fireEvent.change(screen.getByRole('combobox'), { target: { value: '25' } });
-	expect(sent()).toEqual({ profile_id: 12, corpus_picks_per_day: 25 });
 });
 
 it('goes back, and says so, when it was not saved', async () => {
@@ -41,5 +36,5 @@ it('says what it found last, or what it still needs', () => {
 	row({ last: { at: new Date(), jobs: 1 } });
 	expect(screen.getByTestId('daily-picks').textContent).toMatch(/3h ago \(1\s+job\)/);
 	row({ needs: 'skills' });
-	expect(screen.getByText('Add your skills')).toBeTruthy();
+	expect(screen.getByText('Needs setup')).toBeTruthy();
 });

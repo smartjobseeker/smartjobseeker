@@ -40,3 +40,36 @@ export function atsCareersUrl(provider: string, slug: string): string | null {
 			return null;
 	}
 }
+
+/** The systems companies publish their openings through. Any other provider is a whole job board. */
+export const CAREER_SITE_SYSTEMS = ['greenhouse', 'lever', 'ashby', 'recruitee'] as const;
+
+/**
+ * Boards the daily jobs leave out: they post for other companies, so one
+ * opening comes back many times or without its employer.
+ */
+const LEFT_OUT: ReadonlySet<string> = new Set([
+	'ashby/onhires',
+	'ashby/pragmatike',
+	'ashby/truelogic',
+	'greenhouse/axiomtalentplatform',
+	'greenhouse/crisprecruit',
+	'greenhouse/sustainabletalent',
+	'lever/gojob',
+	'lever/jobgether',
+	'lever/ryzlabs',
+	'lever/solutuslegal',
+	'lever/usasurveyjob',
+	'lever/weekdayworks',
+	'recruitee/altiussearchgroup',
+	'recruitee/deintraumjobwartet',
+	'recruitee/humanispartners',
+	'recruitee/swordservices',
+	'recruitee/techbizglobal'
+]);
+
+export function excludedBoard(provider: string, slug: string): boolean {
+	return LEFT_OUT.has(`${provider}/${slug.toLowerCase()}`);
+}
+
+export const EXCLUDED_BOARD_KEYS: readonly string[] = [...LEFT_OUT];

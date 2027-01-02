@@ -7,7 +7,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeDb, MIGRATIONS, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
 
 vi.unmock('#lib/server/db/index.ts');
@@ -19,6 +19,7 @@ const PROFILE = 101;
 describeDb('dailyPicks', () => {
 	let admin: pg.Client;
 	let client: pg.Client;
+	let sources: typeof import('./daily-picks-sources.ts');
 	let picks: () => ReturnType<typeof import('./daily-picks.ts').dailyPicks>;
 
 	beforeAll(async () => {
@@ -41,6 +42,7 @@ describeDb('dailyPicks', () => {
 		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
 		const { dailyPicks } = await import('./daily-picks.ts');
 		picks = () => dailyPicks(PROFILE);
+		sources = await import('./daily-picks-sources.ts');
 	}, 120_000);
 
 	beforeEach(() => vi.stubEnv('SJS_CORPUS_PICKS', 'on'));
@@ -71,5 +73,57 @@ describeDb('dailyPicks', () => {
 			INSERT INTO tech_skills (name, category_id) VALUES ('React', 1);
 		`);
 		expect((await picks())?.needs).toBeNull();
+	});
+
+	describe('where they come from', () => {
+		beforeAll(async () => {
+			await client.query(`
+				DELETE FROM ats_boards;
+				INSERT INTO ats_boards (id, provider, slug, company_name, status, posting_count) VALUES
+					(1, 'greenhouse', 'acme', 'Acme 100% Robots', 'live', 30),
+					(2, 'lever', 'blue-river-labs', NULL, 'throttled', 5),
+					(3, 'ashby', 'closedshop', 'Closed Shop', 'gone', 90),
+					(4, 'lever', 'Jobgether', NULL, 'live', 900),
+					(5, 'jobicy', 'jobicy', 'Jobicy', 'live', 40);
+				INSERT INTO ats_postings
+					(board_id, external_id, title, company_name, content_text, source_url, raw, closed_at)
+				SELECT board, n, 'Developer', company, 'x', 'https://example.com/' || n, '{}', closed
+				FROM (VALUES
+					(2, 'a', 'Blue River Labs', NULL::timestamptz),
+					(2, 'b', 'Blue River Labs', NULL),
+					(2, 'c', 'Blue River Labs', now()),
+					(5, 'd', 'Somebody', NULL)
+				) AS p (board, n, company, closed);
+			`);
+		});
+
+		it('lists what is read, without agencies and what is gone, and counts open jobs', async () => {
+			const { careerSites, boards } = await sources.jobSources();
+			expect(careerSites.map(({ id, name, openings }) => [id, name, openings])).toEqual([
+				[2, 'Blue River Labs', 2],
+				[1, 'Acme 100% Robots', 0]
+			]);
+			expect(careerSites[0].url).toBe('https://jobs.lever.co/blue-river-labs');
+			expect(boards.map(({ name, openings }) => [name, openings])).toEqual([['Jobicy', 1]]);
+		});
+
+		it('keeps the answer for an hour', async () => {
+			const now = Date.now();
+			const first = sources.jobSources(now);
+			expect(sources.jobSources(now + 60_000)).toBe(first);
+			expect(sources.jobSources(now + 2 * 3_600_000)).not.toBe(first);
+		});
+
+		it.each([
+			['river labs', [2]],
+			['BlueRiver', [2]],
+			['100%', [1]],
+			['%', [1]],
+			['', [2, 1]],
+			['jobgether', []]
+		])('finds a company by "%s"', async (search, ids) => {
+			const { careerSites } = await sources.jobSources();
+			expect(sources.findSites(careerSites, search).map((site) => site.id)).toEqual(ids);
+		});
 	});
 });
