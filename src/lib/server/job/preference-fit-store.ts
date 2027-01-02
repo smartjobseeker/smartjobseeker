@@ -113,13 +113,14 @@ export async function readReach(profileId: number): Promise<Reach> {
 }
 
 type Office = Pick<Place, 'lat' | 'lon' | 'country'>;
+type PlacedRow = JobPlace & Pick<MatchRow, 'id' | 'profile_id'>;
 
 /**
  * Where on the map the jobs are whose location has to be looked up, by match:
  * a town where the applicant can work, else the place the text starts with.
  */
 async function findOffices(
-	rows: MatchRow[],
+	rows: PlacedRow[],
 	reachByProfile: Map<number, Reach>
 ): Promise<Map<number, Office | null>> {
 	// One lookup per location text and run: many postings share an office.
@@ -154,6 +155,17 @@ async function findOffices(
 		}
 	}
 	return offices;
+}
+
+/**
+ * How well the place of one job fits, before it is on anybody's list: what
+ * `refreshPreferenceFit` gives it once it is. Null for somebody who has not said
+ * where they can work.
+ */
+export async function placeFit(job: JobPlace, reach: Reach): Promise<PreferencePart | null> {
+	if (!reach.countries.length) return null;
+	const offices = await findOffices([{ ...job, id: 0, profile_id: 0 }], new Map([[0, reach]]));
+	return locationPart(job, reach, offices.get(0) ?? null);
 }
 
 /**

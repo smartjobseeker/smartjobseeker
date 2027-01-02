@@ -5,7 +5,8 @@
  * - the total follows both halves, since the database works it out;
  * - the job list ranks and filters on the total, not on the profile's half;
  * - a changed preference reorders the list by itself;
- * - an address is found on the map, and its distance counts;
+ * - an address is found on the map, and its distance counts, also for a job that
+ *   is on nobody's list yet;
  * - 0 stays the sign of "not a match", so a bad fit never makes one.
  *
  * Needs a Postgres server it may create a database on, read from
@@ -188,5 +189,24 @@ describeDb('the preference fit of a match', () => {
 				note: 'Dorpsstraat 1, 8000 AA Zwolle, about 92 km away'
 			})
 		);
+	});
+
+	it('gives the same for a job that is on nobody’s list yet', async () => {
+		const job = {
+			title: 'Engineer',
+			company: 'Acme Corp',
+			office_location: 'Dorpsstraat 1, 8000 AA Zwolle',
+			work_location: ['hybrid'],
+			job_types: ['full-time']
+		};
+		const reach = await store.readReach(PROFILE);
+		const { rows } = await client.query(
+			'SELECT preference_parts FROM job_matches WHERE job_id = 3'
+		);
+		const stored = rows[0].preference_parts.find((p: { key: string }) => p.key === 'location');
+		expect(await store.placeFit(job, reach)).toEqual(stored);
+		expect((await store.placeFit({ ...job, work_location: ['remote'] }, reach))?.fit).toBe(1);
+		// Somebody who has not said where they can work.
+		expect(await store.placeFit(job, { ...reach, countries: [] })).toBeNull();
 	});
 });
