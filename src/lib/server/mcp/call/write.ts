@@ -31,7 +31,7 @@ import {
 	requestUrl,
 	TooManyWaiting
 } from '../requests';
-import { dispositionFor, isUnchanged, tierForWrite } from '../tiers';
+import { changedFields, dispositionFor, tierForWrite } from '../tiers';
 import { pageFor, sectionFor } from '../tools';
 import { holdWrite } from '../writes-under-way';
 import type { VerifiedMcpKey } from '../keys';
@@ -283,22 +283,10 @@ async function writeOrAsk(
 		);
 	}
 
-	// A value identical to the one the row already holds is not a change, and
-	// asking the applicant to approve it is a card that says nothing and still
-	// has to be read. Dropped BEFORE the tier is decided, which is also what
-	// makes a call that re-states three fields and edits a fourth empty one
-	// direct rather than a request — nothing it writes replaces anything.
-	//
-	// Adds are exempt: their `current` is the section's inventory, not this row's
-	// values, so there is nothing here to compare against.
-	const changed =
-		capability.startsWith('add_') || Object.keys(def.fields).length === 0
-			? sent
-			: Object.fromEntries(
-					Object.entries(sent).filter(
-						([name, value]) => !(name in current) || !isUnchanged(current[name], value)
-					)
-				);
+	// Dropped BEFORE the tier is decided, which is also what makes a call that
+	// re-states three fields and edits a fourth empty one direct rather than a
+	// request — nothing it writes replaces anything.
+	const changed = changedFields(capability, sent, current);
 
 	if (Object.keys(sent).length > 0 && Object.keys(changed).length === 0) {
 		return ok(
