@@ -99,6 +99,29 @@ export function isUnchanged(before: unknown, after: unknown): boolean {
 	return a === b;
 }
 
+/**
+ * The sent values that differ from what the row holds. A value identical to the one
+ * that is there is not a change, and a card that asks to approve it says nothing and
+ * still has to be read.
+ *
+ * Adds are exempt: their `current` is the section's inventory, not this row's values,
+ * so there is nothing to compare against. For a capability that writes one state
+ * (`CapabilityDef.writesOneState`) this says whether there is anything to do, and not
+ * what to write.
+ */
+export function changedFields(
+	capability: Capability,
+	sent: Record<string, unknown>,
+	current: Record<string, unknown>
+): Record<string, unknown> {
+	if (capability.startsWith('add_')) return sent;
+	return Object.fromEntries(
+		Object.entries(sent).filter(
+			([name, value]) => !(name in current) || !isUnchanged(current[name], value)
+		)
+	);
+}
+
 /** Empty in the sense that filling it destroys nothing. */
 function isBlank(value: unknown): boolean {
 	if (value === null || value === undefined || value === '') return true;

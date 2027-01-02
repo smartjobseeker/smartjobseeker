@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blendMatchScore } from '../match-score.js';
 
-const withDescription = { descriptionLength: 2000, skillCount: 8 };
+const withDescription = { descriptionLength: 6000, skillCount: 15 };
 
 describe('blendMatchScore', () => {
 	it('weighs the model 65% and the skill match 35%', () => {
@@ -60,26 +60,31 @@ describe('blendMatchScore', () => {
 		).toBe(40);
 	});
 
-	it('does not count a posting with no skills as thin once it says enough', () => {
-		expect(
-			blendMatchScore({
-				llmScore: 90,
-				skillMatchPercentage: 0,
-				descriptionLength: 600,
-				skillCount: 0
-			})
-		).toBe(59);
+	it('lifts that cap once a posting with no skills says enough', () => {
+		const noSkills = { llmScore: 90, skillMatchPercentage: 0, skillCount: 0 };
+		expect(blendMatchScore({ ...noSkills, descriptionLength: 600 })).toBe(47);
+		expect(blendMatchScore({ ...noSkills, descriptionLength: 6000 })).toBe(58);
 	});
 
-	it('does not count a short posting as thin when it lists skills', () => {
-		expect(
+	it('scores a perfect match higher the more the posting says', () => {
+		const perfect = (skillCount: number, descriptionLength: number) =>
 			blendMatchScore({
-				llmScore: 90,
-				skillMatchPercentage: 50,
-				descriptionLength: 300,
-				skillCount: 3
-			})
-		).toBe(76);
+				llmScore: 100,
+				skillMatchPercentage: 100,
+				descriptionLength,
+				skillCount
+			});
+		// Three skills and a few sentences used to score 100.
+		expect(perfect(3, 752)).toBe(81);
+		expect(perfect(6, 1000)).toBe(90);
+		expect(perfect(10, 2000)).toBe(98);
+		expect(perfect(15, 3000)).toBe(100);
+	});
+
+	it('leaves a weak match alone however little the posting says', () => {
+		const weak = { llmScore: 40, skillMatchPercentage: 40, skillCount: 3 };
+		expect(blendMatchScore({ ...weak, descriptionLength: 300 })).toBe(40);
+		expect(blendMatchScore({ ...weak, descriptionLength: 6000 })).toBe(40);
 	});
 
 	it('leaves a score below the cap alone', () => {

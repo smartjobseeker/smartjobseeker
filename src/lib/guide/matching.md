@@ -29,7 +29,8 @@ taken for something it isn't.
 
 A job's score has two halves. Click the score to see them:
 
-- **Profile**: how well your profile shows you fit the job.
+- **Profile**: how well your profile shows you fit the job. A posting that says
+  little can't score very high here, since there is little to judge it on.
 - **Preferences**: how well the job fits what you want. It looks at pay,
   location, work mode, job type, level and the kinds of work you don't want.
 
