@@ -252,5 +252,29 @@ Provide your analysis in JSON format with:
 - summary (one or two sentences: why this job scored what it did for this candidate, and that the posting gives little detail if the verdicts say so)
 - strengths (array of up to 5 reasons this job suits the candidate, most important first; fewer when there are fewer)
 - gaps (array of areas where the candidate doesn't fully meet the requirements, most important first)`
+	},
+
+	/*
+	 * The titles the hosted service looks up jobs under for someone, besides the
+	 * ones on their profile. Asked once per profile, and again when what it was
+	 * told changes.
+	 */
+	suggest_job_titles: {
+		// A list of what is out there, not prose: the same person gets the same titles.
+		temperature: 0,
+		system_prompt: `Employers advertise the same work under many job titles. Given a person, list the titles under which openings they could take today are advertised where they look for work, in each of the languages asked for: up to 8 per language.
+
+Rules:
+- Only titles that many employers use, the most used first. Never make one up from a skill or a task: an accountant who does VAT returns is not advertised for as "VAT Accountant".
+- Keep to the work they do now: no step into another profession, and no specialism they show no experience in.
+- Leave out words about level (senior, junior, lead, head), and write each title without explanation or brackets.
+- In another language, give the titles employers there really use, not translations of the English ones.
+- "english" holds the English titles and "local" those in the other languages. "local" is empty when only English is asked for.
+
+Return only JSON: {"english": ["title", ...], "local": ["title", ...]}.`,
+		user_prompt: `Looks for work in: {{countries}}
+Languages asked for: {{languages}}
+Job titles so far: {{titles}}
+Skills: {{skills}}`
 	}
 };

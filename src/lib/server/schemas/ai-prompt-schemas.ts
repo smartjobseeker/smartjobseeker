@@ -21,6 +21,7 @@ import {
 	scoreJobMatchSchema,
 	explainJobMatchSchema,
 	extractMatchedSkillsSchema,
+	suggestJobTitlesSchema,
 	tailorResumeSelectionSchema
 } from './ai-prompt-schemas/matching';
 import {
@@ -61,7 +62,8 @@ export {
 	scoreJobMatchSchema,
 	explainJobMatchSchema,
 	tailorResumeSelectionSchema,
-	extractMatchedSkillsSchema
+	extractMatchedSkillsSchema,
+	suggestJobTitlesSchema
 } from './ai-prompt-schemas/matching';
 export {
 	deriveRecordMetadataSchema,
@@ -105,6 +107,7 @@ export const aiPromptSchemas = {
 	score_job_match: scoreJobMatchSchema,
 	explain_job_match: explainJobMatchSchema,
 	extract_matched_skills: extractMatchedSkillsSchema,
+	suggest_job_titles: suggestJobTitlesSchema,
 	find_next_page_button: findNextPageButtonSchema,
 	check_login_state: checkLoginStateSchema,
 	write_cover_letter: writeLetterSchema,

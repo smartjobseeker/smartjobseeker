@@ -108,3 +108,13 @@ export const extractMatchedSkillsSchema = z.object({
 			'Job skills from the provided list that the candidate possesses (exact job skill strings).'
 		)
 });
+
+/** Schema for suggest_job_titles: the titles a person's work is advertised under. */
+export const suggestJobTitlesSchema = z.object({
+	english: z.array(z.string()).describe('Job titles in English, most common first'),
+	// Left out altogether about one time in six when only English is asked for.
+	local: z
+		.array(z.string())
+		.default([])
+		.describe('Job titles in the other languages asked for; empty when there are none')
+});
