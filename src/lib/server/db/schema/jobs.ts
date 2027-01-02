@@ -101,7 +101,15 @@ export const match_config = pgTable(
 		 */
 		corpus_fingerprint: text(),
 		corpus_checked_at: timestamp({ withTimezone: true, mode: 'date' }),
-		corpus_rerun_at: timestamp({ withTimezone: true, mode: 'date' })
+		corpus_rerun_at: timestamp({ withTimezone: true, mode: 'date' }),
+		/**
+		 * The other titles this person's work is advertised under, which the picks
+		 * search for besides the profile's own (the `suggest_job_titles` prompt, in
+		 * cloud `corpus-match/titles.ts`). `from` is a hash of what the model was
+		 * told, so that it is asked again once that has changed. Null before the
+		 * first search.
+		 */
+		corpus_titles: jsonb().$type<{ from: string; titles: string[] }>()
 	},
 	(table) => [
 		index('match_config_profile_id_idx').on(table.profile_id),
