@@ -20,6 +20,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { profiles } from './profile';
 import { users } from './accounts';
+import { credits } from './column-types';
 
 export const ai_prompts = pgTable(
 	'ai_prompts',
@@ -136,7 +137,7 @@ export const ai_chats = pgTable(
 		 * set, so until this existed there was no latency anywhere.
 		 */
 		duration_ms: integer(),
-		credits_charged: integer(),
+		credits_charged: credits(),
 		/**
 		 * The Langfuse trace the row was made in, when that trace was recorded: its
 		 * own, seeded from the row's id (aiChatTraceSeed), or the unit of work it

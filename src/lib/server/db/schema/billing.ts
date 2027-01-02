@@ -18,6 +18,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users } from './accounts';
+import { credits } from './column-types';
 
 export const billing_customers = pgTable(
 	'billing_customers',
@@ -55,10 +56,17 @@ export const subscriptions = pgTable(
 		// reconcilable against account_deletions without naming anyone.
 		user_id: text(),
 		deleted_account_ref: varchar({ length: 64 }),
+		// What the plan was paid with: `sub_…` is a Stripe subscription, which
+		// renews; `pass_<payment intent>` was paid once, for a fixed time; any other
+		// is a grant (an admin's, a demo's), which nobody paid for.
 		stripe_subscription_id: varchar({ length: 255 }).notNull(),
 		stripe_price_id: varchar({ length: 255 }).notNull(),
 		plan: varchar({ length: 50 }).notNull(),
+		// Stripe's own word for a subscription. A pass is `active`, `canceled` once
+		// it has ended, or `reversed` while its payment is refunded or disputed.
 		status: varchar({ length: 50 }).default('active').notNull(),
+		// A pass bought while another plan still runs starts when that one ends, so
+		// this can lie ahead.
 		current_period_start: timestamp({
 			precision: 6,
 			withTimezone: true,
@@ -82,6 +90,9 @@ export const subscriptions = pgTable(
 		// payment is left, Stripe drops the upgrade and the downgrade is put back.
 		held_downgrade_plan: varchar({ length: 50 }),
 		held_downgrade_from: varchar({ length: 50 }),
+		// The `current_period_end` the last reminder was about: the next payment of
+		// a subscription, or the end of a pass. One mail for each.
+		reminded_for: timestamp({ precision: 6, withTimezone: true, mode: 'date' }),
 		date_created: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).defaultNow(),
 		date_updated: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
 	},
@@ -114,15 +125,14 @@ export const credit_purchases = pgTable(
 		amount_cents: integer().notNull(),
 		// The credits this payment put in the wallet. Null on the few rows from
 		// before 0115 whose grant left no trace to backfill from.
-		credits: integer(),
+		credits: credits(),
 		// How much of the payment Stripe has since taken back (refunds plus
 		// disputes that are open or lost), as last read from Stripe, and the
 		// credits removed from the wallet for it. The second can be less than
 		// the first is worth: credits already spent are not chased.
 		refunded_cents: integer().default(0).notNull(),
-		credits_reversed: integer().default(0).notNull(),
-		// Same key as credit_balances.period: a date, since periods are anchored
-		// on the subscription start, not the calendar month this was sized for.
+		credits_reversed: credits().default(0).notNull(),
+		// Same key as credit_balances.period.
 		period: varchar({ length: 10 }).notNull(),
 		date_created: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).defaultNow()
 	},
@@ -228,12 +238,14 @@ export const credit_balances = pgTable(
 	{
 		id: serial().primaryKey().notNull(),
 		user_id: text().notNull(),
+		// The day the period started, or `once` for the free plan's allowance,
+		// which no new period replaces.
 		period: varchar({ length: 10 }).notNull(),
-		credits_used: integer().default(0).notNull(),
+		credits_used: credits().default(0).notNull(),
 		// The part of `credits_used` the period started with: what the one before
 		// it used past its allowance. Kept so the billing page can say so.
-		credits_carried: integer().default(0).notNull(),
-		credits_allowance: integer().default(0).notNull(),
+		credits_carried: credits().default(0).notNull(),
+		credits_allowance: credits().default(0).notNull(),
 		// The plan `credits_allowance` was last worked out for. A different plan
 		// in the same period is a plan change, and an upgrade then adds only the
 		// share of the difference that the days left pay for. Null on rows from
@@ -260,7 +272,7 @@ export const credit_wallets = pgTable(
 	'credit_wallets',
 	{
 		user_id: text().primaryKey().notNull(),
-		balance: integer().default(0).notNull(),
+		balance: credits().default(0).notNull(),
 		updated_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' }).defaultNow().notNull()
 	},
 	(table) => [
@@ -280,8 +292,8 @@ export const credit_transactions = pgTable(
 	{
 		id: serial().primaryKey().notNull(),
 		user_id: text().notNull(),
-		amount: integer().notNull(),
-		balance_after: integer(),
+		amount: credits().notNull(),
+		balance_after: credits(),
 		operation: varchar({ length: 100 }).notNull(),
 		description: text(),
 		metadata: jsonb(),
