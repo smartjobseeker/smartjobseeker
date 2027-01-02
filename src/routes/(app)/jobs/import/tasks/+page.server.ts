@@ -8,6 +8,7 @@ import { listApiKeys } from '#lib/server/auth/api-key.ts';
 import { listSharedWithMe } from '#lib/server/device-shares.ts';
 import { getSelectedProfileId } from '../../../profile/utils';
 import { createQuickTask } from '#lib/server/import-tasks/quick-task.ts';
+import { dailyPicks } from '#lib/server/import-tasks/daily-picks.ts';
 import { deleteImportTask } from '#lib/server/import-tasks/delete-task.ts';
 import { suggestedSearch } from '#lib/server/import-tasks/search-preview.ts';
 import { siteRecords } from '#lib/server/import-tasks/site-record.ts';
@@ -113,6 +114,8 @@ export const load: PageServerLoad = async ({ parent }) => {
 		apiKeyDevices,
 		importablePlatforms,
 		suggestedSearch: await suggestedSearch(profileId),
+		// Nothing is found for a demo account (its background work is off).
+		dailyPicks: isDemoAccount(user) ? null : await dailyPicks(profileId),
 		isDemo: isDemoAccount(user)
 	};
 };

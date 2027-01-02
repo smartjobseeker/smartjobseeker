@@ -84,7 +84,7 @@ describe('read_guide', () => {
 	});
 
 	it('explains the daily jobs only on a server that finds them', async () => {
-		const about = 'Find new jobs for me every day';
+		const about = '**Career sites';
 		const everything = async () =>
 			[
 				await read({}),

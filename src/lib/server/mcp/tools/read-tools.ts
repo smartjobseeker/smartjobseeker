@@ -154,7 +154,7 @@ The name is the picture's description for screen readers wherever it shows.`,
 			? `
 
 Jobs from many companies' own career sites and from remote job boards reach them
-without any import task, unless they turned that off in Job Preferences.`
+without any import task, unless they paused that in Job Import.`
 			: ''
 	}`,
 		inputSchema: {

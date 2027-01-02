@@ -56,7 +56,7 @@ creating Import Tasks. Only running one costs.
 
 <!-- job-picks -->
 
-You can also let SJS find jobs for you, with **Find new jobs for me every day**
-in [Job Preferences](/jobs/import/config). Those don't use your plan.
+The jobs that **Career sites & remote job boards** finds for you, at the top of
+your [Import Tasks](/jobs/import/tasks), don't use your plan.
 
 <!-- /job-picks -->

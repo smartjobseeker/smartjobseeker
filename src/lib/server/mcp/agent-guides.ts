@@ -47,7 +47,7 @@ In one message, with your own suggestion for each, so that "yes" is an answer:
 <!-- job-picks -->
 
 Tell them that jobs from many companies' own career sites and from remote job
-boards already reach them without a task, unless they turned that off, so these
+boards already reach them without a task, unless they paused that, so these
 are for the big job boards.
 
 <!-- /job-picks -->
