@@ -12,7 +12,6 @@ import { getProfileSkills } from '#lib/server/job/match-utils.ts';
 
 export interface DailyPicks {
 	enabled: boolean;
-	perDay: number;
 	/** What has to be filled in before any can be found, or null. */
 	needs: 'preferences' | 'skills' | null;
 	/** The last time it brought jobs in, and how many. */
@@ -49,7 +48,6 @@ export async function dailyPicks(profileId: number): Promise<DailyPicks | null> 
 
 	return {
 		enabled: config.corpus_picks_enabled,
-		perDay: config.corpus_picks_per_day,
 		needs:
 			!config.work_location?.length || !config.job_types?.length
 				? 'preferences'

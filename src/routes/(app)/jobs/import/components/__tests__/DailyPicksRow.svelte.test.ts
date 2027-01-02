@@ -4,7 +4,7 @@ import DailyPicksRow from '../DailyPicksRow.svelte';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const PICKS = { enabled: true, perDay: 10, needs: null, last: null };
+const PICKS = { enabled: true, needs: null, last: null };
 
 function row(picks: object, answer = Response.json({})) {
 	const fetched = vi.fn(async (_url: string, _init: RequestInit) => answer);

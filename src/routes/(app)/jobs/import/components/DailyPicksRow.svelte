@@ -33,7 +33,7 @@
 		chosen = next;
 		failed = false;
 		try {
-			await saveDailyPicks(profileId, { enabled: next });
+			await saveDailyPicks(profileId, next);
 		} catch {
 			chosen = !next;
 			failed = true;

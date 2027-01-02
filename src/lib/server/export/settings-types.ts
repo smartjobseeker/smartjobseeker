@@ -55,7 +55,6 @@ export interface ExportedMatchConfig {
 	below_ask_tolerance_pct?: number;
 	/** Absent in files exported before corpus picks existed. */
 	corpus_picks_enabled?: boolean;
-	corpus_picks_per_day?: number;
 	/** Absent in files exported before it existed. */
 	remote_abroad?: boolean;
 	/** Kinds of work they don't want. Absent in files exported before 2026-12-31. */

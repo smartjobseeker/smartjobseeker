@@ -72,11 +72,12 @@ export const match_config = pgTable(
 		below_ask_tolerance_pct: integer().default(10).notNull(),
 		/**
 		 * Corpus picks (planning/CORPUS-MATCHING.md): each night the worker picks
-		 * up to `corpus_picks_per_day` career-site postings for this profile and
+		 * up to ten career-site postings for this profile and
 		 * imports them as `job_importers.source = 'corpus'`. Off stops the nightly
 		 * run and leaves the jobs found so far.
 		 */
 		corpus_picks_enabled: boolean().default(true).notNull(),
+		/** Not read since 2027-01-02: the number is the same for everyone. */
 		corpus_picks_per_day: integer().default(10).notNull(),
 		/**
 		 * Remote jobs fenced to other countries count as within reach ("Remote

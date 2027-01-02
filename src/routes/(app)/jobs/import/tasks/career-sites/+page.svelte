@@ -11,7 +11,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faArrowLeft, faBuilding, faSearch } from '@fortawesome/free-solid-svg-icons';
 	import { armOn } from '#lib/actions/arm-on.ts';
-	import { autoSaveField, recordsEqual } from '#lib/components/auto-save.svelte.ts';
+	import { autoSaveField } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
 	import ExternalLink from '#lib/components/ExternalLink.svelte';
 	import PlatformLogo from '#lib/components/PlatformLogo.svelte';
@@ -22,23 +22,16 @@
 
 	let { data }: { data: PageData } = $props();
 
-	const PER_DAY = [5, 10, 25, 50];
-	const valueOf = (d: PageData) => ({ enabled: d.picks.enabled, perDay: d.picks.perDay });
-	const loaded = untrack(() => valueOf(data));
-	let enabled = $state(loaded.enabled);
-	let perDay = $state(loaded.perDay);
+	const loaded = untrack(() => data.picks.enabled);
+	let enabled = $state(loaded);
 	const field = autoSaveField({
 		armOnInteraction: true,
 		initial: loaded,
-		follow: () => valueOf(data),
+		follow: () => data.picks.enabled,
 		save: (value) => saveDailyPicks(data.profileId, value),
-		onSaved: (value) => {
-			enabled = value.enabled;
-			perDay = value.perDay;
-		},
-		equal: recordsEqual
+		onSaved: (value) => (enabled = value)
 	});
-	$effect(() => field.set({ enabled, perDay }));
+	$effect(() => field.set(enabled));
 
 	const number = new Intl.NumberFormat('en-US');
 	const openings = (n: number) =>
@@ -108,7 +101,8 @@
 				description="Turning it off keeps the jobs found so far."
 			/>
 			<p class="mt-4 text-sm text-[var(--dash-text-secondary)]">
-				Every day we look through the new openings on the sites below. The ones that best fit your
+				Every day we look through the new openings on the sites below, and add up to 10 that best
+				fit your
 				<a href={resolve('profile/edit')} class="text-[var(--dash-primary)] hover:underline">
 					profile
 				</a>
@@ -119,7 +113,8 @@
 				>
 					Job Preferences
 				</a>
-				are added to your jobs, marked “Found for you”, and scored. It doesn't use your plan.
+				to your jobs, marked “Found for you”, each with its score.{#if !data.picks.last}{' '}The
+					first time it can be up to 50.{/if} It doesn't use your plan.
 			</p>
 
 			{#if enabled && data.picks.needs === 'preferences'}
@@ -135,30 +130,6 @@
 				</p>
 			{/if}
 
-			{#if enabled}
-				<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
-					<p class="mb-2 text-xs text-[var(--dash-text-muted)]">At most this many jobs a day:</p>
-					<div class="flex flex-wrap gap-2" role="group" aria-label="Jobs a day">
-						{#each PER_DAY.includes(perDay) ? PER_DAY : [perDay, ...PER_DAY] as n (n)}
-							<button
-								type="button"
-								aria-pressed={perDay === n}
-								onclick={() => (perDay = n)}
-								class="rounded-full border px-4 py-1.5 text-sm transition-colors {perDay === n
-									? 'border-[var(--dash-primary)] bg-[var(--dash-primary)]/10 text-[var(--dash-primary)]'
-									: 'border-[var(--dash-border)] text-[var(--dash-text-secondary)] hover:border-[var(--dash-text-muted)]'}"
-							>
-								{n}
-							</button>
-						{/each}
-					</div>
-					{#if !data.picks.last}
-						<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
-							The first time it can be up to 50, from the openings of the last four months.
-						</p>
-					{/if}
-				</div>
-			{/if}
 			{#if data.picks.last}
 				<p class="mt-4 text-sm text-[var(--dash-text-secondary)]">
 					<span class="font-medium">Last found:</span>
