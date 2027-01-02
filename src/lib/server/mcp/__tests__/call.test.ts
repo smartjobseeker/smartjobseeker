@@ -255,8 +255,13 @@ vi.mock('#lib/server/jobs/requirement-fit.ts', () => ({
 vi.mock('#lib/server/jobs/profile-jobs.ts', () => ({
 	JOB_PAGE_DEFAULT: 20,
 	JOB_PAGE_MAX: 50,
-	listProfileJobs: (_profileId: number, opts?: { editableOnly?: boolean }) =>
-		Promise.resolve(opts?.editableOnly ? [JOB] : [JOB, SCRAPED_JOB]),
+	listProfileJobs: (
+		_profileId: number,
+		opts?: { limit?: number; editableOnly?: boolean; savedOnly?: boolean }
+	) => {
+		const jobs = opts?.editableOnly ? [JOB] : opts?.savedOnly ? [SCRAPED_JOB] : [JOB, SCRAPED_JOB];
+		return Promise.resolve({ jobs: jobs.slice(0, opts?.limit), total: jobs.length });
+	},
 	// Profile 12 only: the scope is the point, so the mock has one too.
 	readProfileJob: (id: number, profileId: number) =>
 		Promise.resolve(
@@ -1853,6 +1858,13 @@ describe('jobs and applications', () => {
 		const result = await callTool('list_jobs', { profile_id: 12, editable_only: true }, KEY);
 		const jobs = result.structuredContent?.jobs as { id: number }[];
 		expect(jobs.map((job) => job.id)).toEqual([100]);
+	});
+
+	it('says how many there are, also when it lists fewer, and how many they saved', async () => {
+		const all = await callTool('list_jobs', { profile_id: 12, limit: 1 }, KEY);
+		expect(all.content[0].text).toMatch(/^2 jobs in all\. The newest 1:\n- \[100\]/);
+		const saved = await callTool('list_jobs', { profile_id: 12, saved_only: true }, KEY);
+		expect(saved.content[0].text).toMatch(/^1 saved job in all:\n- \[200\]/);
 	});
 
 	it('answers a job outside this profile the same way as one that does not exist', async () => {

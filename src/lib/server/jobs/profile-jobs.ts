@@ -55,6 +55,12 @@ export interface ProfileJobSummary {
 	editable: boolean;
 }
 
+export interface ProfileJobPage {
+	jobs: ProfileJobSummary[];
+	/** How many there are in all, of which `jobs` is the newest part. */
+	total: number;
+}
+
 /**
  * Deliberately the same shape as a list row.
  *
@@ -75,8 +81,8 @@ export type ProfileJobDetail = ProfileJobSummary;
  */
 export async function listProfileJobs(
 	profileId: number,
-	opts: { limit?: number; editableOnly?: boolean } = {}
-): Promise<ProfileJobSummary[]> {
+	opts: { limit?: number; editableOnly?: boolean; savedOnly?: boolean } = {}
+): Promise<ProfileJobPage> {
 	const limit = Math.min(Math.max(opts.limit ?? JOB_PAGE_DEFAULT, 1), JOB_PAGE_MAX);
 	const imported = sql`EXISTS (SELECT 1 FROM job_importers ji WHERE ji.job_id = j.id AND ji.profile_id = ${profileId})`;
 	const applied = sql`EXISTS (SELECT 1 FROM applications a WHERE a.job_id = j.id AND a.profile_id = ${profileId})`;
@@ -89,6 +95,9 @@ export async function listProfileJobs(
 	const scope = opts.editableOnly
 		? sql`j.created_manually AND ${createdHere}`
 		: sql`(${imported} OR ${applied})`;
+	const marked = opts.savedOnly
+		? sql`AND EXISTS (SELECT 1 FROM job_statuses js WHERE js.job_id = j.id AND js.profile_id = ${profileId} AND js.status = 'saved')`
+		: sql``;
 
 	const rows = await queryRaw<{
 		id: number;
@@ -100,18 +109,20 @@ export async function listProfileJobs(
 		imported: boolean;
 		applied: boolean;
 		created_here: boolean;
+		total: bigint;
 	}>(sql`
 		SELECT j.id, j.title, j.company, j.date_posted, j.source_url, j.created_manually,
 		       ${imported} AS imported,
 		       ${applied} AS applied,
-		       ${createdHere} AS created_here
+		       ${createdHere} AS created_here,
+		       COUNT(*) OVER() AS total
 		FROM jobs j
-		WHERE ${scope}
+		WHERE ${scope} ${marked}
 		ORDER BY j.date_created DESC NULLS LAST, j.id DESC
 		LIMIT ${limit}
 	`);
 
-	return rows.map((row) => ({
+	const list = rows.map((row) => ({
 		id: row.id,
 		title: row.title,
 		company: row.company,
@@ -121,6 +132,7 @@ export async function listProfileJobs(
 		applied: row.applied,
 		editable: row.created_manually && row.created_here
 	}));
+	return { jobs: list, total: Number(rows[0]?.total ?? 0) };
 }
 
 /**

@@ -189,8 +189,8 @@ The times are UTC, and "preferred_hour" is in the applicant's own time zone.`,
 	list_jobs: {
 		name: 'list_jobs',
 		description: `The jobs this applicant has: the ones they imported, and the ones they
-applied to. Not every job in the database — an id you did not get from here
-will not resolve.
+applied to, with how many there are. An id you did not get from here will not
+resolve.
 
 "editable" is the one field to read before planning a change. Only jobs the
 applicant typed in themselves can be edited at all; an imported posting is a
@@ -206,8 +206,9 @@ written over it. Everything here can be READ.`,
 				},
 				editable_only: {
 					type: 'boolean',
-					description: 'Only the jobs a change tool could actually write to.'
-				}
+					description: 'Only the jobs a change tool could write to.'
+				},
+				saved_only: { type: 'boolean', description: 'Only the jobs they saved.' }
 			},
 			required: ['profile_id'],
 			additionalProperties: false
