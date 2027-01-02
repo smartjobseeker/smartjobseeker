@@ -31,7 +31,8 @@ import {
 	buildProfileExport,
 	buildSettingsExport,
 	importExportData,
-	importSettings
+	importSettings,
+	type SettingsExportData
 } from '#lib/server/export/index.ts';
 import { getFile } from '#lib/server/files.ts';
 import {
@@ -153,8 +154,11 @@ async function copyBaseVersions(sourceId: number, targetId: number): Promise<voi
 		.where(eq(profiles.id, targetId));
 }
 
-async function copySettings(sourceId: number, targetId: number, userId: string): Promise<void> {
-	const settings = await buildSettingsExport(sourceId);
+async function copySettings(
+	settings: SettingsExportData,
+	targetId: number,
+	userId: string
+): Promise<void> {
 	await importSettings(
 		targetId,
 		userId,
@@ -192,10 +196,11 @@ export function duplicateProfile(sourceId: number, userId: string): Promise<numb
 			includeDocuments: true
 		});
 		const archive = filesToImport(built);
+		const settings = await buildSettingsExport(sourceId);
 		// The request is a few bytes and what it writes is a whole profile, so the
 		// text counts as an import's does (SEC-107).
 		if (
-			!(await withinTextBudget(userId, built.data, archive.documentTexts)) ||
+			!(await withinTextBudget(userId, { profile: built.data, settings }, archive.documentTexts)) ||
 			!(await withinWriteBudget(userId, await prepKb(sourceId)))
 		) {
 			error(429, WRITE_BUDGET_MESSAGE);
@@ -215,7 +220,7 @@ export function duplicateProfile(sourceId: number, userId: string): Promise<numb
 			profileId,
 			entityMap(built.entityPositions, createdIds)
 		);
-		await copySettings(sourceId, profileId, userId);
+		await copySettings(settings, profileId, userId);
 		return profileId;
 	});
 }

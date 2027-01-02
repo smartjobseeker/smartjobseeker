@@ -149,13 +149,14 @@ describe('duplicateProfile', () => {
 		});
 	});
 
-	it('counts its text, documents, stories and cheat sheets against the write budget', async () => {
+	it('counts its text, settings, documents, stories and cheat sheets against the write budget', async () => {
 		mocks.built.documentFiles = [{ archivePath: 'documents/readme.md', text: '# Readme' }];
+		mocks.settings = { search_tasks: [{ search_term: 'svelte', is_active: true }] };
 		mocks.reads = [[{ bytes: '5000' }]];
 		await duplicateProfile(7, 'u1');
 		expect(mocks.withinTextBudget).toHaveBeenCalledWith(
 			'u1',
-			mocks.built.data,
+			{ profile: mocks.built.data, settings: mocks.settings },
 			new Map([['documents/readme.md', '# Readme']])
 		);
 		expect(mocks.withinWriteBudget).toHaveBeenCalledWith('u1', 5);
