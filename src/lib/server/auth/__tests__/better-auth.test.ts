@@ -470,6 +470,12 @@ describe('the number of sign-ups for a day', () => {
 			expect(await res.json()).toMatchObject({ code: 'LINKS_FULL' });
 		}
 		expect(mocks.sendEmail).not.toHaveBeenCalled();
+		// An admin's approval sends one from here, whatever strangers asked for.
+		await auth.api.sendVerificationEmail({
+			body: { email: 'alex@acme.io', callbackURL: '/login' },
+			headers: new Headers()
+		});
+		await mailedToken('verification', 'alex@acme.io');
 	});
 });
 

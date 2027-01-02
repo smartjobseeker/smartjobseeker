@@ -128,6 +128,17 @@ describeDb('removeUnconfirmedAccounts', () => {
 		expect(await remove()).toMatchObject({ due: 1, erased: 1 });
 	});
 
+	it('leaves one that is confirmed while the others go', async () => {
+		await account('one');
+		await account('two');
+		forget.mockImplementationOnce(async (id: string) => {
+			await client.query('UPDATE users SET "emailVerified" = true WHERE id <> $1', [id]);
+		});
+		expect(await remove()).toMatchObject({ due: 1, erased: 1, failed: [] });
+		const { rows } = await client.query('SELECT "emailVerified", deletion_requested_at FROM users');
+		expect(rows).toEqual([{ emailVerified: true, deletion_requested_at: null }]);
+	});
+
 	describe('what others hold under the address, which the account never proved its own', () => {
 		beforeEach(async () => {
 			await client.query(
@@ -153,6 +164,28 @@ describeDb('removeUnconfirmedAccounts', () => {
 			expect(
 				(await client.query('SELECT recipient_id, recipient_email, status FROM contacts')).rows
 			).toEqual([{ recipient_id: null, recipient_email: 'alex@example.com', status: 'pending' }]);
+		});
+
+		it('parts with no request but its own, and doubles none', async () => {
+			await client.query(`INSERT INTO users (id, email) VALUES ('robin', 'robin@example.com')`);
+			await client.query(
+				`INSERT INTO contacts (requester_id, recipient_id, recipient_email)
+				 VALUES ('robin', 'sam', NULL), ('sam', NULL, 'alex@example.com')`
+			);
+			expect((await remove()).erased).toBe(1);
+			const { rows } = await client.query(
+				'SELECT recipient_id, recipient_email FROM contacts ORDER BY recipient_id'
+			);
+			expect(rows).toEqual([
+				{ recipient_id: 'sam', recipient_email: null },
+				{ recipient_id: null, recipient_email: 'alex@example.com' }
+			]);
+		});
+
+		it('goes with an account that was used, from before confirming was asked for', async () => {
+			await client.query(`UPDATE users SET last_seen_at = now() WHERE id = 'alex'`);
+			await eraseAccount('alex');
+			expect(await tickets()).toEqual([]);
 		});
 
 		it('stays too when an admin deletes the account', async () => {
