@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { authClient } from '#lib/auth-client.ts';
-	import { CONFIRM_HEADER, NOT_CONFIRMED, sendNewConfirmLink } from '#lib/confirm-address.ts';
+	import {
+		CONFIRM_HEADER,
+		CONFIRMED_URL_HEADER,
+		confirmedURL,
+		WRONG_SIGN_IN,
+		WRONG_SIGN_IN_MESSAGE
+	} from '#lib/confirm-address.ts';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { untrack } from 'svelte';
@@ -22,8 +28,6 @@
 	let email = $state(untrack(() => data.confirm?.email ?? ''));
 	let password = $state('');
 	let error = $state('');
-	// A new confirmation link is on its way: news, not an error.
-	let linkSent = $state('');
 	let loading = $state(false);
 
 	// Two-step sign-in. The password was right and the account asks for a
@@ -89,30 +93,24 @@
 	async function handleSubmit(e: Event) {
 		e.preventDefault();
 		error = '';
-		linkSent = '';
 		loading = true;
 
 		try {
 			const result = await authClient.signIn.email(
 				{ email, password },
-				data.confirm ? { headers: { [CONFIRM_HEADER]: data.confirm.token } } : {}
+				{
+					headers: {
+						...(data.confirm ? { [CONFIRM_HEADER]: data.confirm.token } : {}),
+						[CONFIRMED_URL_HEADER]: confirmedURL(data.wanted)
+					}
+				}
 			);
 
-			// The password was right, so this is the account's owner, and the link
-			// from signing up has probably run out.
-			if (result.error?.code === NOT_CONFIRMED) {
-				const link = await sendNewConfirmLink(
-					(request) => authClient.sendVerificationEmail(request),
-					email,
-					data.wanted
-				);
-				if (link.sent) linkSent = link.message;
-				else error = link.message;
-				return;
-			}
-
 			if (result.error) {
-				error = result.error.message || 'Login failed';
+				error =
+					result.error.code === WRONG_SIGN_IN
+						? WRONG_SIGN_IN_MESSAGE
+						: result.error.message || 'Login failed';
 				return;
 			}
 
@@ -250,11 +248,7 @@
 				{/if}
 			</div>
 
-			{#if linkSent}
-				<div class="rounded-md bg-[var(--dash-success-light)] p-4" role="status">
-					<p class="text-sm text-[var(--dash-success)]">{linkSent}</p>
-				</div>
-			{:else if data.confirmFailed}
+			{#if data.confirmFailed}
 				<div class="rounded-md bg-[var(--dash-error-light)] p-4">
 					<p class="text-sm text-[var(--dash-error)]">
 						That confirmation link has expired or was already used. Sign in, and if your address
@@ -264,8 +258,8 @@
 			{:else if data.invited}
 				<div class="rounded-md bg-[var(--dash-success-light)] p-4" role="status">
 					<p class="text-sm text-[var(--dash-success)]">
-						Your account is set up. Sign in with the password you just chose. If we ask you to
-						confirm your email address first, the link is in your inbox.
+						Your account is set up. Sign in with the password you just chose. If it isn't accepted,
+						confirm your email address first: the link is in your inbox.
 					</p>
 				</div>
 			{:else if data.deleted}

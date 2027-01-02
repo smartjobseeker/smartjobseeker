@@ -8,7 +8,7 @@
  * signed in to that account:
  *
  * - a new account on the sign-in form, which sends the token along with the
- *   password (`confirmOnSignIn` in better-auth.ts);
+ *   password (`guardUnconfirmed` in better-auth.ts);
  * - a change of address in Settings, with a button.
  */
 

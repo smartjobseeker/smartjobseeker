@@ -25,7 +25,7 @@ import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
 import { confirmPath, tokenClaims } from '#lib/server/auth/confirm-link.ts';
 import { sendWithinResends, sendWithinResets } from '#lib/server/auth/signup-room.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
-import { CONFIRM_HEADER } from '#lib/confirm-address.ts';
+import { CONFIRM_HEADER, CONFIRMED_URL_HEADER, WRONG_SIGN_IN } from '#lib/confirm-address.ts';
 import {
 	approvesOnConfirm,
 	confirmEmailChange,
@@ -94,8 +94,9 @@ async function approvalOnConfirm(email: string, room: boolean): Promise<boolean 
 	return undefined;
 }
 
-/** What `confirmOnSignIn` needs of better-auth's endpoint context. */
+/** What `guardUnconfirmed` needs of better-auth's endpoint context. */
 interface SignInContext {
+	request?: Request;
 	headers?: Headers | null;
 	body?: { email?: unknown; password?: unknown } | null;
 	context: {
@@ -112,31 +113,63 @@ interface SignInContext {
 	};
 }
 
-/**
- * Confirm the address of a new account as it signs in from the page its link
- * opens: by someone who has both the mail and the password (confirm-link.ts).
- * Whatever is wrong is left to the sign-in, which goes on after this and refuses
- * an address that is still not confirmed.
- */
-async function confirmOnSignIn(ctx: SignInContext): Promise<void> {
-	const token = ctx.headers?.get(CONFIRM_HEADER);
-	const claims = tokenClaims(token);
-	const { email, password } = ctx.body ?? {};
-	if (!token || !claims || claims.updateTo) return;
-	if (typeof email !== 'string' || typeof password !== 'string') return;
-	if (email.trim().toLowerCase() !== claims.email) return;
+/** better-auth refuses a longer password itself, for any address alike. */
+const MAX_PASSWORD_LENGTH = 128;
 
-	const found = await ctx.context.internalAdapter.findUserByEmail(claims.email, {
+/** Exactly what better-auth answers to a wrong password or an address it doesn't know. */
+const wrongSignIn = () =>
+	new APIError('UNAUTHORIZED', { code: WRONG_SIGN_IN, message: 'Invalid email or password' });
+
+/**
+ * A sign-in to an account whose address is not confirmed yet.
+ *
+ * From the page its link opens it confirms the address: by someone who has both
+ * the mail and the password (confirm-link.ts), and the sign-in goes on. Any other
+ * is answered like a wrong password, also when the password was right. Whoever
+ * signed up with a password could otherwise sign in with it and read from the
+ * answer whether the address had an account before (SEC-133). A right password
+ * has a new link mailed, which only the mailbox sees.
+ *
+ * It ends here for a wrong password too, so that every refusal takes the time of
+ * one password check, as it does for an address with a confirmed account or none.
+ */
+async function guardUnconfirmed(ctx: SignInContext): Promise<void> {
+	const { email, password } = ctx.body ?? {};
+	if (typeof email !== 'string' || typeof password !== 'string') return;
+	if (password.length > MAX_PASSWORD_LENGTH) return;
+
+	const address = email.toLowerCase();
+	const found = await ctx.context.internalAdapter.findUserByEmail(address, {
 		includeAccounts: true
 	});
 	const hash = found?.accounts.find((account) => account.providerId === 'credential')?.password;
 	if (!hash || found?.user.emailVerified) return;
-	if (!(await ctx.context.password.verify({ hash, password }))) return;
+	if (!(await ctx.context.password.verify({ hash, password }))) throw wrongSignIn();
+	if (await confirmWith(ctx.headers?.get(CONFIRM_HEADER), address)) return;
+
+	// Not waited for, like all mail (`backgroundTasks` below).
+	void auth.api
+		.sendVerificationEmail({
+			body: { email: address, callbackURL: ctx.headers?.get(CONFIRMED_URL_HEADER) ?? '/login' },
+			request: ctx.request,
+			// Without the cookie: a session of another account would refuse it.
+			headers: new Headers()
+		})
+		.catch((err) => console.error('[auth] Failed to send a new confirmation link:', err));
+	throw wrongSignIn();
+}
+
+/** Confirm an address with the token of its link. False when that is not worth anything (any more). */
+async function confirmWith(token: string | null | undefined, address: string): Promise<boolean> {
+	const claims = tokenClaims(token);
+	if (!token || !claims || claims.updateTo || claims.email !== address) return false;
 	try {
 		await auth.api.verifyEmail({ query: { token } });
+		return true;
 	} catch (err) {
 		// A link that ran out or was made up. Anything else is a fault of ours.
 		if (!(err instanceof APIError)) throw err;
+		return false;
 	}
 }
 
@@ -213,7 +246,7 @@ export const auth = betterAuth({
 				guardUserFields(ctx.body);
 			}
 			if (ctx.path === '/sign-up/email') await guardSignup(ctx);
-			if (ctx.path === '/sign-in/email') await confirmOnSignIn(ctx);
+			if (ctx.path === '/sign-in/email') await guardUnconfirmed(ctx);
 			// The link itself confirms nothing: it goes to the page where somebody
 			// signs in to do that. Our mails name that page; this is for the rest.
 			if (ctx.path === '/verify-email' && ctx.request) {
@@ -332,8 +365,11 @@ export const auth = betterAuth({
 			});
 			const link = appLink(confirmPath(token, new URL(url).searchParams.get('callbackURL')));
 			const send = () => sendEmail(verificationMail(user, link, stored?.email ?? null));
-			// Anyone can ask for another link, without a session.
-			const again = request && new URL(request.url).pathname.endsWith('/send-verification-email');
+			// Anyone can ask for another link, without a session, by asking or by signing
+			// in to an account that is not confirmed (`guardUnconfirmed`).
+			const again =
+				request &&
+				/\/(send-verification-email|sign-in\/email)$/.test(new URL(request.url).pathname);
 			await (again ? sendWithinResends(send) : send());
 			// And a word to the address being left, which otherwise hears nothing.
 			const notice = emailChangeNotice(user, stored?.email ?? null);
