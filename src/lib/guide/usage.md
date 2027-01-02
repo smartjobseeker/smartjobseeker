@@ -7,6 +7,11 @@ PDFs. Everything else is free. [Plan & Usage](/billing) shows how much you've us
 When the allowance runs out, add **extra usage** there, from €5. It doesn't
 expire. If you add some every month, a bigger plan is cheaper.
 
+On the free plan, one day can use at most a fifth of the month's allowance. Past
+that, what uses your plan pauses until midnight UTC, searches and matching too,
+and what's left of your allowance is still there. With extra usage or a bigger
+plan that limit is gone.
+
 ## What uses your plan
 
 These are the prices out of extra usage. Out of your allowance, the proportions
