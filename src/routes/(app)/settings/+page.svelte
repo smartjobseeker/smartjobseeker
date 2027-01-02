@@ -205,7 +205,7 @@
 </script>
 
 <svelte:head>
-	<title>Account Settings - Smart Job Seeker</title>
+	<title>Account - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="space-y-6" use:armOn={displayField.arm}>

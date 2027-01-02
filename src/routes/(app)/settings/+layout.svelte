@@ -17,7 +17,7 @@
 <TabNav {tabs} isActive={(href) => page.url.pathname === href} inset>
 	{#snippet header()}
 		<SectionHeader
-			title="Account Settings"
+			title="Account"
 			icon={faCog}
 			badge={page.url.pathname === '/settings' ? 'For all your profiles' : undefined}
 		/>

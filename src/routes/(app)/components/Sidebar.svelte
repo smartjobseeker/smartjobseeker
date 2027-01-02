@@ -210,7 +210,7 @@
 					icon: faImages
 				},
 				// Another rendering of the same profile, here rather than under
-				// Data & Settings: what it produces is for an audience, not
+				// Settings: what it produces is for an audience, not
 				// configuration.
 				{
 					label: 'Portfolio Site',
@@ -232,7 +232,7 @@
 			]
 		},
 		{
-			label: 'Data & Settings',
+			label: 'Settings',
 			href: '/data',
 			icon: faCog,
 			children: [
@@ -258,7 +258,7 @@
 				},
 				// Also in the menu under the avatar, where people look for it first.
 				{
-					label: 'Account Settings',
+					label: 'Account',
 					href: '/settings',
 					icon: faUserGear,
 					// Deleting a profile and deleting the account, both opened from there.

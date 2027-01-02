@@ -180,7 +180,7 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'closing the account and removing its data'
 	},
 	{
-		name: 'Account Settings',
+		name: 'Account',
 		path: '/settings',
 		what: 'email address, password, two-step sign-in, timezone'
 	},

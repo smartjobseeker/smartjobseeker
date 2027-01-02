@@ -80,7 +80,7 @@
 			class="flex items-center gap-2 px-4 py-2 text-sm text-[var(--dash-text)] transition-colors hover:bg-[var(--dash-bg)]"
 		>
 			<FontAwesomeIcon icon={faCog} class="h-4 w-4" />
-			<span>Account Settings</span>
+			<span>Account</span>
 		</a>
 
 		<form method="POST" action={resolve('logout')}>

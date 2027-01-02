@@ -25,6 +25,6 @@ test.each([
 ])('says on General alone that it is for all profiles: %s', (path, shown) => {
 	state.page.url = new URL(`http://localhost${path}`);
 	render(Layout, { children });
-	expect(screen.getByRole('heading', { name: 'Account Settings' })).toBeTruthy();
+	expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy();
 	expect(screen.queryByText('For all your profiles') !== null).toBe(shown);
 });

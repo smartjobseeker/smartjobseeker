@@ -34,7 +34,7 @@
 	let digestFrequency = $state(digest.frequency_days);
 	let digestMinScore = $state(digest.min_score);
 	let digestPreferredHour = $state(digest.preferred_hour);
-	// The account's, only shown here: it changes in Account Settings.
+	// The account's, only shown here: it changes under Account.
 	let digestTimezone = $state(digest.timezone || '');
 	let digestError = $state('');
 	let sendingNow = $state(false);
@@ -331,7 +331,7 @@
 					class="inline-flex items-center gap-1.5 text-[var(--dash-primary)] hover:underline"
 				>
 					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-					Account Settings
+					Change in Account
 				</a>
 			</p>
 		</div>
@@ -379,7 +379,7 @@
 					class="inline-flex items-center gap-1.5 text-[var(--dash-primary)] hover:underline"
 				>
 					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
-					Account Settings
+					Change in Account
 				</a>
 			</div>
 			{@render saved('schedule')}

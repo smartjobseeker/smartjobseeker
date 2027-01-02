@@ -103,7 +103,7 @@ function sidebarLinks(): { label: string; href: string }[] {
 }
 
 /** The headings the sidebar folds its links under. Their own links go to the first page below. */
-const SIDEBAR_HEADINGS = new Set(['Job Search', 'Applying', 'Profile', 'Data & Settings']);
+const SIDEBAR_HEADINGS = new Set(['Job Search', 'Applying', 'Profile', 'Settings']);
 
 describe('formatAbilityManifest', () => {
 	it('names every change that can ever be proposed', () => {
