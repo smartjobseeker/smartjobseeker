@@ -5,6 +5,7 @@
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faExternalLinkAlt, faFileContract } from '@fortawesome/free-solid-svg-icons';
 	import { formatDate } from '#lib/format-date.ts';
+	import { forgetVisits } from '#lib/tools/analytics.ts';
 	import Card from '../../components/Card.svelte';
 	import ConfirmModal from '../../profile/components/ConfirmModal.svelte';
 
@@ -129,6 +130,8 @@
 				linkMessage = null;
 				return async ({ result, update }) => {
 					const saved = result.type === 'success';
+					// In this browser at once; what other ones linked goes after 30 days.
+					if (saved && !on) forgetVisits();
 					if (saved) await update({ reset: false });
 					linkSaving = false;
 					linkMessage = {
@@ -137,7 +140,7 @@
 							? 'That could not be saved. Please try again.'
 							: on
 								? 'Saved. Your visits are linked from your next page load.'
-								: 'Saved. Your visits are anonymous from your next page load.'
+								: 'Saved. Visits from this browser are no longer linked to your account.'
 					};
 				};
 			}}
@@ -163,9 +166,9 @@
 				<span>Link my visits to my account in Smart Job Seeker's own statistics.</span>
 			</label>
 			<p class="text-xs text-[var(--dash-text-muted)]">
-				Helps us see how the app is really used. Without it, the statistics don't know who you are.
-				The link is removed after 30 days, nothing is shared with anyone else, and turning this off
-				stops the linking at once.
+				We count which pages people open, to see how the app is used. With this on, we can also see
+				which visits are yours, for 30 days. It stays on until you turn it off. We don't share any
+				of this with anyone.
 			</p>
 			{#if linkMessage}
 				<p
@@ -211,8 +214,8 @@
 	isOpen={confirmingLink}
 	title={visitsLinked ? 'Stop linking your visits?' : 'Link your visits to your account?'}
 	message={visitsLinked
-		? 'From your next page load, the statistics no longer know which visits are yours.'
-		: 'From your next page load, the statistics know which visits are yours. You can turn this off at any time.'}
+		? 'We can no longer see which visits from this browser were yours. If you used other browsers or devices, their link is deleted within 30 days.'
+		: 'From your next page load, we can see which visits are yours. That can include visits from earlier this month. It stays on until you turn it off.'}
 	confirmLabel={visitsLinked ? 'Stop linking' : 'Link my visits'}
 	variant="primary"
 	onCancel={() => (confirmingLink = false)}

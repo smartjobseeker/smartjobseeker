@@ -54,6 +54,18 @@ describe('track', () => {
 	});
 });
 
+describe('forgetVisits', () => {
+	it('puts an empty id in the place of the account', async () => {
+		const umamiIdentify = vi.fn();
+		vi.stubGlobal('window', { umami: { track: umamiTrack, identify: umamiIdentify } });
+		const { forgetVisits } = await import('../analytics');
+
+		forgetVisits();
+
+		expect(umamiIdentify.mock.calls).toEqual([[{ id: '' }]]);
+	});
+});
+
 describe('what the statistics keep of an address (SEC-015)', () => {
 	const at = (path: string) => new URL(path, 'https://app.example.com');
 

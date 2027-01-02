@@ -88,6 +88,14 @@ export function identify(data: IdentifyData): void {
 }
 
 /**
+ * Undoes `identify()` for this browser. Umami keeps one id per browser and month
+ * and has no call to delete it, but a new id takes the old one's place.
+ */
+export function forgetVisits(): void {
+	identify({ id: '' });
+}
+
+/**
  * Whether a visit to this page may be counted. Not where the address is what opens
  * it (a share link, an invitation): the statistics would keep it (SEC-015).
  */

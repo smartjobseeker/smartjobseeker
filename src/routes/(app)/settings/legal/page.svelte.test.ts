@@ -2,7 +2,22 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 
-vi.mock('$app/forms', () => ({ enhance: () => ({ destroy: () => {} }) }));
+type Submit = (input: {
+	formData: FormData;
+}) => (done: { result: { type: string }; update: () => Promise<void> }) => Promise<void>;
+
+const mocks = vi.hoisted(() => ({
+	forgetVisits: vi.fn(),
+	/** What each form does on a submit, by its action. */
+	submits: new Map<string | null, unknown>()
+}));
+vi.mock('$app/forms', () => ({
+	enhance: (form: HTMLFormElement, submit: unknown) => {
+		mocks.submits.set(form.getAttribute('action'), submit);
+		return { destroy: () => {} };
+	}
+}));
+vi.mock('#lib/tools/analytics.ts', () => ({ forgetVisits: mocks.forgetVisits }));
 
 const { default: LegalPage } = await import('./+page.svelte');
 
@@ -32,7 +47,10 @@ function watchSubmits() {
 	return sent;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	mocks.forgetVisits.mockReset();
+});
 
 describe('the consent to sensitive details', () => {
 	test.each([
@@ -99,4 +117,20 @@ describe('linking visits to the account', () => {
 		expect(linkBox().checked).toBe(true);
 		expect(sent).toEqual([]);
 	});
+
+	test.each([
+		{ enabled: 'off', type: 'success', forgets: 1 },
+		{ enabled: 'off', type: 'failure', forgets: 0 },
+		{ enabled: 'on', type: 'success', forgets: 0 }
+	])(
+		'undoes the link once turning it off is saved: $enabled, $type',
+		async ({ enabled, type, forgets }) => {
+			show(null, false, new Date('2026-12-15'));
+			const formData = new FormData();
+			formData.set('enabled', enabled);
+			const submit = mocks.submits.get('?/analytics') as Submit;
+			await submit({ formData })({ result: { type }, update: async () => {} });
+			expect(mocks.forgetVisits).toHaveBeenCalledTimes(forgets);
+		}
+	);
 });
