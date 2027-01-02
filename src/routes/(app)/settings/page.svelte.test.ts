@@ -1,5 +1,5 @@
-import { expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/svelte';
+import { describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 
 vi.mock('$app/state', () => ({
@@ -9,26 +9,39 @@ vi.mock('#lib/auth-client.ts', () => ({ authClient: {} }));
 
 const { default: GeneralPage } = await import('./+page.svelte');
 
-function show(timezone: string) {
+function show(timezone = 'Europe/Amsterdam', timeFormatRaw: string | null = null) {
 	const data = {
 		emailChange: null,
 		emailChangeFailed: false,
 		secondFactor: null,
 		timezone,
-		timeFormatRaw: null
+		timeFormatRaw
 	};
 	render(GeneralPage, { data, form: null } as unknown as ComponentProps<typeof GeneralPage>);
 }
 
 test('says that the settings on General are for all profiles', () => {
-	show('Europe/Amsterdam');
+	show();
 	expect(screen.getByText('These settings apply to all your profiles.')).toBeTruthy();
 });
 
-test.each([
-	['Europe/Amsterdam', '24-hour'],
-	['America/New_York', '12-hour']
-])('says which time format the timezone gives: %s', (timezone, format) => {
-	show(timezone);
-	expect(screen.getByRole('button', { name: `Timezone default (${format})` })).toBeTruthy();
+describe('the time format', () => {
+	const picked = () =>
+		screen.getAllByRole('button', { pressed: true }).map((b) => b.textContent?.trim());
+	const moveTo = (timezone: string) =>
+		fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: timezone } });
+
+	test.each([null, '24h'])('changes to the one of a new timezone (saved: %s)', async (saved) => {
+		show('Europe/Amsterdam', saved);
+		expect(picked()).toEqual(['24-hour']);
+		await moveTo('America/New_York');
+		expect(picked()).toEqual(['12-hour']);
+	});
+
+	test('stays when it was picked against the timezone', async () => {
+		show('America/New_York');
+		await fireEvent.click(screen.getByRole('button', { name: '24-hour' }));
+		await moveTo('America/Los_Angeles');
+		expect(picked()).toEqual(['24-hour']);
+	});
 });
