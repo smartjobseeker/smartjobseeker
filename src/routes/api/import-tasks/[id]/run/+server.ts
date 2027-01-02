@@ -93,7 +93,7 @@ export const DELETE: RequestHandler = async ({ params, locals, url }) => {
 				.where(
 					and(
 						eq(search_task_run_items.run_id, stoppingRun.id),
-						inArray(search_task_run_items.status, ['pending', 'in_progress'])
+						inArray(search_task_run_items.status, ['pending', 'processing'])
 					)
 				);
 		}
