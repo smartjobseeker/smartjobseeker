@@ -4,10 +4,8 @@ import { dbDirect as db, inDirectTransaction, queryRaw, sql } from '#lib/server/
 import { profile_versions, profile_version_extensions, profiles } from '#lib/server/db/schema.ts';
 import { eq, and, ne, asc, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../../utils';
-import {
-	generateChargedVersionPdfs,
-	pdfsUnpaid
-} from '#lib/server/profile/charged-version-pdfs.ts';
+import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
+import { pdfLimit } from '#lib/server/middleware/rate-limit.ts';
 import { printAgain } from '#lib/server/profile/print-again.ts';
 import {
 	removeStoredPdfs,
@@ -368,15 +366,15 @@ export const actions: Actions = {
 			throw e;
 		}
 
-		// The plain pair of this version costs a credit. Making the others again
-		// is free, and waits for neither the credit nor that pair to succeed.
-		const unpaid = await pdfsUnpaid(user.id);
+		// A save makes the plain pair of this version, as far as the account's limit
+		// goes. The ones taken down above come back whatever that says.
+		const limited = await pdfLimit(user.id);
 		const isPlainPair = (pdfs: StoredPdfs) =>
 			pdfs.slug === newSlug && !pdfs.template && !pdfs.locale;
 		void (async () => {
 			let made = false;
-			if (!unpaid) {
-				made = await generateChargedVersionPdfs(user.id, profileId, newSlug).catch((err) => {
+			if (!limited) {
+				made = await generateVersionPdfs(profileId, newSlug).catch((err) => {
 					console.error('[profile/resume] PDF render failed for', newSlug, err);
 					return false;
 				});
@@ -384,7 +382,7 @@ export const actions: Actions = {
 			await printAgain(profileId, made ? again.filter((pdfs) => !isPlainPair(pdfs)) : again);
 		})().catch(console.error);
 
-		return { success: true, pdfsNotMade: again.some(isPlainPair) ? null : unpaid };
+		return { success: true, pdfsNotMade: again.some(isPlainPair) ? null : limited };
 	},
 
 	delete: async ({ request, locals, cookies, params }) => {

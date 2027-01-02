@@ -10,11 +10,8 @@ import {
 } from '#lib/server/db/schema.ts';
 import { eq, and, asc, inArray, isNull } from 'drizzle-orm';
 import { getSelectedProfileId } from '../utils';
-import {
-	generateChargedVersionPdfs,
-	pdfsUnpaid
-} from '#lib/server/profile/charged-version-pdfs.ts';
-import { requireCredits } from '#lib/server/billing/require-credits.ts';
+import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
+import { pdfLimit } from '#lib/server/middleware/rate-limit.ts';
 import { DEFAULT_TEMPLATE_ID, templateForStorage } from '#lib/resume-templates.ts';
 import { getResumeTemplatesForProfile } from '#lib/server/profile/resume-templates.ts';
 import { BASE_LOCALE, isKnownLocale, LOCALES } from '#lib/resume-translations.ts';
@@ -278,13 +275,11 @@ export const actions: Actions = {
 		}
 		slug = created.slug;
 
-		// The version is saved whether or not its PDFs can be paid for.
-		const unpaid = await pdfsUnpaid(user.id);
-		if (!unpaid) {
-			generateChargedVersionPdfs(user.id, profileId, slug.trim()).catch(console.error);
-		}
+		// The version is saved whether or not its PDFs can be made now.
+		const limited = await pdfLimit(user.id);
+		if (!limited) generateVersionPdfs(profileId, slug.trim()).catch(console.error);
 
-		return { success: true, pdfsNotMade: unpaid };
+		return { success: true, pdfsNotMade: limited };
 	},
 
 	generateExports: async ({ request, locals, cookies }) => {
@@ -313,10 +308,10 @@ export const actions: Actions = {
 		const rawLocale = (formData.get('locale') as string) || '';
 		const locale = isKnownLocale(rawLocale) && rawLocale !== BASE_LOCALE ? rawLocale : null;
 
-		await requireCredits(user.id, 1);
+		const limited = await pdfLimit(user.id);
+		if (limited) return fail(429, { error: limited });
 		try {
-			const made = await generateChargedVersionPdfs(
-				user.id,
+			const made = await generateVersionPdfs(
 				profileId,
 				slug,
 				templateForStorage(templateId),
@@ -325,9 +320,7 @@ export const actions: Actions = {
 			if (!made) return fail(400, { error: 'This profile has no address yet' });
 		} catch (err) {
 			console.error('[profile/resume] PDF render failed for', slug, err);
-			return fail(500, {
-				error: "The PDFs couldn't be made, and no credit was used. Try again in a moment."
-			});
+			return fail(500, { error: "The PDFs couldn't be made. Try again in a moment." });
 		}
 
 		return { success: true, generatedSlug: slug, template: templateId, locale };
@@ -351,6 +344,8 @@ export const actions: Actions = {
 		const rawLocale = (formData.get('locale') as string) || '';
 		// loadCompleteProfile checks ownership and resolves the language.
 		const complete = await loadCompleteProfile(profile.slug, user.id, rawLocale || null);
+		const limited = await pdfLimit(user.id);
+		if (limited) return fail(429, { error: limited });
 		try {
 			await generateCompleteProfileExports(complete);
 		} catch (err) {
