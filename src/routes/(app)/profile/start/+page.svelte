@@ -167,8 +167,10 @@
 	<SectionHeader title="What are you looking for?" icon={faCompass} />
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">
-		{#if data.picksOn}
+		{#if data.picksOn && data.startsWithBatch}
 			A few answers, and the first jobs that fit come in right away.
+		{:else if data.picksOn}
+			A few answers, and jobs that fit come in every night.
 		{:else}
 			A few answers, and the jobs you bring in can be compared with what you want.
 		{/if}
@@ -334,7 +336,7 @@
 			class="flex items-center gap-2 rounded-lg bg-[var(--dash-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--dash-primary-hover)] disabled:opacity-50"
 		>
 			{#if saving}<Spinner />{/if}
-			{data.picksOn ? 'Show me jobs' : 'Save'}
+			{data.picksOn && data.startsWithBatch ? 'Show me jobs' : 'Save'}
 		</button>
 	</div>
 </form>

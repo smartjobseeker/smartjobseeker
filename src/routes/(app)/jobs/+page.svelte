@@ -122,14 +122,14 @@
 			return {
 				title: 'Get jobs that fit you',
 				description:
-					'Say what you are looking for, and we find jobs on career sites and remote job boards: the first ones right away, new ones every day.',
+					'Say what you are looking for, and we find jobs that fit on career sites and remote job boards, every day.',
 				action: 'Find jobs for me'
 			};
 		}
 		return {
 			title: 'No jobs found for you yet',
 			description:
-				'We look for ones that fit every day. A broader title, more skills or more places help.',
+				'New ones that fit come in every night. A broader title, more skills or more places help.',
 			action: "Change what I'm looking for"
 		};
 	});

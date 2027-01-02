@@ -6,6 +6,8 @@
  */
 import { dbDirect as db, and, count, eq, gt, sql } from '#lib/server/db/index.ts';
 import { job_importers } from '#lib/server/db/schema.ts';
+import { dailyJobsPauseAt } from '#lib/server/job/daily-jobs.ts';
+import { firstPicksLeft } from '#lib/server/job/first-picks.ts';
 import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
 import { getProfileSkills } from '#lib/server/job/match-utils.ts';
@@ -16,18 +18,24 @@ export interface DailyPicks {
 	needs: 'preferences' | 'skills' | null;
 	/** The last time it brought jobs in, and how many. */
 	last: { at: Date; jobs: number } | null;
+	/** Whether the first time is a batch of up to fifty (job/first-picks.ts). */
+	startsWithBatch: boolean;
+	/** They pause two weeks after the last visit (job/daily-jobs.ts). */
+	pausesWhenAway: boolean;
 }
 
 /** One night's picks are made within this; the next night's come later than it. */
 const ONE_ROUND_MS = 12 * 3_600_000;
 
 /** Null where this server finds none, so the list has no such row. */
-export async function dailyPicks(profileId: number): Promise<DailyPicks | null> {
+export async function dailyPicks(profileId: number, userId: string): Promise<DailyPicks | null> {
 	if (!jobPicksOn()) return null;
 	const picked = and(eq(job_importers.profile_id, profileId), eq(job_importers.source, 'corpus'));
-	const [config, skills, newest] = await Promise.all([
+	const [config, skills, batchLeft, pauseAt, newest] = await Promise.all([
 		readMatchPreferences(profileId),
 		getProfileSkills(profileId),
+		firstPicksLeft(userId),
+		dailyJobsPauseAt(userId),
 		db.query.job_importers.findFirst({
 			where: picked,
 			orderBy: sql`${job_importers.date_created} DESC NULLS LAST`,
@@ -54,6 +62,8 @@ export async function dailyPicks(profileId: number): Promise<DailyPicks | null> 
 				: skills.length === 0
 					? 'skills'
 					: null,
-		last
+		last,
+		startsWithBatch: !last && batchLeft,
+		pausesWhenAway: pauseAt !== null
 	};
 }

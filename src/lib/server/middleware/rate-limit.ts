@@ -336,11 +336,24 @@ export const slugChangeRateLimiter = new RateLimiter({
 
 /**
  * First batches of jobs found for a new profile, keyed on the account. Each has
- * up to fifty postings read and scored at the house's expense, and a profile
- * that is deleted and made again would get another. Three at once, then one a day.
+ * up to fifty postings read and scored at the house's expense, and a profile that is
+ * deleted and made again would get another. Five at once, the profiles of the paid
+ * plan, then one a month. A free account gets one that finds something
+ * (job/first-picks.ts), so there this counts the ones that find nothing.
  */
 export const firstPicksRateLimiter = new RateLimiter({
 	name: 'first_picks',
+	maxTokens: 5,
+	refillRate: 1 / (30 * 86400)
+});
+
+/**
+ * Ten more jobs for a profile that changed what it looks for, keyed on the account,
+ * since we pay for those too. Three at once, for someone who adjusts their first
+ * results, then one a day. Cloud's worker asks (corpus-match/rerun.ts).
+ */
+export const picksAfterChangeRateLimiter = new RateLimiter({
+	name: 'picks_after_change',
 	maxTokens: 3,
 	refillRate: 1 / 86400
 });
@@ -672,6 +685,23 @@ export const uploadRateLimiters = {
 	hourly: new RateLimiter({ name: 'upload_hour', maxTokens: 30, refillRate: 30 / 3600 }),
 	daily: new RateLimiter({ name: 'upload_day', maxTokens: 200, refillRate: 200 / 86400 })
 };
+
+/**
+ * PDFs somebody asks for, keyed on the account. They cost nothing, and each one
+ * opens a browser on the server for a few seconds. Forty at once, then ten an
+ * hour: an evening of adjusting a CV stays under it and a script does not.
+ */
+export const pdfRateLimiter = new RateLimiter({
+	name: 'pdf',
+	maxTokens: 40,
+	refillRate: 10 / 3600
+});
+
+/** Takes one print from the account's limit. The words for the page when it is used up, or null. */
+export async function pdfLimit(userId: string): Promise<string | null> {
+	if (await pdfRateLimiter.consumeKey(userId)) return null;
+	return 'You have made a lot of PDFs in a short time. Try again in ten minutes.';
+}
 
 /** The refusal an upload route shows when `consumeUploadQuota` says no. */
 export const UPLOAD_LIMIT_MESSAGE =

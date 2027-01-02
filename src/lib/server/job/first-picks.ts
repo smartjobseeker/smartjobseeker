@@ -8,9 +8,11 @@
  * The worker finds them (cloud `corpus-match/`). It also starts a batch here
  * itself, for settings that were saved anywhere else.
  */
-import { dbDirect as db, and, count, eq } from '#lib/server/db/index.ts';
-import { job_importers, job_matches } from '#lib/server/db/schema.ts';
+import { dbDirect as db, and, count, eq, ne } from '#lib/server/db/index.ts';
+import { job_importers, job_matches, profiles, users } from '#lib/server/db/schema.ts';
 import { getSpendEligibility } from '#lib/server/account/spend-eligibility.ts';
+import { freePlanHasRoom } from '#lib/server/billing/credits.ts';
+import { getActiveSubscription } from '#lib/server/billing/subscription.ts';
 import { jobPicksOn } from '#lib/server/job/job-picks.ts';
 import { readMatchPreferences } from '#lib/server/job/match-preferences.ts';
 import { firstPicksRateLimiter } from '#lib/server/middleware/rate-limit.ts';
@@ -28,14 +30,48 @@ const picksOf = (profileId: number) =>
 	and(eq(job_importers.profile_id, profileId), eq(job_importers.source, 'corpus'));
 
 /**
- * Start the batch. `running` when it was started before and is not done, null
- * when this profile gets none now: it has had jobs found for it already, has not
- * said what it wants, or its account has started too many lately.
+ * Whether a free account had its batch: it gets one, whatever profiles it makes or
+ * deletes after that. We pay for it, and whoever made one profile after another got
+ * fifty jobs each time. On a paid plan every new profile has one.
+ */
+async function hadItsBatch(userId: string): Promise<boolean> {
+	if ((await getActiveSubscription(userId)).plan !== 'free') return false;
+	const user = await db.query.users.findFirst({
+		where: eq(users.id, userId),
+		columns: { first_picks_at: true }
+	});
+	return user?.first_picks_at != null;
+}
+
+/** Whether another profile of a free account has its batch on the way, which is then the one. */
+async function otherRuns(userId: string, profileId: number): Promise<boolean> {
+	if ((await getActiveSubscription(userId)).plan !== 'free') return false;
+	const others = await db
+		.select({ id: profiles.id })
+		.from(profiles)
+		.where(and(eq(profiles.user_id, userId), ne(profiles.id, profileId)));
+	for (const { id } of others) if (await firstPicksProgress(id)) return true;
+	return false;
+}
+
+/** Whether a new profile of this account would get a first batch, for a page that promises it. */
+export async function firstPicksLeft(userId: string): Promise<boolean> {
+	return jobPicksOn() && !(await hadItsBatch(userId));
+}
+
+export type FirstPicksStart = 'started' | 'running' | 'used';
+
+/**
+ * Start the batch. `running` when it was started before and is not done, `used` when
+ * the account had the one it gets, so that this profile starts with its daily jobs.
+ * Null when this profile gets none now: it has had jobs found for it already, has not
+ * said what it wants, its account has started too many lately, or free accounts have
+ * used what we spend on them in a day. The worker asks again for the last two.
  */
 export async function startFirstPicks(
 	userId: string,
 	profileId: number
-): Promise<'started' | 'running' | null> {
+): Promise<FirstPicksStart | null> {
 	if (!jobPicksOn()) return null;
 	const [settings, [picked], account] = await Promise.all([
 		readMatchPreferences(profileId),
@@ -45,6 +81,8 @@ export async function startFirstPicks(
 	if (!settings.corpus_picks_enabled || picked || !account.allowed) return null;
 	if (!settings.work_location.length || !settings.job_types.length) return null;
 	if (await firstPicksProgress(profileId)) return 'running';
+	if (await hadItsBatch(userId)) return 'used';
+	if ((await otherRuns(userId, profileId)) || !(await freePlanHasRoom(userId))) return null;
 	if (!(await firstPicksRateLimiter.consumeKey(userId))) return null;
 	await enqueueFirstPicks(profileId);
 	return 'started';

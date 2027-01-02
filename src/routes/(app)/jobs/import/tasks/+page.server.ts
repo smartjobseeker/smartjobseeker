@@ -115,7 +115,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		importablePlatforms,
 		suggestedSearch: await suggestedSearch(profileId),
 		// Nothing is found for a demo account (its background work is off).
-		dailyPicks: isDemoAccount(user) ? null : await dailyPicks(profileId),
+		dailyPicks: !user || isDemoAccount(user) ? null : await dailyPicks(profileId, user.id),
 		isDemo: isDemoAccount(user)
 	};
 };

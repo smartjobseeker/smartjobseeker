@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // No Redis here: the limits then count in memory.
 vi.mock('../redis-rate-limit', () => ({ consumeTokenBucket: async () => null }));
 
-import { aiRateLimiter, signupsPerDay } from '../rate-limit';
+import { aiRateLimiter, pdfLimit, pdfRateLimiter, signupsPerDay } from '../rate-limit';
 
 describe('aiRateLimiter', () => {
 	beforeEach(() => {
@@ -74,6 +74,27 @@ describe('aiRateLimiter', () => {
 		// 60 (the createRateLimitResponse default) would tell a user to wait a
 		// minute for a token that arrives in five seconds.
 		expect(aiRateLimiter.retryAfterSeconds()).toBe(5);
+	});
+});
+
+// They cost nothing, so this is all there is between a script and our browsers.
+describe('pdfLimit', () => {
+	beforeEach(() => {
+		pdfRateLimiter.reset();
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		pdfRateLimiter.reset();
+	});
+
+	it('lets an evening of adjusting a CV through, and then says when to try again', async () => {
+		for (let i = 0; i < 40; i++) expect(await pdfLimit('user-1')).toBeNull();
+		expect(await pdfLimit('user-1')).toMatch(/Try again in ten minutes/);
+		expect(await pdfLimit('user-2')).toBeNull();
+		vi.advanceTimersByTime(10 * 60_000);
+		expect(await pdfLimit('user-1')).toBeNull();
+		expect(await pdfLimit('user-1')).not.toBeNull();
 	});
 });
 

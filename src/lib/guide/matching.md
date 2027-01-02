@@ -52,11 +52,16 @@ employer career sites and remote job boards leave those jobs out until you do.
 Once a profile says what you're looking for, up to 50 jobs that fit it come into
 your list while you watch, from company career sites and remote job boards. After
 that, new openings there are looked through every day, and up to 10 of the best
-are added. They're marked **Found for you**, each with its score. This needs no
-keywords and no device, and finding and scoring these jobs doesn't use your plan.
+are added, shared out over your profiles when you have more than one. They're
+marked **Found for you**, each with its score. This needs no keywords and no
+device, and finding and scoring these jobs doesn't use your plan.
+
+On the free plan the first 50 come once, for your first profile. The daily ones
+pause when you haven't been here for two weeks, and go on when you come back.
 
 When you change your title, your skills or your Job Preferences, it looks again
-and adds up to 10 more, at most once an hour.
+and adds up to 10 more. You can do that three times in a row, an hour apart, and
+then once a day.
 
 It stands at the top of your [Import Tasks](/jobs/import/tasks) as **Career sites
 & remote job boards**. Open it to see which companies and boards it looks at, or

@@ -10,9 +10,9 @@ const MOST = 500;
 /** The daily jobs: their settings, and the sites and boards they come from. */
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const { selectedProfile, user } = await parent();
-	if (!selectedProfile) redirect(302, '/home');
+	if (!selectedProfile || !user) redirect(302, '/home');
 
-	const picks = isDemoAccount(user) ? null : await dailyPicks(selectedProfile.id);
+	const picks = isDemoAccount(user) ? null : await dailyPicks(selectedProfile.id, user.id);
 	if (!picks) error(404, 'Not found');
 
 	const search = (url.searchParams.get('q') ?? '').trim().slice(0, 100);

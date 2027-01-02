@@ -10,9 +10,10 @@
 import { CreditHoldError } from '#lib/server/llm/credit-hold.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { charges, counted, inserts, updates, mockGenerate, holds, owner } = vi.hoisted(() => ({
+const { charges, counted, ours, inserts, updates, mockGenerate, holds, owner } = vi.hoisted(() => ({
 	charges: [] as { userId: string; credits: number }[],
 	counted: [] as { userId: string; credits: number }[],
+	ours: [] as { userId: string; costUsd: number | null | undefined }[],
 	holds: [] as (string | null)[],
 	owner: { user_id: null as string | null },
 	inserts: [] as Record<string, unknown>[],
@@ -83,6 +84,9 @@ vi.mock('#lib/server/billing/credits.ts', async (importOriginal) => ({
 	countFailedCredits: async (userId: string, credits: number) => {
 		counted.push({ userId, credits });
 		return false;
+	},
+	countHouseCall: async (userId: string, costUsd: number | null | undefined) => {
+		ours.push({ userId, costUsd });
 	}
 }));
 
@@ -102,6 +106,7 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 		holds.length = 0;
 		charges.length = 0;
 		counted.length = 0;
+		ours.length = 0;
 		owner.user_id = null;
 		mockGenerate.mockReset().mockResolvedValue({
 			content: 'short',
@@ -117,18 +122,34 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 
 	const run = () =>
 		createAndGenerateAiChat(1, 'compact_job_description', { jobDescription: 'A long posting' });
-
-	it("runs under a hold on the owner's credits, and under none when the house pays", async () => {
-		owner.user_id = 'u1';
-		await run();
-		await createAndGenerateAiChat(
+	/** The same for a job this server found for them, which we pay for. */
+	const runOnTheHouse = () =>
+		createAndGenerateAiChat(
 			1,
 			'compact_job_description',
 			{ jobDescription: 'A long posting' },
 			undefined,
 			{ charge: false }
 		);
+
+	it("runs under a hold on the owner's credits, and under none when the house pays", async () => {
+		owner.user_id = 'u1';
+		await run();
+		await runOnTheHouse();
 		expect(holds).toEqual(['u1', null]);
+	});
+
+	it('is charged to the owner, or counted as ours with what it cost', async () => {
+		owner.user_id = 'u1';
+		await run();
+		expect([charges.length, ours]).toEqual([1, []]);
+
+		charges.length = 0;
+		await runOnTheHouse();
+		expect(charges).toEqual([]);
+		expect(ours).toEqual([{ userId: 'u1', costUsd: expect.any(Number) }]);
+		expect(ours[0].costUsd).toBeGreaterThan(0);
+		expect(updates.filter((row) => 'response' in row).at(-1)?.credits_charged).toBeNull();
 	});
 
 	describe('the attempts a provider billed and that answered nothing (SEC-010)', () => {
@@ -187,20 +208,16 @@ describe('createAndGenerateAiChat: the record of the call', () => {
 			expect(updates.find((row) => row.credits_charged)?.credits_charged).toBe(charges[0].credits);
 		});
 
-		it('cost the owner nothing when the house pays, or when none was billed', async () => {
+		it('cost the owner nothing when none was billed, or when the house pays', async () => {
 			owner.user_id = 'u1';
 			mockGenerate.mockRejectedValueOnce(new Error('503 Service Unavailable'));
 			await run().catch(() => undefined);
+			expect(ours).toEqual([]);
 			mockGenerate.mockImplementationOnce(failsOnce(cutOff));
-			await createAndGenerateAiChat(
-				1,
-				'compact_job_description',
-				{ jobDescription: 'A long posting' },
-				undefined,
-				{ charge: false }
-			).catch(() => undefined);
+			await runOnTheHouse().catch(() => undefined);
 			expect(charges).toEqual([]);
 			expect(counted).toEqual([]);
+			expect(ours).toEqual([{ userId: 'u1', costUsd: expect.any(Number) }]);
 		});
 	});
 

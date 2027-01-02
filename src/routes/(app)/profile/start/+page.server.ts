@@ -28,7 +28,7 @@ import {
 	tech_skills,
 	work_experiences
 } from '#lib/server/db/schema.ts';
-import { startFirstPicksNow } from '#lib/server/job/first-picks.ts';
+import { firstPicksLeft, startFirstPicksNow } from '#lib/server/job/first-picks.ts';
 import {
 	EXPERIENCE_LEVEL_OPTIONS,
 	JOB_TYPE_OPTIONS,
@@ -95,18 +95,19 @@ async function latestRole(profileId: number): Promise<string> {
 }
 
 export const load: PageServerLoad = async ({ parent, url }) => {
-	const { selectedProfile } = await parent();
+	const { selectedProfile, user } = await parent();
 	if (!selectedProfile) redirect(303, '/profile/create');
 
 	const profileId = selectedProfile.id;
-	const [profile, skills, config, thin] = await Promise.all([
+	const [profile, skills, config, thin, startsWithBatch] = await Promise.all([
 		db.query.profiles.findFirst({
 			where: eq(profiles.id, profileId),
 			columns: { title: true, location: true, place: true }
 		}),
 		profileSkillNames(profileId),
 		readMatchPreferences(profileId),
-		isThinProfile(profileId)
+		isThinProfile(profileId),
+		user ? firstPicksLeft(user.id) : false
 	]);
 
 	// A CV gives where someone lives as a text. Shown as the place it names, so
@@ -133,6 +134,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		// The picks run on the worker; the app reads the same env file, so the
 		// promise below is only made where something will keep it.
 		picksOn: config.corpus_picks_enabled && jobPicksOn(),
+		/** Whether they begin with a batch that comes in right away. */
+		startsWithBatch,
 		options: {
 			workLocation: WORK_LOCATION_OPTIONS,
 			jobTypes: JOB_TYPE_OPTIONS,
@@ -202,8 +205,8 @@ export const actions: Actions = {
 
 		const first = isDemoAccount(user) ? null : await startFirstPicksNow(user.id, profileId);
 		const created = form.get('created') === 'true' ? '&created=true' : '';
-		// Straight to where they come in. With none on their way, the dashboard
-		// says what is next.
+		// Straight to where they come in, tonight for an account that had its batch.
+		// With none on their way, the dashboard says what is next.
 		redirect(303, `${first ? '/jobs?sort=top&' : '/home?'}profile=${profileId}${created}`);
 	}
 };

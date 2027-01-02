@@ -445,7 +445,7 @@ async function runMatcherCycle(
 		// no user state at all, so an expired demo went on being scored for six
 		// weeks after the sweep had de-approved it — 899 calls and 12.3M input
 		// tokens in eight days, reproducing matches nobody could see. The balance
-		// check below never catches that, because matching charges no credits.
+		// check below did not catch that, because matching charged no credits then.
 		//
 		// getSpendEligibility also carries the orphan guard that used to live here:
 		// `profiles.user_id` has no FK to `users`, so a hard-deleted user can leave
@@ -457,6 +457,7 @@ async function runMatcherCycle(
 			where: eq(profiles.id, profileId),
 			columns: { user_id: true }
 		});
+		let onlyOnTheHouse = false;
 		if (profileOwner?.user_id) {
 			// Background work, so the idle rule applies too: nobody has used the
 			// account for a month. The next visit resumes matching, newest jobs first.
@@ -470,15 +471,18 @@ async function runMatcherCycle(
 				return stats;
 			}
 
+			// Without credits it scores what we pay for: the jobs this server finds for
+			// people go on when their plan is used up, and the match queue, which scores
+			// those first, can have dropped one.
 			const balance = await getBalance(profileOwner.user_id, { background: true });
-			if (balance.available < MIN_MATCH_CREDITS) {
+			onlyOnTheHouse = balance.available < MIN_MATCH_CREDITS;
+			if (onlyOnTheHouse) {
 				if (cycleCount % 10 === 1) {
 					console.log(
-						`⏳ [Matcher] Cycle ${cycleCount}: Profile ${profileId} out of credits (${balance.available} available), skipping`
+						`⏳ [Matcher] Cycle ${cycleCount}: Profile ${profileId} out of credits (${balance.available} available), only the jobs found for it`
 					);
 				}
 				await notifyOutOfCredits(profileOwner.user_id, balance);
-				return stats;
 			}
 		}
 
@@ -526,7 +530,8 @@ async function runMatcherCycle(
 			config,
 			profileSkills,
 			MATCHER_BATCH_SIZE,
-			benched
+			benched,
+			{ onTheHouse: onlyOnTheHouse }
 		);
 
 		if (unmatchedJobs.length === 0) {

@@ -7,7 +7,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeDb, MIGRATIONS, openScratch, urlFor } from '#lib/test-utils/scratch-db.ts';
 
 vi.unmock('#lib/server/db/index.ts');
@@ -15,6 +15,12 @@ vi.unmock('#lib/tools/get-env.ts');
 
 const queue = vi.hoisted(() => ({ enqueueFirstPicks: vi.fn(), firstPicksProgress: vi.fn() }));
 vi.mock('#lib/server/queue/corpus-match-queue.ts', () => queue);
+// Cloud's or the stub's, whichever is there: what an account may have is theirs.
+const account = vi.hoisted(() => ({ plan: 'free', room: true }));
+vi.mock('#lib/server/billing/subscription.ts', () => ({
+	getActiveSubscription: async () => ({ plan: account.plan })
+}));
+vi.mock('#lib/server/billing/credits.ts', () => ({ freePlanHasRoom: async () => account.room }));
 
 const SCRATCH = 'sjs_test_first_picks';
 const PROFILE = 101;
@@ -44,6 +50,7 @@ describeDb('the first batch of jobs for a new profile', () => {
 	beforeEach(async () => {
 		vi.stubEnv('SJS_CORPUS_PICKS', 'on');
 		vi.clearAllMocks();
+		Object.assign(account, { plan: 'free', room: true });
 		queue.firstPicksProgress.mockResolvedValue(null);
 		queue.enqueueFirstPicks.mockResolvedValue(undefined);
 		owner = `owner-${++accounts}`;
@@ -118,10 +125,49 @@ describeDb('the first batch of jobs for a new profile', () => {
 		expect(await start()).toBe('started');
 	});
 
-	it('stops at three for one account, whose profile can be made again and again', async () => {
+	it('stops at five for one account, whose profiles can be made again and again', async () => {
+		account.plan = 'plus';
 		const answers: unknown[] = [];
-		for (let i = 0; i < 4; i++) answers.push(await start());
-		expect(answers).toEqual(['started', 'started', 'started', null]);
+		for (let i = 0; i < 6; i++) answers.push(await start());
+		expect(answers).toEqual([...Array(5).fill('started'), null]);
+	});
+
+	describe('on the free plan, which has it once', () => {
+		const hadIt = () =>
+			client.query(`UPDATE users SET first_picks_at = now() WHERE id = $1`, [owner]);
+
+		it('starts none for the next profile, and says why', async () => {
+			expect(await picks.firstPicksLeft(owner)).toBe(true);
+			await hadIt();
+			expect(await picks.firstPicksLeft(owner)).toBe(false);
+			expect(await start()).toBe('used');
+			expect(queue.enqueueFirstPicks).not.toHaveBeenCalled();
+		});
+
+		it('has another for every new profile once it is a paid one', async () => {
+			await hadIt();
+			account.plan = 'plus';
+			expect(await picks.firstPicksLeft(owner)).toBe(true);
+			expect(await start()).toBe('started');
+		});
+
+		it('does not start a second one while the first is on its way', async () => {
+			await client.query(`INSERT INTO profiles (id, user_id, title) VALUES (102, $1, 'Designer')`, [
+				owner
+			]);
+			queue.firstPicksProgress.mockImplementation(async (id: number) => (id === 102 ? {} : null));
+			expect(await start()).toBeNull();
+			account.plan = 'plus';
+			expect(await start()).toBe('started');
+		});
+
+		it('waits when free accounts have used what there is for them today', async () => {
+			account.room = false;
+			expect(await start()).toBeNull();
+			// Not counted as a start: the worker asks again, and then there is room.
+			account.room = true;
+			for (let i = 0; i < 5; i++) expect(await start()).toBe('started');
+		});
 	});
 
 	it('does not hold up or break the page when the queue does not answer', async () => {

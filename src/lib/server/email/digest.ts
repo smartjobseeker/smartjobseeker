@@ -52,6 +52,8 @@ export interface DigestOptions {
 	appUrl: string;
 	/** New matches left out for paying below the ask (Job Preferences' setting). */
 	belowAsk?: number;
+	/** When their daily jobs stop if they don't open SJS before then (job/daily-jobs.ts). */
+	dailyJobsPauseAt?: Date | null;
 }
 
 const PAY_PILL_COLORS: Record<PayVerdict, [string, string]> = {
@@ -164,6 +166,18 @@ function jobCard(job: DigestJob, appUrl: string): string {
         ${button(url, 'View job')}`);
 }
 
+/** From a week before the daily jobs pause, what keeps them going. Nothing before that. */
+function pauseHtml({ dailyJobsPauseAt: at, appUrl }: DigestOptions): string {
+	const left = at ? at.getTime() - Date.now() : Infinity;
+	if (!at || left > 7 * 86_400_000) return '';
+	const open = link(`${appUrl}/jobs`, 'Open Smart Job Seeker');
+	if (left <= 0) {
+		return `<p>Your daily jobs are paused: it is more than two weeks since you were here. ${open} and they start again.</p>`;
+	}
+	const day = at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+	return `<p>Your daily jobs pause on ${day}, two weeks after your last visit. ${open} before then and they go on.</p>`;
+}
+
 function buildDigestHtml(opts: DigestOptions): string {
 	const matches = `${opts.appUrl}/jobs?minScore=${opts.minScore}`;
 	const n = opts.belowAsk ?? 0;
@@ -175,6 +189,7 @@ function buildDigestHtml(opts: DigestOptions): string {
 		card(`${heading(`New matches for ${opts.profileName}`)}
         <p>${opts.jobs.length} job${opts.jobs.length === 1 ? '' : 's'} matching score ${opts.minScore}+</p>
         ${leftOut}
+        ${pauseHtml(opts)}
         ${button(matches, 'View all matches')}`) +
 			opts.jobs.map((job) => jobCard(job, opts.appUrl)).join(''),
 		`<p>You're receiving this because top matches by email are on for your "${escapeHtml(opts.profileName)}" profile. ${link(`${opts.appUrl}/jobs/import/notifications`, 'Email settings')}</p>`

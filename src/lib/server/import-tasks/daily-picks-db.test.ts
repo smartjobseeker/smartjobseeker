@@ -41,7 +41,7 @@ describeDb('dailyPicks', () => {
 		process.env.SJS_POSTGRES_URL_DOCKER = urlFor(SCRATCH);
 		process.env.SJS_DATABASE_URL = urlFor(SCRATCH);
 		const { dailyPicks } = await import('./daily-picks.ts');
-		picks = () => dailyPicks(PROFILE);
+		picks = () => dailyPicks(PROFILE, 'owner');
 		sources = await import('./daily-picks-sources.ts');
 	}, 120_000);
 
@@ -73,6 +73,32 @@ describeDb('dailyPicks', () => {
 			INSERT INTO tech_skills (name, category_id) VALUES ('React', 1);
 		`);
 		expect((await picks())?.needs).toBeNull();
+	});
+
+	it('starts with a batch on a profile that had none, once for a free account', async () => {
+		const { dailyPicks } = await import('./daily-picks.ts');
+		await client.query(
+			`INSERT INTO profiles (id, user_id, title) VALUES (102, 'owner', 'Designer')`
+		);
+		const next = async () => (await dailyPicks(102, 'owner'))?.startsWithBatch;
+		expect((await picks())?.startsWithBatch).toBe(false);
+		expect(await next()).toBe(true);
+		await client.query(`UPDATE users SET first_picks_at = now()`);
+		expect(await next()).toBe(false);
+	});
+
+	it('says that they pause when nobody comes back', async () => {
+		await client.query(`UPDATE users SET last_seen_at = now()`);
+		expect((await picks())?.pausesWhenAway).toBe(true);
+		await client.query(`
+			INSERT INTO subscriptions (user_id, stripe_subscription_id, stripe_price_id, plan, status,
+				current_period_start, current_period_end)
+			VALUES ('owner', 'pass_pi_1', 'price', 'plus', 'active', now() - interval '1 day', now() + interval '30 days')
+		`);
+		// Cloud's billing, where the dev container has it; oss knows one plan.
+		const { getActiveSubscription } = await import('#lib/server/billing/subscription.ts');
+		const paid = (await getActiveSubscription('owner')).plan !== 'free';
+		expect((await picks())?.pausesWhenAway).toBe(!paid);
 	});
 
 	describe('where they come from', () => {

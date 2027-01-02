@@ -113,9 +113,18 @@
 				>
 					Job Preferences
 				</a>
-				to your jobs, marked “Found for you”, each with its score.{#if !data.picks.last}{' '}The
-					first time it can be up to 50.{/if} Finding and scoring them doesn't use your plan.
+				to your jobs, marked “Found for you”, each with its score.
+				{#if data.picks.startsWithBatch}
+					The first time it can be up to 50.
+				{/if}
+				With several profiles they share the 10. Finding and scoring them doesn't use your plan.
 			</p>
+			{#if data.picks.pausesWhenAway}
+				<p class="mt-3 text-sm text-[var(--dash-text-secondary)]">
+					On the free plan this pauses when you haven't been here for two weeks. It goes on when you
+					come back.
+				</p>
+			{/if}
 
 			{#if enabled && data.picks.needs === 'preferences'}
 				<p class="mt-3 text-sm text-[var(--dash-warning)]">

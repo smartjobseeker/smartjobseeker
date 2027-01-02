@@ -14,8 +14,11 @@ import { describeDb, MIGRATIONS, openScratch, urlFor } from '#lib/test-utils/scr
 vi.unmock('#lib/server/db/index.ts');
 vi.unmock('#lib/tools/get-env.ts');
 
-const startFirstPicksNow = vi.hoisted(() => vi.fn());
-vi.mock('#lib/server/job/first-picks.ts', () => ({ startFirstPicksNow }));
+const { startFirstPicksNow, firstPicksLeft } = vi.hoisted(() => ({
+	startFirstPicksNow: vi.fn(),
+	firstPicksLeft: vi.fn()
+}));
+vi.mock('#lib/server/job/first-picks.ts', () => ({ startFirstPicksNow, firstPicksLeft }));
 
 const LISBON: Place = {
 	id: 2267057,
@@ -56,6 +59,7 @@ describeDb('/profile/start', () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		startFirstPicksNow.mockResolvedValue('started');
+		firstPicksLeft.mockResolvedValue(true);
 		resolvePlaceText.mockResolvedValue({ place: LISBON, candidates: [] });
 		await client.query(`DELETE FROM profiles`);
 		await client.query(
@@ -74,7 +78,7 @@ describeDb('/profile/start', () => {
 
 	const load = () =>
 		page.load({
-			parent: async () => ({ selectedProfile: { id: PROFILE } }),
+			parent: async () => ({ selectedProfile: { id: PROFILE }, user: USER }),
 			url: new URL('http://localhost/profile/start')
 		} as never) as Promise<Record<string, unknown>>;
 
@@ -133,6 +137,13 @@ describeDb('/profile/start', () => {
 			await client.query(`UPDATE profiles SET place = $1`, [JSON.stringify(porto)]);
 			expect((await load()).place).toEqual(porto);
 		});
+	});
+
+	it('promises the first jobs right away only to an account that still has them coming', async () => {
+		expect((await load()).startsWithBatch).toBe(true);
+		expect(firstPicksLeft).toHaveBeenCalledWith('owner');
+		firstPicksLeft.mockResolvedValue(false);
+		expect((await load()).startsWithBatch).toBe(false);
 	});
 
 	describe('saving', () => {

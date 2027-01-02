@@ -220,7 +220,9 @@ export async function getUnmatchedJobs(
 	config: JobMatchConfig,
 	profileSkills: string[],
 	limit: number = 50,
-	excludeJobIds: number[] = []
+	excludeJobIds: number[] = [],
+	/** Only what the house pays to score (`housePays` in store.ts), for an account with nothing left. */
+	{ onTheHouse = false }: { onTheHouse?: boolean } = {}
 ): Promise<jobs[]> {
 	const eligibilityFilter = buildEligibilityFilter(config, profileSkills, profileId);
 
@@ -249,6 +251,7 @@ export async function getUnmatchedJobs(
     AND ${eligibilityFilter}
     ${OWN_IMPORTS_ONLY}
     ${exclusionFilter}
+    ${onTheHouse ? sql`AND ji.source = 'corpus' AND jm.id IS NULL` : sql``}
     ORDER BY j.date_created DESC
     LIMIT ${limit}
   `);

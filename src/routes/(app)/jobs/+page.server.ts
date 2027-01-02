@@ -73,10 +73,10 @@ export const load: PageServerLoad = async ({ parent, url, locals, cookies, depen
 
 	// A new profile comes here from the questions it was asked, and its first
 	// jobs come in while the page is open (FirstPicksPanel.svelte).
-	const findsJobs = !!locals.user && !isDemoAccount(locals.user);
-	const first = findsJobs ? await firstPicks(profileId) : null;
+	const finder = locals.user && !isDemoAccount(locals.user) ? locals.user : null;
+	const first = finder ? await firstPicks(profileId) : null;
 	// What an empty list can say about the jobs that come by themselves.
-	const daily = findsJobs && totalCount === 0 ? await dailyPicks(profileId) : null;
+	const daily = finder && totalCount === 0 ? await dailyPicks(profileId, finder.id) : null;
 
 	return {
 		jobs,

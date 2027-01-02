@@ -1,9 +1,10 @@
 /**
  * The digest email's pay parts: the badge on a job and the line saying how
  * many jobs it left out for paying below the ask. A digest that drops jobs
- * without saying so is the failure the line exists to prevent.
+ * without saying so is the failure the line exists to prevent. And the line
+ * that says the daily jobs are about to stop, for the same reason.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sent: { html: string; metadata: unknown }[] = [];
 vi.mock('../index', () => ({
@@ -65,5 +66,31 @@ describe('sendDigestEmail', () => {
 			jobs: [job({ id: 1, pay: 'meets' }), job({ id: 2, pay: null })]
 		});
 		expect(sent[0].html.match(/Meets your ask/g)).toHaveLength(1);
+	});
+});
+
+describe('the line about daily jobs that pause', () => {
+	beforeEach(() => void vi.useFakeTimers({ now: new Date('2027-01-10T07:00:00Z') }));
+	afterEach(() => void vi.useRealTimers());
+
+	const mail = async (dailyJobsPauseAt: Date | null) => {
+		sent.length = 0;
+		await sendDigestEmail({ ...BASE, jobs: [job({})], dailyJobsPauseAt });
+		return sent[0].html;
+	};
+
+	it('says it from a week before, with the day and what keeps them going', async () => {
+		const html = await mail(new Date('2027-01-16T10:00:00Z'));
+		expect(html).toContain('Your daily jobs pause on 16 January');
+		expect(html).toContain('https://app/jobs');
+		expect(await mail(new Date('2027-01-18T10:00:00Z'))).not.toContain('Your daily jobs');
+	});
+
+	it('says that they are paused once they are', async () => {
+		expect(await mail(new Date('2027-01-09T10:00:00Z'))).toContain('Your daily jobs are paused');
+	});
+
+	it('says nothing to somebody whose daily jobs go on', async () => {
+		expect(await mail(null)).not.toContain('Your daily jobs');
 	});
 });
