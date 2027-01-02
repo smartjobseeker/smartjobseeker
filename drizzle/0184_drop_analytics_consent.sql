@@ -1,0 +1,1 @@
+ALTER TABLE "users" DROP COLUMN "analytics_consented_at";

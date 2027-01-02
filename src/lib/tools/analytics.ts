@@ -4,13 +4,12 @@ import { getWindowVariable } from './window';
 
 /**
  * The Umami script is loaded with `defer` in +layout.svelte, so an early
- * track()/identify() call from a component's onMount may fire before
+ * track() call from a component's onMount may fire before
  * window.umami exists. Queue calls until the script is ready, then drain.
  */
 
 type UmamiApi = {
 	track?: (name: string, data?: EventData) => void;
-	identify?: (data: Record<string, unknown>) => void;
 };
 
 const pendingCalls: Array<(umami: UmamiApi) => void> = [];
@@ -76,25 +75,6 @@ export function track(name: string, data?: EventData): void {
 	});
 }
 
-type IdentifyData = {
-	id: string;
-	[key: string]: string | number | boolean | undefined;
-};
-
-export function identify(data: IdentifyData): void {
-	enqueue((umami) => {
-		if (typeof umami.identify === 'function') umami.identify(data);
-	});
-}
-
-/**
- * Undoes `identify()` for this browser. Umami keeps one id per browser and month
- * and has no call to delete it, but a new id takes the old one's place.
- */
-export function forgetVisits(): void {
-	identify({ id: '' });
-}
-
 /**
  * Whether a visit to this page may be counted. Not where the address is what opens
  * it (a share link, an invitation): the statistics would keep it (SEC-015).
@@ -106,24 +86,43 @@ export function countsVisit(
 	return !routeId?.includes('[token]') && !url.searchParams.has('t');
 }
 
-type StatisticsPayload = { url?: string; referrer?: string };
+type StatisticsPayload = { url?: string; referrer?: string; title?: string };
 
-/** The address with only the part of its query that names a campaign. */
+/** What comes after these in an address names somebody, or something of theirs. */
+const NAMED = /\/(p|blog|work|admin\/users|jobs\/import\/add)\/[^/]+/g;
+/** A part of an address with a digit in it is the number of a record. */
+const NUMBERED = /\/[^/]*\d[^/]*/g;
+
+/**
+ * The path as the kind of page it is: `/applications/…` and not whose. With the
+ * number, the database says which account the whole visit was. The same rule is
+ * in sjs-ops umami/forget-records.sh, for what was stored before it.
+ */
+function kindOfPage(path: string): string {
+	return path.replace(NAMED, '/$1/…').replace(NUMBERED, '/…');
+}
+
+/** The address as a kind of page, with only the part of its query that names a campaign. */
 function countedAddress(address: string): string {
 	const query = new URLSearchParams(address.split('#')[0].split('?')[1] ?? '');
 	for (const name of [...query.keys()]) if (!name.startsWith('utm_')) query.delete(name);
-	return withoutAddressSecrets(address.split(/[?#]/)[0]) + (query.size ? `?${query}` : '');
+	const [, origin = '', path] = /^(https?:\/\/[^/]*)?(.*)$/s.exec(
+		withoutAddressSecrets(address.split(/[?#]/)[0])
+	)!;
+	return origin + kindOfPage(path) + (query.size ? `?${query}` : '');
 }
 
 /**
  * What the script passes everything it is about to send through. A query can hold a
  * token too (an invitation's, a password reset's), and somebody can go on to a page
- * `countsVisit` leaves out without the script loading again. Null sends nothing.
+ * `countsVisit` leaves out without the script loading again. The title goes: it can
+ * name a job, a project or a person. Null sends nothing.
  */
 export function countedPayload<T extends StatisticsPayload>(_type: string, payload: T): T | null {
 	if (payload.url && hasTokenPath(payload.url)) return null;
 	return {
 		...payload,
+		title: undefined,
 		...(payload.url && { url: countedAddress(payload.url) }),
 		...(payload.referrer && { referrer: countedAddress(payload.referrer) })
 	};
