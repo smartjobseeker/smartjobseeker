@@ -220,6 +220,7 @@ describe('profile creation flow', () => {
 		await b.page.waitForLoadState('networkidle');
 		const menu = b.page.locator('header').getByRole('button', { name: profileName });
 		expect(await menu.isVisible()).toBe(true);
+		await b.page.getByRole('button', { name: `Options for ${profileName}` }).click();
 		await b.page.getByRole('link', { name: `Delete ${profileName}` }).click();
 
 		// Type the profile name in the confirmation input
@@ -239,7 +240,8 @@ describe('profile creation flow', () => {
 		// Back to the list, without it, and the menu shows the profile that is open now
 		await b.page.waitForURL('**/settings/profiles**', { timeout: 10000 });
 		await b.page
-			.getByRole('link', { name: `Delete ${profileName}` })
+			.getByRole('listitem')
+			.filter({ hasText: profileName })
 			.waitFor({ state: 'detached' });
 		await menu.waitFor({ state: 'detached' });
 	});

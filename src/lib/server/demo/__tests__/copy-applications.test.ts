@@ -82,7 +82,7 @@ import {
 	profile_versions,
 	project_stories
 } from '#lib/server/db/schema.ts';
-import { copyApplicationsAndPrep } from '../copy-applications';
+import { copyApplicationsAndPrep, copyStoriesAndCheatSheets } from '../copy-applications';
 
 vi.mock('#lib/server/profile/translations.ts', async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -377,5 +377,25 @@ describe('copyApplicationsAndPrep', () => {
 		await copyApplicationsAndPrep(SOURCE, TARGET, mapEntity);
 		// One story, one cheat sheet, one letter.
 		expect(fake.state.executed).toBe(3);
+	});
+});
+
+describe('copyStoriesAndCheatSheets', () => {
+	it('copies those two and no application, and deletes nothing', async () => {
+		fake.state.reads.push(
+			[{ id: 1, profile_id: SOURCE, title: 'A slow query', work_experience_project_id: 41 }],
+			[{ id: 2, profile_id: SOURCE, title: 'Salary', content: 'Notes' }]
+		);
+		expect(await copyStoriesAndCheatSheets(SOURCE, TARGET, mapEntity)).toEqual({
+			stories: 1,
+			cheatSheets: 1
+		});
+		expect(written(project_stories)[0]).toMatchObject({
+			profile_id: TARGET,
+			work_experience_project_id: 401
+		});
+		expect(written(cheat_sheets)[0]).toMatchObject({ profile_id: TARGET, content: 'Notes' });
+		expect(written(applications)).toEqual([]);
+		expect(fake.state.deleted).toEqual([]);
 	});
 });
