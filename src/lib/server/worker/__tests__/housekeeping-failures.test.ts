@@ -9,7 +9,9 @@ import type { WorkerRuntime } from '../runtime.ts';
 
 const mocks = vi.hoisted(() => ({
 	reap: vi.fn(),
-	removalDue: vi.fn()
+	removalDue: vi.fn(),
+	removeUnconfirmed: vi.fn(),
+	unconfirmedDays: 14
 }));
 
 vi.mock('#lib/server/demo/cleanup.ts', () => ({}));
@@ -28,6 +30,12 @@ vi.mock('#lib/server/account/delete.ts', () => ({
 	DELETION_GRACE_DAYS: 30,
 	reapDeletedAccounts: mocks.reap
 }));
+vi.mock('#lib/server/account/unconfirmed.ts', () => ({
+	removeUnconfirmedAccounts: mocks.removeUnconfirmed
+}));
+vi.mock('#lib/server/auth/registration.ts', () => ({
+	unconfirmedAccountDays: () => mocks.unconfirmedDays
+}));
 vi.mock('#lib/server/jobs/retention.ts', () => ({ DEFAULT_RETENTION_DAYS: 1 }));
 vi.mock('#lib/server/auth/retention.ts', () => ({}));
 vi.mock('#lib/server/admin-access/retention.ts', () => ({
@@ -40,7 +48,11 @@ vi.mock('#lib/server/jobs/apply-removals.ts', () => ({
 	removalPassDue: mocks.removalDue
 }));
 
-import { startAccountReap, startPostingRemovalPass } from '../housekeeping.ts';
+import {
+	startAccountReap,
+	startPostingRemovalPass,
+	startUnconfirmedAccountPrune
+} from '../housekeeping.ts';
 
 let jobs: PeriodicJobs;
 let rt: WorkerRuntime;
@@ -77,6 +89,28 @@ describe('the account erasure sweep', () => {
 		expect(jobs.failing()).toMatchObject([{ error: 'no connection' }]);
 		await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
 		expect(jobs.failing()).toEqual([]);
+	});
+});
+
+describe('the removal of unconfirmed accounts', () => {
+	it('is failing when one could not be removed', async () => {
+		mocks.removeUnconfirmed.mockResolvedValue({
+			due: 3,
+			erased: 2,
+			failed: [{ accountRef: 'abc', error: 'deadlock detected' }]
+		});
+		await startUnconfirmedAccountPrune(rt);
+		expect(mocks.removeUnconfirmed).toHaveBeenCalledWith({ days: 14 });
+		expect(jobs.failing()).toMatchObject([
+			{ error: '1 of 3 account(s) not removed: deadlock detected' }
+		]);
+	});
+
+	it('does not run with the days set to 0', async () => {
+		mocks.removeUnconfirmed.mockClear();
+		mocks.unconfirmedDays = 0;
+		await startUnconfirmedAccountPrune(rt);
+		expect(mocks.removeUnconfirmed).not.toHaveBeenCalled();
 	});
 });
 

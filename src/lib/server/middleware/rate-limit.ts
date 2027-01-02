@@ -99,6 +99,13 @@ class RateLimiter {
 		await this.consumeKey(key, -1);
 	}
 
+	/** Whether there is a token for this key, without taking it. */
+	async hasRoom(key: string): Promise<boolean> {
+		if (!(await this.consumeKey(key))) return false;
+		await this.giveBack(key);
+		return true;
+	}
+
 	/**
 	 * Try to consume a token from the in-memory bucket
 	 */

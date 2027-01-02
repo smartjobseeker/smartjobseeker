@@ -31,6 +31,7 @@ import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	account_deletions,
 	billing_customers,
+	contacts,
 	credential_shares,
 	credit_purchases,
 	demo_links,
@@ -241,18 +242,31 @@ export interface ErasureResult {
  * statements, not across the whole erasure. A file lost in that gap is one
  * for `scripts/sweep-orphaned-files.ts`, which is run by hand on purpose
  * (sjs-ops docs/MAINTENANCE.md says why it is not scheduled).
+ *
+ * An account whose address was never confirmed, and that was never used, says
+ * nothing of whose address it is: anybody can have typed it. What came in under
+ * that address is not the account's then, and stays.
  */
 export async function eraseAccount(
 	userId: string,
-	opts: { by?: 'user' | 'admin' } = {}
+	opts: { by?: 'user' | 'admin' | 'unconfirmed' } = {}
 ): Promise<ErasureResult> {
 	const ref = accountRef(userId);
 
 	const existing = await db.query.users.findFirst({
 		where: eq(users.id, userId),
-		columns: { id: true, email: true, deletion_requested_at: true }
+		columns: {
+			id: true,
+			email: true,
+			emailVerified: true,
+			last_seen_at: true,
+			deletion_requested_at: true
+		}
 	});
 	if (!existing) throw new Error(`No such user: ${userId}`);
+
+	const addressProven = !!existing.emailVerified || !!existing.last_seen_at;
+	if (!addressProven) await letGoOfAddress(userId, existing.email);
 
 	const refs = await collectUserFileRefs(userId);
 	// Before anything is deleted: where the uploads cannot be seen, every reap
@@ -310,17 +324,19 @@ export async function eraseAccount(
 	// Support mail from the account's address, or matched to the account when
 	// it came in. These have no user_id (support/tickets.ts) and would
 	// otherwise wait out the support retention window.
-	await db
-		.delete(user_feedback)
-		.where(
-			and(
-				eq(user_feedback.channel, 'email'),
-				or(
-					eq(user_feedback.account_user_id, userId),
-					sql`lower(${user_feedback.contact_email}) = ${existing.email.toLowerCase()}`
+	if (addressProven) {
+		await db
+			.delete(user_feedback)
+			.where(
+				and(
+					eq(user_feedback.channel, 'email'),
+					or(
+						eq(user_feedback.account_user_id, userId),
+						sql`lower(${user_feedback.contact_email}) = ${existing.email.toLowerCase()}`
+					)
 				)
-			)
-		);
+			);
+	}
 	// That cascade follows the ticket, so it takes what others wrote on this
 	// account's tickets and leaves what this account wrote on theirs: a reply,
 	// and the note that it wanted to hear about a ticket. Both name the account
@@ -396,6 +412,29 @@ export async function eraseAccount(
 		mediaUnlinked: reaped.mediaUnlinked,
 		unlinkFailures: reaped.failures
 	};
+}
+
+/**
+ * Part an account from what came in under an address it never proved to be its
+ * own: support mail from there, and contact requests to it, which wait for the
+ * address as they do when it has no account (contacts.ts).
+ */
+async function letGoOfAddress(userId: string, email: string): Promise<void> {
+	await db
+		.update(user_feedback)
+		.set({ account_user_id: null })
+		.where(eq(user_feedback.account_user_id, userId));
+	const address = email.trim().toLowerCase();
+	await db
+		.update(contacts)
+		.set({ recipient_id: null, recipient_email: address })
+		.where(
+			and(
+				eq(contacts.recipient_id, userId),
+				sql`NOT EXISTS (SELECT 1 FROM contacts c WHERE c.requester_id = ${contacts.requester_id}
+					AND c.recipient_id IS NULL AND c.recipient_email = ${address})`
+			)
+		);
 }
 
 export interface ReapAccountsResult {

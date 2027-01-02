@@ -15,7 +15,8 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	RESETS_PER_DAY: 100,
 	confirmResendsRateLimiter: {
 		consumeKey: async () => mocks.resends > 0 && !!mocks.resends--,
-		giveBack: async () => void mocks.resends++
+		giveBack: async () => void mocks.resends++,
+		hasRoom: async () => mocks.resends > 0
 	},
 	resetMailsRateLimiter: {
 		consumeKey: async () => mocks.resets > 0 && !!mocks.resets--,
@@ -28,8 +29,13 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	}
 }));
 
-const { requireSignupPlace, sendWithinResends, sendWithinResets, takeSignupPlace } =
-	await import('../signup-room.ts');
+const {
+	requireResendRoom,
+	requireSignupPlace,
+	sendWithinResends,
+	sendWithinResets,
+	takeSignupPlace
+} = await import('../signup-room.ts');
 
 beforeEach(() => {
 	Object.assign(mocks, { room: true, calm: true, resends: 2, resets: 2 });
@@ -78,6 +84,22 @@ describe('sendWithinResends', () => {
 	it('keeps the room when nothing was sent, so one address cannot use it up', async () => {
 		for (let i = 0; i < 5; i++) await sendWithinResends(async () => ({ skipped: true }));
 		expect(mocks.resends).toBe(2);
+	});
+});
+
+describe('requireResendRoom', () => {
+	it('takes nothing while there is room, and refuses by name once there is none', async () => {
+		for (let i = 0; i < 5; i++) await requireResendRoom();
+		expect(mocks.resends).toBe(2);
+		expect(mocks.notice).not.toHaveBeenCalled();
+
+		mocks.resends = 0;
+		for (let i = 0; i < 2; i++) {
+			await expect(requireResendRoom()).rejects.toMatchObject({ body: { code: 'LINKS_FULL' } });
+		}
+		expect(mocks.notice.mock.calls.map(([n]) => n.subject)).toEqual([
+			'Confirmation links are full for today'
+		]);
 	});
 });
 

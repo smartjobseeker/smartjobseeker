@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	allowTry: vi.fn(),
 	allowDomain: vi.fn(),
 	allowReset: vi.fn(),
+	resendRoom: vi.fn(),
 	/** Mailboxes that counted toward their domain today. */
 	counted: new Set<string>(),
 	allowMailbox: vi.fn(),
@@ -77,7 +78,11 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	SIGNUPS_PER_DAY: 100,
 	RESETS_PER_DAY: 100,
 	signupsRateLimiter: { consumeKey: mocks.allowSignup },
-	confirmResendsRateLimiter: { consumeKey: async () => true, giveBack: async () => {} },
+	confirmResendsRateLimiter: {
+		consumeKey: async () => true,
+		giveBack: async () => {},
+		hasRoom: mocks.resendRoom
+	},
 	resetMailsRateLimiter: { consumeKey: mocks.allowReset, giveBack: async () => {} },
 	signupsHalfwayRateLimiter: { consumeKey: async () => true },
 	signupNoticeRateLimiter: { consumeKey: async () => false }
@@ -147,6 +152,7 @@ beforeEach(() => {
 	mocks.allowTry.mockReset().mockResolvedValue(true);
 	mocks.allowDomain.mockReset().mockResolvedValue(true);
 	mocks.allowReset.mockReset().mockResolvedValue(true);
+	mocks.resendRoom.mockReset().mockResolvedValue(true);
 	mocks.counted.clear();
 	mocks.allowMailbox.mockReset().mockResolvedValue(true);
 	mocks.allowMove.mockReset().mockResolvedValue(true);
@@ -451,6 +457,19 @@ describe('the number of sign-ups for a day', () => {
 		await post('/send-verification-email', { email: 'alex@acme.io' });
 		await mailedToken('verification', 'alex@acme.io');
 		expect(mocks.allowSignup).not.toHaveBeenCalled();
+	});
+
+	it('are refused when the day has no room for more, alike for any address', async () => {
+		await signUp('alex@acme.io');
+		await mailedToken('verification', 'alex@acme.io');
+		mocks.sendEmail.mockClear();
+		mocks.resendRoom.mockResolvedValue(false);
+		for (const email of ['alex@acme.io', 'nobody@acme.io']) {
+			const res = await post('/send-verification-email', { email });
+			expect(res.status).toBe(503);
+			expect(await res.json()).toMatchObject({ code: 'LINKS_FULL' });
+		}
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
 	});
 });
 

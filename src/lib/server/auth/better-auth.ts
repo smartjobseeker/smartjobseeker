@@ -23,7 +23,11 @@ import { dropDevices, revokeKeys } from '#lib/server/account/revoke-keys.ts';
 import { emailChangeNotice, verificationMail } from '#lib/server/auth/verification-email.ts';
 import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
 import { confirmPath, tokenClaims } from '#lib/server/auth/confirm-link.ts';
-import { sendWithinResends, sendWithinResets } from '#lib/server/auth/signup-room.ts';
+import {
+	requireResendRoom,
+	sendWithinResends,
+	sendWithinResets
+} from '#lib/server/auth/signup-room.ts';
 import { registrationOpen } from '#lib/server/auth/registration.ts';
 import { CONFIRM_HEADER } from '#lib/confirm-address.ts';
 import {
@@ -214,6 +218,7 @@ export const auth = betterAuth({
 			}
 			if (ctx.path === '/sign-up/email') await guardSignup(ctx);
 			if (ctx.path === '/sign-in/email') await confirmOnSignIn(ctx);
+			if (ctx.path === '/send-verification-email' && ctx.request) await requireResendRoom();
 			// The link itself confirms nothing: it goes to the page where somebody
 			// signs in to do that. Our mails name that page; this is for the rest.
 			if (ctx.path === '/verify-email' && ctx.request) {
