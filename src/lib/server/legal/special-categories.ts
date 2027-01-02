@@ -129,14 +129,6 @@ export async function checkSpecialCategoriesConsent(
 	return null;
 }
 
-/** A yes given from Settings rather than beside an upload. */
-export async function giveSpecialCategoriesConsent(userId: string): Promise<void> {
-	const consent = specialCategoriesConsent();
-	if (!consent) return;
-	if (await hasSpecialCategoriesConsent(userId, consent.version)) return;
-	await recordLegalAcceptance(userId, 'special_categories', consent.version);
-}
-
 /**
  * Taking it back. Uploads ask again from then on. What is stored stays until
  * the user deletes it: nothing can tell which documents hold such details,

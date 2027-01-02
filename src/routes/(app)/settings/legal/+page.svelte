@@ -10,9 +10,10 @@
 
 	let { data }: { data: PageData } = $props();
 
-	// The consent to sensitive details: ticking or unticking it asks first.
-	const consentGiven = $derived(!!data.specialCategories?.givenAt);
-	let confirmingConsent = $state(false);
+	// The consent to sensitive details. It is given beside an upload; here it is
+	// only taken back, so there is nothing to show before that.
+	const consentGivenAt = $derived(data.specialCategories?.givenAt);
+	let confirmingWithdrawal = $state(false);
 	let consentError = $state('');
 	let consentForm = $state<HTMLFormElement>();
 </script>
@@ -56,56 +57,56 @@
 		</Card>
 	{/if}
 
-	{#if data.specialCategories}
+	{#if data.specialCategories && consentGivenAt}
 		<Card padding="lg">
-			<div class="space-y-2">
+			<form
+				bind:this={consentForm}
+				method="POST"
+				action="?/withdrawSpecialCategories"
+				class="space-y-2"
+				use:enhance={() => {
+					consentError = '';
+					return async ({ result, update }) => {
+						if (result.type === 'success') await update({ reset: false });
+						else consentError = 'That could not be saved. Please try again.';
+					};
+				}}
+			>
 				<p class="text-sm font-medium text-[var(--dash-text)]">
 					Sensitive details in your documents
 				</p>
-				<form
-					bind:this={consentForm}
-					method="POST"
-					action={consentGiven ? '?/withdrawSpecialCategories' : '?/giveSpecialCategories'}
-					use:enhance={() => {
-						consentError = '';
-						return async ({ result, update }) => {
-							if (result.type === 'success') await update({ reset: false });
-							else consentError = 'That could not be saved. Please try again.';
-						};
-					}}
+				<!-- The wording they agreed to: another version counts as not given. -->
+				<blockquote
+					class="border-l-2 border-[var(--dash-border)] pl-3 text-sm text-[var(--dash-text-secondary)]"
 				>
-					<label
-						class="flex items-start gap-2 text-xs text-[var(--dash-text-secondary)] {data.adminUser
-							? 'opacity-60'
-							: 'cursor-pointer'}"
+					{data.specialCategories.text}
+				</blockquote>
+				<p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--dash-text-muted)]">
+					<span>
+						You agreed to this on {formatDate(consentGivenAt, { timezone: data.userTimezone })}.
+					</span>
+					<a
+						href="{resolve('privacy')}#sensitive-details"
+						target="_blank"
+						rel="noopener"
+						class="text-[var(--dash-primary)] hover:underline"
 					>
-						<!-- A click only asks: the box changes once the dialog is confirmed. -->
-						<input
-							type="checkbox"
-							checked={consentGiven}
-							disabled={!!data.adminUser}
-							onclick={(e) => {
-								e.preventDefault();
-								confirmingConsent = true;
-							}}
-							class="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-[var(--dash-border-input)] text-[var(--dash-primary)] focus:ring-[var(--dash-primary)]"
-						/>
-						<span>{data.specialCategories.text}</span>
-					</label>
-				</form>
-				{#if consentError}
-					<p class="text-xs text-[var(--dash-error)]">{consentError}</p>
-				{/if}
-				<p class="text-xs text-[var(--dash-text-muted)]">
-					{#if data.specialCategories.givenAt}
-						You agreed on {formatDate(data.specialCategories.givenAt, {
-							timezone: data.userTimezone
-						})}.
-					{:else}
-						Needed before you can upload a CV or a document.
+						Why we ask
+					</a>
+					{#if !data.adminUser}
+						<button
+							type="button"
+							onclick={() => (confirmingWithdrawal = true)}
+							class="text-[var(--dash-primary)] hover:underline"
+						>
+							Take back
+						</button>
 					{/if}
 				</p>
-			</div>
+				{#if consentError}
+					<p class="text-xs text-[var(--dash-error)]" role="alert">{consentError}</p>
+				{/if}
+			</form>
 		</Card>
 	{/if}
 
@@ -123,16 +124,24 @@
 </div>
 
 <ConfirmModal
-	isOpen={confirmingConsent}
-	title={consentGiven ? 'Withdraw your consent?' : 'Give your consent?'}
-	message={consentGiven
-		? 'You will be asked again before your next CV or document upload. What you already uploaded stays until you delete it.'
-		: 'You agree that SJS keeps the sensitive details in your CV and documents and has AI services read them, as the text beside the box says.'}
-	confirmLabel={consentGiven ? 'Withdraw' : 'I agree'}
-	variant={consentGiven ? 'destructive' : 'primary'}
-	onCancel={() => (confirmingConsent = false)}
+	isOpen={confirmingWithdrawal}
+	title="Take back your consent?"
+	message="We ask again before your next CV or document upload. What you already uploaded stays, and the AI can still read it, until you delete it."
+	confirmLabel="Take back"
+	onCancel={() => (confirmingWithdrawal = false)}
 	onConfirm={() => {
-		confirmingConsent = false;
+		confirmingWithdrawal = false;
 		consentForm?.requestSubmit();
 	}}
-/>
+>
+	<p class="text-sm text-[var(--dash-text-secondary)]">
+		Documents are on the Materials tab of each role and project, under
+		<a href={resolve('profile/work-experience')} class="text-[var(--dash-primary)] hover:underline">
+			Experience
+		</a>
+		and
+		<a href={resolve('profile/side-projects')} class="text-[var(--dash-primary)] hover:underline">
+			Side Projects
+		</a>. What came from your CV is in the texts of your profile.
+	</p>
+</ConfirmModal>
