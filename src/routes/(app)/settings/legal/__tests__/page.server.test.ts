@@ -1,18 +1,17 @@
 /** What the account holder decides on Terms & Privacy is theirs alone, and for their account. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { give, withdraw } = vi.hoisted(() => ({ give: vi.fn(), withdraw: vi.fn() }));
+const withdraw = vi.hoisted(() => vi.fn());
 
 vi.mock('#lib/server/db/index.ts', () => ({ dbDirect: {} }));
 vi.mock('#lib/server/legal/special-categories.ts', () => ({
-	giveSpecialCategoriesConsent: give,
 	specialCategoriesStatus: vi.fn(),
 	withdrawSpecialCategoriesConsent: withdraw
 }));
 
 import { actions } from '../+page.server';
 
-type ActionEvent = Parameters<typeof actions.giveSpecialCategories>[0];
+type ActionEvent = Parameters<typeof actions.withdrawSpecialCategories>[0];
 
 const submit = (action: keyof typeof actions, adminUser: { id: string } | null = null) =>
 	actions[action]({
@@ -21,19 +20,16 @@ const submit = (action: keyof typeof actions, adminUser: { id: string } | null =
 
 beforeEach(() => vi.clearAllMocks());
 
-describe('the consent for sensitive details', () => {
-	it('is given and taken back for the own account', async () => {
-		await submit('giveSpecialCategories');
-		expect(give).toHaveBeenCalledExactlyOnceWith('u1');
+describe('taking back the consent for sensitive details', () => {
+	it('is for the own account', async () => {
 		await submit('withdrawSpecialCategories');
 		expect(withdraw).toHaveBeenCalledExactlyOnceWith('u1');
 	});
 
-	it('is neither for an admin who has the account open', async () => {
-		for (const action of ['giveSpecialCategories', 'withdrawSpecialCategories'] as const) {
-			expect(await submit(action, { id: 'admin' })).toMatchObject({ status: 403 });
-		}
-		expect(give).not.toHaveBeenCalled();
+	it('is not for an admin who has the account open', async () => {
+		expect(await submit('withdrawSpecialCategories', { id: 'admin' })).toMatchObject({
+			status: 403
+		});
 		expect(withdraw).not.toHaveBeenCalled();
 	});
 });

@@ -6,7 +6,6 @@ import { eq } from 'drizzle-orm';
 import { users } from '#lib/server/db/schema.ts';
 import { termsVersion } from '#lib/server/legal/texts.ts';
 import {
-	giveSpecialCategoriesConsent,
 	specialCategoriesStatus,
 	withdrawSpecialCategoriesConsent
 } from '#lib/server/legal/special-categories.ts';
@@ -36,19 +35,12 @@ export const load: PageServerLoad = async (event) => {
 				}
 			: null,
 		// The consent CV and document uploads ask for (legal/special-categories.ts),
-		// with a way to give it ahead or take it back. Null when not asked.
+		// to take back. Null when not asked.
 		specialCategories
 	};
 };
 
 export const actions: Actions = {
-	giveSpecialCategories: async (event) => {
-		const user = requireAuth(event);
-		// An admin with the account open is not its holder agreeing.
-		if (event.locals.adminUser) return fail(403, { error: 'Only the account holder can agree.' });
-		await giveSpecialCategoriesConsent(user.id);
-		return { ok: true };
-	},
 	withdrawSpecialCategories: async (event) => {
 		const user = requireAuth(event);
 		if (event.locals.adminUser) {
