@@ -8,12 +8,12 @@ const { default: LegalPage } = await import('./+page.svelte');
 
 const CONSENT = 'I agree that my documents may show sensitive details.';
 
-function show(givenAt: Date | null, viewedByAdmin = false) {
+function show(givenAt: Date | null, viewedByAdmin = false, earlier = false) {
 	const data = {
 		userTimezone: 'Europe/Amsterdam',
 		adminUser: viewedByAdmin ? { id: 'admin' } : null,
 		legal: { currentVersion: '1', acceptedVersion: '1', acceptedAt: new Date('2026-12-01') },
-		specialCategories: { version: '1', text: CONSENT, givenAt, withdrawn: false }
+		specialCategories: { version: '1', text: CONSENT, givenAt, earlier }
 	};
 	render(LegalPage, { data } as unknown as ComponentProps<typeof LegalPage>);
 }
@@ -63,6 +63,14 @@ describe('the consent to sensitive details', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		expect(screen.queryByRole('dialog')).toBeNull();
 		expect(sent).toEqual([]);
+	});
+
+	test('says so when it was given to an earlier wording, and can still be taken back', () => {
+		show(given, false, true);
+		expect(
+			screen.getByText(/You agreed to an earlier wording of this on Dec 15, 2026/)
+		).toBeTruthy();
+		expect(takeBack()).toBeTruthy();
 	});
 
 	test('is not for an admin to take back', () => {

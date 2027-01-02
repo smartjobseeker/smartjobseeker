@@ -75,7 +75,7 @@
 				<p class="text-sm font-medium text-[var(--dash-text)]">
 					Sensitive details in your documents
 				</p>
-				<!-- The wording they agreed to: another version counts as not given. -->
+				<!-- The present wording, which the line below says when it is not the one they agreed to. -->
 				<blockquote
 					class="border-l-2 border-[var(--dash-border)] pl-3 text-sm text-[var(--dash-text-secondary)]"
 				>
@@ -83,7 +83,13 @@
 				</blockquote>
 				<p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--dash-text-muted)]">
 					<span>
-						You agreed to this on {formatDate(consentGivenAt, { timezone: data.userTimezone })}.
+						{#if data.specialCategories.earlier}
+							You agreed to an earlier wording of this on {formatDate(consentGivenAt, {
+								timezone: data.userTimezone
+							})}. We ask again at your next upload.
+						{:else}
+							You agreed to this on {formatDate(consentGivenAt, { timezone: data.userTimezone })}.
+						{/if}
 					</span>
 					<a
 						href="{resolve('privacy')}#sensitive-details"

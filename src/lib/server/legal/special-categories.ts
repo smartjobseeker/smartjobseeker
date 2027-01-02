@@ -79,18 +79,24 @@ export async function hasSpecialCategoriesConsent(
 }
 
 /**
- * Where an account stands, for Settings: the wording, and when it agreed to
- * this version, or null when it has not (or took it back). Null overall
- * when this instance asks for nothing.
+ * Where an account stands, for Settings: the present wording, and when it agreed,
+ * or null when it has not (or took it back). `earlier` is a yes to a wording from
+ * before this one: uploads ask again, and until then it is what we keep the
+ * documents on, so it can still be seen and taken back. Null overall when this
+ * instance asks for nothing.
  */
 export async function specialCategoriesStatus(
 	userId: string
-): Promise<(SpecialCategoriesConsent & { givenAt: Date | null; withdrawn: boolean }) | null> {
+): Promise<(SpecialCategoriesConsent & { givenAt: Date | null; earlier: boolean }) | null> {
 	const consent = specialCategoriesConsent();
 	if (!consent) return null;
 	const latest = await latestRow(userId);
-	const given = !!latest && latest.version === consent.version && !latest.withdrawn;
-	return { ...consent, givenAt: given ? latest!.at : null, withdrawn: !!latest?.withdrawn };
+	const given = latest && !latest.withdrawn ? latest : null;
+	return {
+		...consent,
+		givenAt: given?.at ?? null,
+		earlier: !!given && given.version !== consent.version
+	};
 }
 
 /**
@@ -135,8 +141,7 @@ export async function checkSpecialCategoriesConsent(
  * and Settings says so.
  */
 export async function withdrawSpecialCategoriesConsent(userId: string): Promise<void> {
-	const consent = specialCategoriesConsent();
-	if (!consent) return;
-	if (!(await hasSpecialCategoriesConsent(userId, consent.version))) return;
-	await recordLegalAcceptance(userId, 'special_categories', consent.version, { withdrawn: true });
+	const latest = await latestRow(userId);
+	if (!latest || latest.withdrawn) return;
+	await recordLegalAcceptance(userId, 'special_categories', latest.version, { withdrawn: true });
 }

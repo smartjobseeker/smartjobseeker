@@ -32,6 +32,7 @@ const {
 	SPECIAL_CATEGORIES_IMPERSONATING,
 	SPECIAL_CATEGORIES_REFUSAL,
 	checkSpecialCategoriesConsent,
+	specialCategoriesStatus,
 	specialCategoriesToAsk,
 	withdrawSpecialCategoriesConsent
 } = await import('../special-categories');
@@ -111,6 +112,19 @@ describe('specialCategoriesToAsk', () => {
 	});
 });
 
+describe('specialCategoriesStatus', () => {
+	const at = new Date('2026-12-15');
+	it.each([
+		['nothing', undefined, null, false],
+		['the present wording', { version: CURRENT.version, detail: null, at }, at, false],
+		['an earlier wording', { version: '2026-01-01', detail: null, at }, at, true],
+		['one taken back', { version: '2026-01-01', detail: { withdrawn: true }, at }, null, false]
+	])('says what was agreed to: %s', async (_, row, givenAt, earlier) => {
+		latest = row;
+		expect(await specialCategoriesStatus('u')).toEqual({ ...CURRENT, givenAt, earlier });
+	});
+});
+
 describe('withdrawSpecialCategoriesConsent', () => {
 	it('records a withdrawal only when there is a consent to take back', async () => {
 		await withdrawSpecialCategoriesConsent('u');
@@ -118,5 +132,14 @@ describe('withdrawSpecialCategoriesConsent', () => {
 		latest = { version: CURRENT.version, detail: null, at: new Date() };
 		await withdrawSpecialCategoriesConsent('u');
 		expect(recorded).toEqual([{ version: CURRENT.version, detail: { withdrawn: true } }]);
+	});
+
+	it('takes back a yes to an earlier wording too, once', async () => {
+		latest = { version: '2026-01-01', detail: null, at: new Date() };
+		await withdrawSpecialCategoriesConsent('u');
+		expect(recorded).toEqual([{ version: '2026-01-01', detail: { withdrawn: true } }]);
+		latest = { version: '2026-01-01', detail: { withdrawn: true }, at: new Date() };
+		await withdrawSpecialCategoriesConsent('u');
+		expect(recorded).toHaveLength(1);
 	});
 });
