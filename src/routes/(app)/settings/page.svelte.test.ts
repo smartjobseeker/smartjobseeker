@@ -18,5 +18,5 @@ test('says that the settings on General are for all profiles', () => {
 		timeFormatRaw: null
 	};
 	render(GeneralPage, { data, form: null } as unknown as ComponentProps<typeof GeneralPage>);
-	expect(screen.getByText('These settings are for all your profiles.')).toBeTruthy();
+	expect(screen.getByText('These settings apply to all your profiles.')).toBeTruthy();
 });
