@@ -18,6 +18,8 @@
 		addLabel?: string;
 		onAdd?: () => void;
 		actions?: Snippet;
+		/** A short chip beside the title, for what the whole page applies to. */
+		badge?: string;
 	}
 
 	let {
@@ -28,7 +30,8 @@
 		showAddButton = false,
 		addLabel = 'Add New',
 		onAdd,
-		actions
+		actions,
+		badge
 	}: Props = $props();
 </script>
 
@@ -49,11 +52,22 @@
 	<div class="flex items-center justify-between">
 		<div class="flex items-center gap-3">
 			{#if icon}
-				<div class="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--dash-bg)]">
+				<div
+					class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--dash-bg)]"
+				>
 					<FontAwesomeIcon {icon} class="h-6 w-6 text-[var(--dash-text-muted)]" />
 				</div>
 			{/if}
-			<h1 class="text-2xl font-bold text-[var(--dash-text)]">{title}</h1>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<h1 class="text-2xl font-bold text-[var(--dash-text)]">{title}</h1>
+				{#if badge}
+					<span
+						class="rounded-full border border-[var(--dash-border)] px-2.5 py-1 text-sm text-[var(--dash-text)]"
+					>
+						{badge}
+					</span>
+				{/if}
+			</div>
 		</div>
 
 		{#if actions || showAddButton}

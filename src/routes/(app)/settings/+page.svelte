@@ -523,9 +523,6 @@
 							Current time: <span class="font-medium">{currentTime}</span>
 						</p>
 					{/if}
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Used to time your matches by email. Applies to all your profiles.
-					</p>
 				</div>
 
 				<div>
@@ -569,9 +566,6 @@
 							24-hour
 						</button>
 					</div>
-					<p class="mt-1 text-xs text-[var(--dash-text-muted)]">
-						Controls how times are displayed across the app.
-					</p>
 				</div>
 
 				{#if !timezone}
