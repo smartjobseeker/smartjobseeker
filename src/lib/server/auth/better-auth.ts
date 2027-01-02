@@ -25,6 +25,7 @@ import { signupMailHeld } from '#lib/server/auth/signup-mail.ts';
 import { confirmPath, tokenClaims } from '#lib/server/auth/confirm-link.ts';
 import {
 	requireResendRoom,
+	requireResetRoom,
 	sendWithinResends,
 	sendWithinResets
 } from '#lib/server/auth/signup-room.ts';
@@ -34,6 +35,7 @@ import {
 	approvesOnConfirm,
 	confirmEmailChange,
 	countPasswordTry,
+	countSecondFactorChange,
 	guardEmailChange,
 	guardConfirmedAddress,
 	guardSignup,
@@ -219,6 +221,7 @@ export const auth = betterAuth({
 			if (ctx.path === '/sign-up/email') await guardSignup(ctx);
 			if (ctx.path === '/sign-in/email') await confirmOnSignIn(ctx);
 			if (ctx.path === '/send-verification-email' && ctx.request) await requireResendRoom();
+			if (ctx.path === '/request-password-reset' && ctx.request) await requireResetRoom();
 			// The link itself confirms nothing: it goes to the page where somebody
 			// signs in to do that. Our mails name that page; this is for the rest.
 			if (ctx.path === '/verify-email' && ctx.request) {
@@ -253,7 +256,10 @@ export const auth = betterAuth({
 			// an open session is no way to guess it.
 			if (ctx.request && takesPassword(ctx.path)) {
 				const session = await getSessionFromCtx(ctx);
-				if (session) await countPasswordTry(session.user.id);
+				if (session) {
+					await countPasswordTry(session.user.id);
+					await countSecondFactorChange(ctx.path, session.user.id);
+				}
 			}
 			// A change of address asked for before the password was changed is off:
 			// that is what the notice to the old address says to do (SEC-014).

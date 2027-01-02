@@ -20,7 +20,8 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	},
 	resetMailsRateLimiter: {
 		consumeKey: async () => mocks.resets > 0 && !!mocks.resets--,
-		giveBack: async () => void mocks.resets++
+		giveBack: async () => void mocks.resets++,
+		hasRoom: async () => mocks.resets > 0
 	},
 	signupsRateLimiter: { consumeKey: async () => mocks.room },
 	signupsHalfwayRateLimiter: { consumeKey: async () => mocks.calm },
@@ -31,6 +32,7 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 
 const {
 	requireResendRoom,
+	requireResetRoom,
 	requireSignupPlace,
 	sendWithinResends,
 	sendWithinResets,
@@ -99,6 +101,18 @@ describe('requireResendRoom', () => {
 		}
 		expect(mocks.notice.mock.calls.map(([n]) => n.subject)).toEqual([
 			'Confirmation links are full for today'
+		]);
+	});
+});
+
+describe('requireResetRoom', () => {
+	it('takes nothing while there is room, and says so once there is none', async () => {
+		for (let i = 0; i < 5; i++) await requireResetRoom();
+		expect(mocks.resets).toBe(2);
+		mocks.resets = 0;
+		await expect(requireResetRoom()).rejects.toThrow('try again in a few hours');
+		expect(mocks.notice.mock.calls.map(([n]) => n.subject)).toEqual([
+			'Password resets are full for today'
 		]);
 	});
 });

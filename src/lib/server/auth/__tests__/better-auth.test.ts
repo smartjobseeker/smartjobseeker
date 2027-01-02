@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
 	allowTry: vi.fn(),
 	allowDomain: vi.fn(),
 	allowReset: vi.fn(),
+	resetRoom: vi.fn(),
+	allowChange: vi.fn(),
+	allowChanges: vi.fn(),
+	allowSecondFactor: vi.fn(),
 	resendRoom: vi.fn(),
 	/** Mailboxes that counted toward their domain today. */
 	counted: new Set<string>(),
@@ -65,6 +69,9 @@ vi.mock('#lib/server/account/revoke-keys.ts', () => ({
 vi.mock('#lib/server/legal/texts.ts', () => ({ termsVersion: () => mocks.terms }));
 vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 	emailChangeRateLimiter: { consumeKey: mocks.allow },
+	emailChangeDayRateLimiter: { consumeKey: mocks.allowChange },
+	emailChangesRateLimiter: { consumeKey: mocks.allowChanges },
+	secondFactorChangeRateLimiter: { consumeKey: mocks.allowSecondFactor },
 	passwordTryRateLimiter: { consumeKey: mocks.allowTry },
 	signupDomainRateLimiter: { consumeKey: mocks.allowDomain, giveBack: mocks.returnDomain },
 	signupDomainMailboxRateLimiter: {
@@ -83,7 +90,11 @@ vi.mock('#lib/server/middleware/rate-limit.ts', () => ({
 		giveBack: async () => {},
 		hasRoom: mocks.resendRoom
 	},
-	resetMailsRateLimiter: { consumeKey: mocks.allowReset, giveBack: async () => {} },
+	resetMailsRateLimiter: {
+		consumeKey: mocks.allowReset,
+		giveBack: async () => {},
+		hasRoom: mocks.resetRoom
+	},
 	signupsHalfwayRateLimiter: { consumeKey: async () => true },
 	signupNoticeRateLimiter: { consumeKey: async () => false }
 }));
@@ -153,6 +164,10 @@ beforeEach(() => {
 	mocks.allowDomain.mockReset().mockResolvedValue(true);
 	mocks.allowReset.mockReset().mockResolvedValue(true);
 	mocks.resendRoom.mockReset().mockResolvedValue(true);
+	mocks.resetRoom.mockReset().mockResolvedValue(true);
+	mocks.allowChange.mockReset().mockResolvedValue(true);
+	mocks.allowChanges.mockReset().mockResolvedValue(true);
+	mocks.allowSecondFactor.mockReset().mockResolvedValue(true);
 	mocks.counted.clear();
 	mocks.allowMailbox.mockReset().mockResolvedValue(true);
 	mocks.allowMove.mockReset().mockResolvedValue(true);
@@ -206,6 +221,29 @@ describe('changing the address of an account', () => {
 
 		expect((await change(cookie, { currentPassword: PASSWORD })).status).toBe(400);
 		expect(mocks.sendEmail).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['the account', mocks.allowChange],
+		['everybody together', mocks.allowChanges]
+	])('mails nobody past the number a day of %s', async (_whose, allow) => {
+		const cookie = await signedIn();
+		mocks.sendEmail.mockClear();
+		// A wrong password is no change, and takes nothing of either.
+		await change(cookie, { currentPassword: 'a guess' });
+		expect(allow).not.toHaveBeenCalled();
+
+		allow.mockResolvedValue(false);
+		expect((await change(cookie, { currentPassword: PASSWORD })).status).toBe(429);
+		expect(mocks.sendEmail).not.toHaveBeenCalled();
+		expect(mocks.allowChange).toHaveBeenCalledWith(mocks.store.users[0].id);
+	});
+
+	it('takes nothing of everybody for an account that had its own number', async () => {
+		const cookie = await signedIn();
+		mocks.allowChange.mockResolvedValue(false);
+		await change(cookie, { currentPassword: PASSWORD });
+		expect(mocks.allowChanges).not.toHaveBeenCalled();
 	});
 
 	it('is counted per account, a wrong password included', async () => {
@@ -749,6 +787,36 @@ describe('guessing the password from an open session', () => {
 		expect((await post(path, body, { cookie })).status).toBe(429);
 		expect(mocks.allowTry).toHaveBeenCalledWith(mocks.store.users[0].id);
 	});
+});
+
+describe('turning two-step sign-in on and off', () => {
+	it.each(['/two-factor/enable', '/two-factor/disable'])(
+		'is held to a number a day on %s, as each mails the account',
+		async (path) => {
+			const cookie = await signedIn();
+			mocks.allowSecondFactor.mockResolvedValue(false);
+			expect((await post(path, { password: PASSWORD }, { cookie })).status).toBe(429);
+			expect(mocks.allowSecondFactor).toHaveBeenCalledWith(mocks.store.users[0].id);
+		}
+	);
+
+	it('leaves the other requests with a password out of that number', async () => {
+		const cookie = await signedIn();
+		await post('/two-factor/generate-backup-codes', { password: PASSWORD }, { cookie });
+		expect(mocks.allowSecondFactor).not.toHaveBeenCalled();
+	});
+});
+
+it('refuses a reset when the day has no room for more, alike for any address', async () => {
+	await signUp('alex@acme.io');
+	mocks.sendEmail.mockClear();
+	mocks.resetRoom.mockResolvedValue(false);
+	for (const email of ['alex@acme.io', 'nobody@acme.io']) {
+		const res = await post('/request-password-reset', { email });
+		expect(res.status).toBe(503);
+		expect((await res.json()).message).toContain('try again in a few hours');
+	}
+	expect(mocks.sendEmail).not.toHaveBeenCalled();
 });
 
 describe('whether an address has an account', () => {

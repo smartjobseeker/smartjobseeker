@@ -30,8 +30,11 @@ import {
 import { termsVersion } from '#lib/server/legal/texts.ts';
 import {
 	domainMoveRateLimiter,
+	emailChangeDayRateLimiter,
 	emailChangeRateLimiter,
+	emailChangesRateLimiter,
 	passwordTryRateLimiter,
+	secondFactorChangeRateLimiter,
 	signupDomainMailboxRateLimiter,
 	signupDomainRateLimiter,
 	signupMailboxRateLimiter,
@@ -318,6 +321,15 @@ export async function confirmEmailChange<C extends EmailChangeContext<C>>(
 		});
 	}
 	await ctx.context.password.checkPassword(userId, { ...ctx, body: { password } });
+	// The account's own number first, so that one account leaves the rest some.
+	if (
+		!(await emailChangeDayRateLimiter.consumeKey(userId)) ||
+		!(await emailChangesRateLimiter.consumeKey('all'))
+	) {
+		throw new APIError('TOO_MANY_REQUESTS', {
+			message: 'No more changes of the email address today. Please try again tomorrow.'
+		});
+	}
 }
 
 const PASSWORD_PATHS = new Set([
@@ -336,6 +348,18 @@ export async function countPasswordTry(userId: string): Promise<void> {
 	if (await passwordTryRateLimiter.consumeKey(userId)) return;
 	throw new APIError('TOO_MANY_REQUESTS', {
 		message: 'Too many tries. Please try again later, or reset your password.'
+	});
+}
+
+/** The requests that end in a mail about two-step sign-in, a few a day for one account. */
+export async function countSecondFactorChange(
+	path: string | undefined,
+	userId: string
+): Promise<void> {
+	if (path !== '/two-factor/enable' && path !== '/two-factor/disable') return;
+	if (await secondFactorChangeRateLimiter.consumeKey(userId)) return;
+	throw new APIError('TOO_MANY_REQUESTS', {
+		message: 'Two-step sign-in was changed many times today. Please try again tomorrow.'
 	});
 }
 

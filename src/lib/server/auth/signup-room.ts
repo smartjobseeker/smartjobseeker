@@ -70,6 +70,16 @@ export async function requireResendRoom(): Promise<void> {
 	});
 }
 
+/** The same for password resets. The page shows what it says. */
+export async function requireResetRoom(): Promise<void> {
+	if (await resetMailsRateLimiter.hasRoom(EVERYONE)) return;
+	await tell('resets');
+	throw new APIError('SERVICE_UNAVAILABLE', {
+		message:
+			"We can't send a reset link right now, because so many were asked for today. Please try again in a few hours."
+	});
+}
+
 /** `sendWithinResends` for password resets. Anyone can ask for one for any address. */
 export async function sendWithinResets(send: Send): Promise<void> {
 	const sent = await sendWithin(resetMailsRateLimiter, 'password reset sent', send);
