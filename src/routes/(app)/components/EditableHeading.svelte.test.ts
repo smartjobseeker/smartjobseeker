@@ -17,6 +17,7 @@ vi.mock('$app/navigation', () => ({ refreshAll }));
 // The round trip is the framework's. This one asks the page's handler first, as
 // the real one does, and sends nothing when that cancels.
 vi.mock('$app/forms', () => ({
+	applyAction: async () => {},
 	enhance: (form: HTMLFormElement, submit: (input: unknown) => unknown) => {
 		const onSubmit = async (event: Event) => {
 			event.preventDefault();
@@ -26,7 +27,7 @@ vi.mock('$app/forms', () => ({
 			if (cancelled) return;
 			posted.push(Object.fromEntries(formData) as Record<string, string>);
 			const result = await server.answer();
-			if (typeof after === 'function') await after({ result, update: async () => {} });
+			if (typeof after === 'function') await after({ result });
 		};
 		form.addEventListener('submit', onSubmit);
 		return { destroy: () => form.removeEventListener('submit', onSubmit) };

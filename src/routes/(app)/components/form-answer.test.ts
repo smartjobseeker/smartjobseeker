@@ -7,7 +7,7 @@ vi.mock('$app/forms', () => ({
 }));
 vi.mock('$app/navigation', () => ({ refreshAll: async () => void calls.push('refresh') }));
 
-import { applyInPlace, saveProblem } from './form-answer';
+import { answerInPlace, applyInPlace, saveProblem } from './form-answer';
 
 const location = '/applications/16/resume';
 const refused = (data?: Record<string, unknown>): ActionResult => ({
@@ -47,6 +47,14 @@ describe('applyInPlace', () => {
 		const away: ActionResult = { type: 'redirect', status: 303, location: '/login' };
 		await applyInPlace(away);
 		expect(calls).toEqual([away]);
+	});
+});
+
+describe('answerInPlace', () => {
+	it('says in form.error that a save never got there, in place of the error page', async () => {
+		await answerInPlace({ type: 'error', error: { status: 500, message: 'Failed to fetch' } });
+		const error = "That change couldn't be saved. Please try again.";
+		expect(calls).toEqual([{ type: 'failure', status: 500, data: { error }, location: '' }]);
 	});
 });
 

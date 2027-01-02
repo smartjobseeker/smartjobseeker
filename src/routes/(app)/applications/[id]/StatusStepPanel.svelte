@@ -54,6 +54,7 @@
 	} from '#lib/status-steps.ts';
 	import { localToday } from '#lib/application-records.ts';
 	import { formatDate, type TimeFormat } from '#lib/format-date.ts';
+	import { answerInPlace } from '../../components/form-answer';
 
 	let {
 		app,
@@ -325,8 +326,8 @@
 			formData.set('today', localToday());
 		}
 		saving = true;
-		return async ({ result: outcome, update }) => {
-			await update({ reset: false });
+		return async ({ result: outcome }) => {
+			await answerInPlace(outcome);
 			saving = false;
 			if (outcome.type === 'success') onclose();
 		};

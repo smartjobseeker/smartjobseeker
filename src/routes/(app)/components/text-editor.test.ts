@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const askAssistant = vi.fn();
 const openAssistant = vi.fn();
-vi.mock('$app/forms', () => ({ deserialize: JSON.parse }));
+const applied = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('$app/forms', () => ({ deserialize: JSON.parse, applyAction: applied }));
 vi.mock('$app/navigation', () => ({ refreshAll: vi.fn(async () => {}) }));
 vi.mock('./agent-chat-state.svelte', () => ({
 	askAssistant: (...a: unknown[]) => askAssistant(...a),
@@ -106,9 +107,11 @@ describe('textEditor removing versions', () => {
 });
 
 describe('refreshAfterSave', () => {
-	it('leaves the fields as they are, which a reset would empty', async () => {
-		const update = vi.fn(async () => {});
-		await refreshAfterSave()({ update });
-		expect(update).toHaveBeenCalledWith({ reset: false });
+	it('shows what was saved, and leaves the fields and the focus as they are', async () => {
+		const result = { status: 200, data: { saved: 'details' }, location: '/profile/posts/5' };
+		await refreshAfterSave()({ result: { type: 'success', ...result } });
+		expect(refreshAll).toHaveBeenCalledTimes(1);
+		// SvelteKit moves the focus to the top of the page for a `success`.
+		expect(applied).toHaveBeenCalledExactlyOnceWith({ type: 'failure', ...result });
 	});
 });
