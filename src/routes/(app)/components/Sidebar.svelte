@@ -152,6 +152,13 @@
 					href: '/applications/active',
 					icon: faPaperPlane
 				},
+				// Made from the profile, but what an application sends, so it is looked
+				// for here. The route keeps its old path.
+				{
+					label: 'Resumes & CVs',
+					href: '/profile/resume',
+					icon: faFileAlt
+				},
 				{
 					label: 'Salary Prep',
 					href: '/applications/salary',
@@ -194,14 +201,9 @@
 						'/profile/business'
 					]
 				},
-				{
-					label: 'Resumes & CVs',
-					href: '/profile/resume',
-					icon: faFileAlt
-				},
-				// A third rendering of the same profile, beside the other two
-				// rather than under Data & Settings: what it produces is a
-				// document for an audience, not configuration.
+				// Another rendering of the same profile, here rather than under
+				// Data & Settings: what it produces is for an audience, not
+				// configuration.
 				{
 					label: 'Portfolio Site',
 					href: '/profile/portfolio',
