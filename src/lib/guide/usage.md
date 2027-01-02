@@ -27,8 +27,7 @@ list, you pay only for the jobs it brought in and what the AI had read by then.
 
 A run needs at least 15 cents left to start, though it usually costs less.
 
-**Matching.** Importing and matching 100 jobs from your own device comes to
-about €8.50 all in. The first time you open a matched job, AI writes its
+**Matching.** Importing and matching 100 jobs from your own device comes to about €7.30 all in. The first time you open a matched job, AI writes its
 analysis, which costs a little too.
 
 **AI writing**, charged by how much text the model read and wrote. A typical
