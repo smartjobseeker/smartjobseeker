@@ -56,6 +56,10 @@ are added, shared out over your profiles when you have more than one. They're
 marked **Found for you**, each with its score. This needs no keywords and no
 device, and finding and scoring these jobs doesn't use your plan.
 
+It looks for the job titles on your profile, and for the other names employers
+give the same work: in English, and in the language of the country you look in if
+you speak it. When only poor matches are left it stops, so you can get fewer.
+
 On the free plan the first 50 come once, for your first profile. The daily ones
 pause when you haven't been here for two weeks, and go on when you come back.
 
@@ -66,8 +70,9 @@ then once a day.
 It stands at the top of your [Import Tasks](/jobs/import/tasks) as **Career sites
 & remote job boards**. Open it to see which companies and boards it looks at, or
 to turn it off. A hybrid or on-site opening has to be within the distance you set
-around a city you picked, 75 km unless you change it. A country, province or
-region you picked counts anywhere in its country.
+around a city you picked, or your home town if you picked none: 75 km unless you
+change it. A country, province or region you picked counts anywhere in its
+country.
 
 <!-- /job-picks -->
 

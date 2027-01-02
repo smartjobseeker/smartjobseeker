@@ -184,7 +184,7 @@ describe('FirstPicksPanel', () => {
 		expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
 
 		await rerender({ picks: picks({ found: 12, of: 50, openings: 900 }) });
-		expect(screen.getByText('12 of 50')).toBeTruthy();
+		expect(screen.getByText('12 of up to 50')).toBeTruthy();
 	});
 
 	it('offers the new ones, and is closed when they are all in', async () => {

@@ -21,7 +21,7 @@
 				Finding jobs for you
 			</p>
 			{#if picks.of}
-				<span class="whitespace-nowrap tabular-nums">{picks.found} of {picks.of}</span>
+				<span class="whitespace-nowrap tabular-nums">{picks.found} of up to {picks.of}</span>
 			{/if}
 		</div>
 		{#if picks.of}
