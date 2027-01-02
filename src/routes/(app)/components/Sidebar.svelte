@@ -32,7 +32,6 @@
 		faGlobe,
 		faHistory,
 		faHome,
-		faImages,
 		faLink,
 		faNewspaper,
 		faMoneyBillWave,
@@ -155,6 +154,13 @@
 					href: '/applications/active',
 					icon: faPaperPlane
 				},
+				// Made from the profile, but what an application sends, so it is looked
+				// for here. The route keeps its old path.
+				{
+					label: 'Resumes & CVs',
+					href: '/profile/resume',
+					icon: faFileAlt
+				},
 				{
 					label: 'Salary Prep',
 					href: '/applications/salary',
@@ -194,34 +200,26 @@
 						'/profile/languages',
 						'/profile/references',
 						'/profile/certificates',
-						'/profile/business'
+						'/profile/business',
+						// Photos & Images has no link here: an image slot picks, uploads and
+						// crops by itself, and links to this page for the rest.
+						'/profile/media'
 					]
 				},
-				{
-					label: 'Resumes & CVs',
-					href: '/profile/resume',
-					icon: faFileAlt
-				},
-				// A third rendering of the same profile, beside the other two
-				// rather than under Data & Settings: what it produces is a
-				// document for an audience, not configuration.
+				// Another rendering of the same profile, here rather than under
+				// Settings: what it produces is for an audience, not
+				// configuration.
 				{
 					label: 'Portfolio Site',
 					href: '/profile/portfolio',
 					icon: faGlobe
 				},
-				// The portfolio's blog: the applicant's own writing about their work.
+				// The applicant's own writing about their work. Not "Posts", which could
+				// be job postings or LinkedIn, and not "Blog", which could be ours.
 				{
-					label: 'Posts',
+					label: 'Portfolio Blog',
 					href: '/profile/posts',
 					icon: faNewspaper
-				},
-				// Every picture the profile shows or a platform asks for, with its
-				// original: the slots on the profile pick from here.
-				{
-					label: 'Media',
-					href: '/profile/media',
-					icon: faImages
 				},
 				{
 					label: 'Share Links',
@@ -231,7 +229,7 @@
 			]
 		},
 		{
-			label: 'Data & Settings',
+			label: 'Settings',
 			href: '/data',
 			icon: faCog,
 			children: [
@@ -257,7 +255,7 @@
 				},
 				// Also in the menu under the avatar, where people look for it first.
 				{
-					label: 'Account Settings',
+					label: 'Account',
 					href: '/settings',
 					icon: faUserGear,
 					// Deleting a profile and deleting the account, both opened from there.

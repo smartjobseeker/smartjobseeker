@@ -205,10 +205,14 @@
 </script>
 
 <svelte:head>
-	<title>Account Settings - Smart Job Seeker</title>
+	<title>Account - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="space-y-6" use:armOn={displayField.arm}>
+	<!-- Here and not beside the page's title, where it read as being about the
+	     other tabs too. -->
+	<p class="text-sm text-[var(--dash-text-muted)]">These settings apply to all your profiles.</p>
+
 	{#if data.emailChange}
 		<Card padding="lg">
 			<!-- A plain form: the page loads again afterwards, with the new address. -->

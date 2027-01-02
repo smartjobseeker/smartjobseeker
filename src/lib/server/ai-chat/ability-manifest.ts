@@ -135,12 +135,12 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'a website of their own from this profile'
 	},
 	{
-		name: 'Media',
+		name: 'Photos & Images',
 		path: '/profile/media',
-		what: 'the pictures their profile uses'
+		what: 'pictures their profile uses'
 	},
 	{
-		name: 'Posts',
+		name: 'Portfolio Blog',
 		path: '/profile/posts',
 		what: 'blog posts for their portfolio site'
 	},
@@ -180,7 +180,7 @@ export const APP_AREAS: readonly AppArea[] = [
 		what: 'closing the account and removing its data'
 	},
 	{
-		name: 'Account Settings',
+		name: 'Account',
 		path: '/settings',
 		what: 'email address, password, two-step sign-in, timezone'
 	},

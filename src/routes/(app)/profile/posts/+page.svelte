@@ -35,13 +35,13 @@
 </script>
 
 <svelte:head>
-	<title>Posts - Smart Job Seeker</title>
+	<title>Portfolio Blog - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-6">
 	<div class="flex items-center gap-3">
 		<FontAwesomeIcon icon={faNewspaper} class="h-6 w-6 text-[var(--dash-primary)]" />
-		<h2 class="text-xl font-bold text-[var(--dash-text)]">Posts</h2>
+		<h2 class="text-xl font-bold text-[var(--dash-text)]">Portfolio Blog</h2>
 	</div>
 
 	<p class="text-sm text-[var(--dash-text-secondary)]">

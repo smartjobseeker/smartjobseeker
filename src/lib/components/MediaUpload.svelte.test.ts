@@ -40,3 +40,29 @@ describe('MediaUpload preview', () => {
 		expect(preview()).toBeNull();
 	});
 });
+
+describe("MediaUpload's link to the picture's own page", () => {
+	const show = (currentUrl: string | null) =>
+		render(MediaUpload, {
+			props: { entityType: 'profile', entityId: 1, field: 'photo', currentUrl }
+		});
+	const link = () => screen.queryByRole('link', { name: 'More options' });
+
+	test('is there for a picture from the library', () => {
+		const id = '0b5f0a52-6f0e-4b8e-9a55-0d6c6f3b1a11';
+		show(`/assets/${id}`);
+		expect(link()?.getAttribute('href')).toBe(`/profile/media/shown/${id}`);
+	});
+
+	test.each([null, '/uploads/x.png'])('is not there for %s', (url) => {
+		show(url);
+		expect(link()).toBeNull();
+	});
+
+	test('the picker links to the whole library', async () => {
+		show(null);
+		await fireEvent.click(screen.getByRole('button', { name: 'Choose from library' }));
+		const all = screen.getByRole('link', { name: 'Manage all pictures' });
+		expect(all.getAttribute('href')).toBe('/profile/media');
+	});
+});

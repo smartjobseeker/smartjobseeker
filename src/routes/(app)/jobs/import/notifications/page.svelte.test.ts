@@ -80,11 +80,11 @@ describe('the matches by email page', () => {
 		expect(weekly().getAttribute('aria-pressed')).toBe('true');
 	});
 
-	test('shows the timezone, to change in Account Settings', () => {
+	test('shows the timezone, to change in Account', () => {
 		show(true);
 		expect(screen.getByText(/^Amsterdam \(GMT/)).toBeTruthy();
 		expect(screen.queryByRole('combobox', { name: /timezone/i })).toBeNull();
-		const links = screen.getAllByRole('link', { name: 'Account Settings' });
+		const links = screen.getAllByRole('link', { name: 'Change in Account' });
 		expect(links.map((a) => a.getAttribute('href')?.split('#')[1])).toEqual([
 			'account-email',
 			'timezone'

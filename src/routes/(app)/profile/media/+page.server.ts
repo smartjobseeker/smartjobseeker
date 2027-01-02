@@ -1,5 +1,5 @@
 /**
- * Media: every picture a profile keeps, with its original.
+ * Photos & Images: every picture a profile keeps, with its original.
  *
  * Profile photos, banners, logos and icons, kept once each as uploaded and cut
  * into renditions for the slots on the profile and for the platforms the

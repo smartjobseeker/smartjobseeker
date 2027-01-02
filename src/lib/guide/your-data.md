@@ -47,5 +47,5 @@ same window as the backups. If you change your mind before then, [contact
 support](/guide/getting-help). Payment history is kept, detached from you,
 because invoices must be.
 
-To delete just one profile, go to [Profiles](/settings/profiles) in
-Account Settings. Your only profile can't be deleted there.
+To delete just one profile, go to [Profiles](/settings/profiles) under
+Account. Your only profile can't be deleted there.

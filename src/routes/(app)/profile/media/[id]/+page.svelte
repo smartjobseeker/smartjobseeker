@@ -66,7 +66,7 @@
 </script>
 
 <svelte:head>
-	<title>{item.label ?? 'Picture'} - Media - Smart Job Seeker</title>
+	<title>{item.label ?? 'Picture'} - Photos & Images - Smart Job Seeker</title>
 </svelte:head>
 
 {#snippet presetRow(entry: (typeof data.presets)[number])}
@@ -252,7 +252,7 @@
 		title={item.label ?? 'Picture'}
 		icon={faImage}
 		backHref={resolve('/(app)/profile/media')}
-		backLabel="Media"
+		backLabel="Photos & Images"
 	/>
 
 	{#if form && 'error' in form && form.error}

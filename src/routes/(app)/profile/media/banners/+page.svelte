@@ -49,7 +49,7 @@
 </script>
 
 <svelte:head>
-	<title>Banner templates - Media - Smart Job Seeker</title>
+	<title>Banner templates - Photos & Images - Smart Job Seeker</title>
 </svelte:head>
 
 <div class="space-y-6">
@@ -57,7 +57,7 @@
 		title="Banner templates"
 		icon={faPanorama}
 		backHref={resolve('/(app)/profile/media')}
-		backLabel="Media"
+		backLabel="Photos & Images"
 	/>
 
 	<p class="max-w-3xl text-sm text-[var(--dash-text-secondary)]">

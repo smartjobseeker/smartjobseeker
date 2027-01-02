@@ -77,7 +77,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
  * PATCH /api/profile/[id]/email-digest
  *
  * Update email digest preferences for a profile. The timezone they go by is the
- * account's, and changes in Account Settings (PATCH /api/account).
+ * account's, and changes under Account (PATCH /api/account).
  */
 export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const user = requireAuth(locals);

@@ -26,7 +26,7 @@ function postRow(row: { id: number; title: string; content: string | null; statu
 export const postKind: CreatableKindDef = {
 	kind: 'post',
 	noun: 'post',
-	collection: { name: 'Posts', path: '/profile/posts' },
+	collection: { name: 'Portfolio Blog', path: '/profile/posts' },
 	versions: POST_VERSIONS,
 	list: async (profileId, opts) => {
 		const rows = await db.query.posts.findMany({

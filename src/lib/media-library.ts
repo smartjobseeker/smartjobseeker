@@ -269,6 +269,11 @@ export function renditionUrl(id: string | null | undefined): string | null {
 	return id ? `/assets/${id}` : null;
 }
 
+/** The rendition a slot's URL shows, or null for a picture that is not in the library. */
+export function renditionIdOf(url: string | null | undefined): string | null {
+	return /^\/assets\/([0-9a-f-]{36})$/i.exec(url ?? '')?.[1] ?? null;
+}
+
 /** An item as the page and the slot picker read it. */
 export interface MediaItemView {
 	id: number;

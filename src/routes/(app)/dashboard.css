@@ -26,10 +26,11 @@
 	--dash-border: #d1d5db; /* gray-300 */
 	--dash-border-input: #d1d5db; /* gray-300 */
 
-	/* Text */
+	/* Text. Each has a contrast of at least 4.5 on every background above, in
+	   both themes: what WCAG AA asks of small text. */
 	--dash-text: #111827; /* gray-900 */
-	--dash-text-secondary: #6b7280; /* gray-500 */
-	--dash-text-muted: #9ca3af; /* gray-400 */
+	--dash-text-secondary: #4b5563; /* gray-600 */
+	--dash-text-muted: #636b78; /* between gray-500 and gray-600 */
 
 	/* Semantic */
 	--dash-error: #dc2626; /* red-600 */
@@ -64,8 +65,8 @@
 	--dash-border-input: #4b5563; /* gray-600 */
 
 	--dash-text: #f9fafb; /* gray-50 */
-	--dash-text-secondary: #9ca3af; /* gray-400 */
-	--dash-text-muted: #6b7280; /* gray-500 */
+	--dash-text-secondary: #d1d5db; /* gray-300 */
+	--dash-text-muted: #a9b0bb; /* between gray-400 and gray-300 */
 
 	--dash-error: #f87171; /* red-400 */
 	--dash-error-light: #450a0a; /* red-950 */
