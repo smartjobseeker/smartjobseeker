@@ -70,6 +70,15 @@ it.each([
 	expect(mocks.open).not.toHaveBeenCalled();
 });
 
+it('takes a page with a very long address as the page of its profile', async () => {
+	const page = `/p/alex-morgan/portfolio/work/role-1-${'a'.repeat(300)}`;
+	const url = new URL(`https://jobs.example/report?page=${page}`);
+	const event = { url, setHeaders: vi.fn() } as unknown as Parameters<typeof load>[0];
+	expect(await load(event)).toEqual({ reportedPage: '/p/alex-morgan' });
+	await send({ ...good, page });
+	expect(mocks.open.mock.calls[0][0].path).toBe('/p/alex-morgan');
+});
+
 it('refuses one without a reason, and too many', async () => {
 	expect(await send({ ...good, reason: ' no ' })).toMatchObject({ status: 400 });
 	mocks.sender.mockResolvedValue(false);

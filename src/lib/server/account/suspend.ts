@@ -39,7 +39,7 @@ export async function suspendAccount(userId: string, reason: string): Promise<bo
 export async function unsuspendAccount(userId: string): Promise<boolean> {
 	const res = await db
 		.update(users)
-		.set({ suspended_at: null, suspended_reason: null })
+		.set({ suspended_at: null, suspended_reason: null, updatedAt: new Date() })
 		.where(and(eq(users.id, userId), isNotNull(users.suspended_at)));
 	const lifted = (res.rowCount ?? 0) > 0;
 	if (lifted) console.log(`[account-suspend] user ${userId} unsuspended`);

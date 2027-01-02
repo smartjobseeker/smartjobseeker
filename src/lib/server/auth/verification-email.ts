@@ -14,6 +14,7 @@
  * "Verify your email address" mail, which never says what is being changed.
  */
 import { button, escapeHtml, mailHtml } from '#lib/server/email/layout.ts';
+import { unconfirmedAccountDays } from '#lib/server/auth/registration.ts';
 import type { EmailType } from '#lib/server/email/index.ts';
 
 export interface VerificationMail {
@@ -51,6 +52,7 @@ export function verificationMail(
 		};
 	}
 
+	const days = unconfirmedAccountDays();
 	return {
 		to: user.email,
 		subject: 'Verify your email address',
@@ -58,7 +60,7 @@ export function verificationMail(
 			title: 'Verify your email address',
 			body: `<p>Open the link and sign in with the password you chose: that confirms this address is yours. The link works for 1 hour; after that, signing in sends you a new one.</p>
         ${button(url, 'Verify email address')}
-        <p>If you didn't ask for this, you can ignore this email.</p>`
+        <p>If you didn't ask for this, you can ignore this email.${days > 0 ? ` An account that isn't confirmed is removed after ${days} days.` : ''}</p>`
 		}),
 		type: 'verification',
 		userId: user.id

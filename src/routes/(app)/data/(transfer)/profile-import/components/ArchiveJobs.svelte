@@ -15,9 +15,17 @@
 	let leaveOut = $state(false);
 
 	const matchCredits = $derived<number | null>(page.data.matchCredits ?? null);
-	const available = $derived<number | null>(page.data.creditBalance?.available ?? null);
+	const balance = $derived(page.data.creditBalance);
+	// What the plan and bought credits hold. One day may take less of it.
+	const planLeft = $derived(
+		balance ? Math.max(0, balance.allowance - balance.used) + balance.extra : null
+	);
+	const perDay = $derived<number>(balance?.dailyLimit ?? 0);
+	const leftToday = $derived(
+		balance && perDay > 0 ? Math.max(0, perDay - balance.usedToday) : Number.POSITIVE_INFINITY
+	);
 	// Nothing is available then, whatever the plan has left.
-	const paused = $derived<boolean>(page.data.creditBalance?.freePlanPause ?? false);
+	const paused = $derived<boolean>(balance?.freePlanPause ?? false);
 
 	const plural = (n: number, word: string) =>
 		`${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -25,7 +33,8 @@
 	const total = $derived(counts.applied + counts.other);
 	const matched = $derived(counts.applied + (leaveOut ? 0 : counts.other));
 	const cost = $derived(matchCredits == null ? null : matched * matchCredits);
-	const overBalance = $derived(cost != null && available != null && cost > available);
+	const overBalance = $derived(cost != null && planLeft != null && cost > planLeft);
+	const overDay = $derived(cost != null && cost > leftToday);
 </script>
 
 {#if total > 0}
@@ -56,9 +65,9 @@
 			{#if cost == null}
 				{plural(matched, 'job')} will be matched against this profile.
 			{:else}
-				Matching {plural(matched, 'job')} uses up to about {cost.toLocaleString('en-US')} credits{available !=
+				Matching {plural(matched, 'job')} uses up to about {cost.toLocaleString('en-US')} credits{planLeft !=
 					null && !paused
-					? `. You have ${available.toLocaleString('en-US')}`
+					? `. You have ${planLeft.toLocaleString('en-US')}`
 					: ''}.
 				{#if paused}
 					The free plan has used its AI for today, over all accounts together, so matching starts at
@@ -66,6 +75,9 @@
 				{:else if overBalance}
 					Matching stops when they run out, and the rest wait until your plan renews or you add
 					credits.
+				{:else if overDay}
+					Your plan uses at most {perDay.toLocaleString('en-US')} a day, so matching goes on after 00:00
+					UTC until they are done.
 				{/if}
 			{/if}
 		</p>

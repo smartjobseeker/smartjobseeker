@@ -50,6 +50,7 @@ vi.mock('#lib/server/db/schema.ts', () => {
 		'account_deletions',
 		'api_keys',
 		'billing_customers',
+		'contacts',
 		'credential_shares',
 		'credit_purchases',
 		'demo_links',
@@ -225,6 +226,7 @@ beforeEach(() => {
 	usersRow = {
 		id: 'u1',
 		email: 'alex.morgan@example.com',
+		emailVerified: true,
 		deletion_requested_at: new Date('2026-07-01T00:00:00Z')
 	};
 	ownedProfiles = [{ id: 11 }, { id: 12 }];

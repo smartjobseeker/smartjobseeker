@@ -24,6 +24,9 @@ export function confirmedURL(wanted?: string | null): string {
 	return `/login${wanted ? `?redirect=${encodeURIComponent(wanted)}` : ''}`;
 }
 
+/** Our code for a day on which no further links can be sent (server/auth/signup-room.ts). */
+export const LINKS_FULL = 'LINKS_FULL';
+
 /**
  * better-auth's code for a sign-in that is refused. An address that is still to be
  * confirmed gets the same one, so that nobody can read from it whether an address

@@ -24,6 +24,8 @@ import {
 	pruneMatchHistory
 } from '#lib/server/match-history/retention.ts';
 import { DELETION_GRACE_DAYS, reapDeletedAccounts } from '#lib/server/account/delete.ts';
+import { removeUnconfirmedAccounts } from '#lib/server/account/unconfirmed.ts';
+import { unconfirmedAccountDays } from '#lib/server/auth/registration.ts';
 import {
 	DEFAULT_RETENTION_DAYS as DEFAULT_JOB_RETENTION_DAYS,
 	pruneExpiredJobs
@@ -226,6 +228,38 @@ export async function startAccountReap(rt: WorkerRuntime): Promise<void> {
 		intervalMs: 24 * 60 * 60 * 1000,
 		runAtStart: true,
 		run
+	});
+}
+
+/** Accounts whose address was never confirmed (`account/unconfirmed.ts`), daily. */
+export async function startUnconfirmedAccountPrune(rt: WorkerRuntime): Promise<void> {
+	const days = unconfirmedAccountDays();
+	if (days <= 0) {
+		console.log('🧹 [Accounts] Unconfirmed ones are kept (SJS_UNCONFIRMED_ACCOUNT_DAYS=0)');
+		return;
+	}
+	await rt.periodicJobs.start({
+		name: 'Unconfirmed account prune',
+		intervalMs: 24 * 60 * 60 * 1000,
+		runAtStart: true,
+		run: async (failed) => {
+			try {
+				const r = await removeUnconfirmedAccounts({ days });
+				if (r.due > 0) {
+					console.log(
+						`🧹 [Accounts] Removed ${r.erased}/${r.due} account(s) not confirmed within ${days} days`
+					);
+				}
+				if (r.failed.length > 0) {
+					failed(
+						new Error(`${r.failed.length} of ${r.due} account(s) not removed: ${r.failed[0].error}`)
+					);
+				}
+			} catch (e) {
+				console.error('🧹 [Accounts] Removing unconfirmed accounts failed:', e);
+				failed(e);
+			}
+		}
 	});
 }
 
@@ -691,6 +725,7 @@ export async function startHousekeeping(rt: WorkerRuntime): Promise<void> {
 	await startDemoCleanup(rt);
 	await startAiChatPrune(rt);
 	await startAccountReap(rt);
+	await startUnconfirmedAccountPrune(rt);
 	await startScraperLogPrune(rt);
 	await startEmailPrune(rt);
 	await startSupportPrune(rt);

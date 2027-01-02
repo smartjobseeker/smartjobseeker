@@ -54,8 +54,7 @@ const GIVE_UP_AFTER = 5;
 const KEEP_REMOVED = 20;
 
 async function pending(scope: AvoidWorkScope): Promise<PendingRow[]> {
-	const { accounts: over, together } = await usedUpToday();
-	if (together) return [];
+	const over = await usedUpToday();
 	const which: SQL =
 		'matchIds' in scope
 			? sql`jm.id IN (${sqlJoin(scope.matchIds)})`

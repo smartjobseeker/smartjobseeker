@@ -11,6 +11,11 @@ it.each([
 	'log-in',
 	'help-desk',
 	'your-account',
+	'my-account',
+	'tech-support',
+	'user-login',
+	'secure-login-portal',
+	'member-billing',
 	'smart-job-seeker',
 	'smartjobseeker-careers',
 	'12345'
@@ -25,6 +30,8 @@ it.each([
 	'sam-help',
 	'in-young',
 	'max-sign',
+	'my-nguyen',
+	'alex-web',
 	'up'
 ])('allows %s', (slug) => {
 	expect(slugRefusal(slug)).toBeNull();

@@ -138,7 +138,8 @@ export const account_deletions = pgTable(
 		completed_at: timestamp({ precision: 6, withTimezone: true, mode: 'date' })
 			.defaultNow()
 			.notNull(),
-		// `user` = they asked; `admin` = staff erased it on their behalf.
+		// `user` = they asked; `admin` = staff erased it on their behalf;
+		// `unconfirmed` = its address was never confirmed (account/unconfirmed.ts).
 		requested_by: varchar({ length: 16 }).default('user').notNull(),
 		profiles_deleted: integer().default(0).notNull(),
 		files_deleted: integer().default(0).notNull(),
