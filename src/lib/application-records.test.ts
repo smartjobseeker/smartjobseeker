@@ -9,6 +9,7 @@ import {
 	latestToday,
 	localToday,
 	LONG_ENTRY_CHARS,
+	postedToday,
 	recordTypes,
 	recordTypeValues,
 	summaryIsWorthWriting,
@@ -117,5 +118,16 @@ describe('today, where the reader is ahead of UTC', () => {
 
 	it('is no later than the last day it is today anywhere', () => {
 		expect(latestToday()).toBe('2026-12-31');
+	});
+
+	it('is the day their browser sends, as long as it is today somewhere', () => {
+		expect(postedToday('2026-12-31')).toBe('2026-12-31');
+		expect(postedToday('2026-12-30')).toBe('2026-12-30');
+		for (const wrong of ['2026-12-29', '2027-01-01', '', 'today', null]) {
+			expect(postedToday(wrong), String(wrong)).toBe('2026-12-30');
+		}
+		// Behind UTC it can still be the day before.
+		vi.setSystemTime(new Date('2026-12-30T06:00:00Z'));
+		expect(postedToday('2026-12-29')).toBe('2026-12-29');
 	});
 });

@@ -13,6 +13,7 @@
  */
 
 import { APIError } from 'better-auth/api';
+import { LINKS_FULL } from '#lib/confirm-address.ts';
 import { sendOpsNotice } from '#lib/server/ops/notify.ts';
 import {
 	confirmResendsRateLimiter,
@@ -55,7 +56,31 @@ export async function sendWithinResends(send: Send): Promise<void> {
 	await sendWithin(confirmResendsRateLimiter, 'confirmation link sent again', send);
 }
 
-/** The same for password resets. Anyone can ask for one for any address. */
+/**
+ * Refuse a request for another link while the day has no room for one. Asked
+ * before the address is looked at, so that it says nothing about the address:
+ * the mail itself goes out after the answer, which would say that one was sent.
+ */
+export async function requireResendRoom(): Promise<void> {
+	if (await confirmResendsRateLimiter.hasRoom(EVERYONE)) return;
+	await tell('links');
+	throw new APIError('SERVICE_UNAVAILABLE', {
+		code: LINKS_FULL,
+		message: 'No more confirmation links can be sent at the moment.'
+	});
+}
+
+/** The same for password resets. The page shows what it says. */
+export async function requireResetRoom(): Promise<void> {
+	if (await resetMailsRateLimiter.hasRoom(EVERYONE)) return;
+	await tell('resets');
+	throw new APIError('SERVICE_UNAVAILABLE', {
+		message:
+			"We can't send a reset link right now, because so many were asked for today. Please try again in a few hours."
+	});
+}
+
+/** `sendWithinResends` for password resets. Anyone can ask for one for any address. */
 export async function sendWithinResets(send: Send): Promise<void> {
 	const sent = await sendWithin(resetMailsRateLimiter, 'password reset sent', send);
 	if (!sent) await tell('resets');
@@ -77,7 +102,7 @@ async function sendWithin(
 }
 
 /** Once a day for each of them. Never in the way of the request itself. */
-async function tell(state: 'halfway' | 'full' | 'resets'): Promise<void> {
+async function tell(state: 'halfway' | 'full' | 'links' | 'resets'): Promise<void> {
 	if (!(await signupNoticeRateLimiter.consumeKey(state))) return;
 	const notice = {
 		full: {
@@ -87,6 +112,10 @@ async function tell(state: 'halfway' | 'full' | 'resets'): Promise<void> {
 		halfway: {
 			subject: 'Many sign-ups today',
 			body: `More than half of the number for a day (${SIGNUPS_PER_DAY}, SJS_SIGNUPS_PER_DAY) is used. Past it, new sign-ups are refused.`
+		},
+		links: {
+			subject: 'Confirmation links are full for today',
+			body: `The number for a day (${SIGNUPS_PER_DAY}, SJS_SIGNUPS_PER_DAY) is used up, so nobody gets a new link until there is room again. It grows back over the day. Whoever signs up still gets the first one. Admin → Email shows whom they went to.`
 		},
 		resets: {
 			subject: 'Password resets are full for today',

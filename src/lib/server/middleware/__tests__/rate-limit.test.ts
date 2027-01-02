@@ -53,6 +53,13 @@ describe('aiRateLimiter', () => {
 		expect(aiRateLimiter.tryConsumeKey('user-1')).toBe(false);
 	});
 
+	it('says whether there is room without taking any', async () => {
+		for (let i = 0; i < 14; i++) aiRateLimiter.tryConsumeKey('user-1');
+		for (let i = 0; i < 3; i++) expect(await aiRateLimiter.hasRoom('user-1')).toBe(true);
+		expect(aiRateLimiter.tryConsumeKey('user-1')).toBe(true);
+		expect(await aiRateLimiter.hasRoom('user-1')).toBe(false);
+	});
+
 	it('never refills past the burst ceiling', () => {
 		aiRateLimiter.tryConsumeKey('user-1');
 		vi.advanceTimersByTime(60 * 60 * 1000);

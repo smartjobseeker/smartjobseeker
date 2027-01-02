@@ -1,6 +1,6 @@
 /** Signing in with an unconfirmed address gets a link that works, or the truth about why not. */
 import { describe, expect, it, vi } from 'vitest';
-import { confirmedURL, sendNewConfirmLink } from './confirm-address.ts';
+import { confirmedURL, LINKS_FULL, sendNewConfirmLink } from './confirm-address.ts';
 
 const email = 'alex.morgan@example.com';
 
@@ -31,6 +31,13 @@ describe('sendNewConfirmLink', () => {
 		expect(result.sent).toBe(false);
 		expect(result.message).toContain('in a minute');
 		expect(result.message).not.toContain('sent a new link');
+	});
+
+	it('says that no links are left today, and not to try in a minute', async () => {
+		const error = { status: 503, code: LINKS_FULL };
+		const result = await sendNewConfirmLink(async () => ({ error }), email);
+		expect(result.sent).toBe(false);
+		expect(result.message).toContain('in a few hours');
 	});
 
 	it('does not claim a mail that could not be sent', async () => {

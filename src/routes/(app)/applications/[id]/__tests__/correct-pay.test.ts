@@ -73,6 +73,16 @@ describe('correctPay', () => {
 		expect(m.set).toHaveBeenCalledWith({ offer_terms: { ...terms, base: 4500 } });
 	});
 
+	it('takes a fixed price, and says so in the note', async () => {
+		await correct({ amount: '6000', currency: 'EUR', period: 'project' });
+		expect(m.addNoteEntry.mock.calls[0][2]).toContain(
+			'agreed for this job is a fixed price of 6000 EUR.'
+		);
+		expect(m.set).toHaveBeenCalledWith({
+			offer_terms: { ...terms, base: 6000, period: 'project' }
+		});
+	});
+
 	it('keeps what reading the note changed in the other terms', async () => {
 		m.findFirst
 			.mockResolvedValueOnce({ id: 16, status: 'negotiating', offer_terms: null })

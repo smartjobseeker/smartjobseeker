@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type ActionResult } from '$app/forms';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
 	import { faCircleNotch } from '@fortawesome/free-solid-svg-icons';
 	import { variantPreview, type WordingState } from '#lib/field-variants.ts';
 	import type { DocType } from '#lib/utils/profile-doc-url.ts';
+	import { applyInPlace } from '../../../components/form-answer';
 
 	/**
 	 * A text of this job's document being rewritten where it stands: the title,
@@ -167,23 +168,15 @@
 		saving = true;
 		error = '';
 		copy.setAttribute('contenteditable', 'false');
-		return async ({
-			result,
-			update
-		}: {
-			result: { type: string; data?: Record<string, unknown> };
-			update: (opts?: { reset?: boolean }) => Promise<void>;
-		}) => {
-			if (result.type === 'success') {
-				await update({ reset: false });
+		return async ({ result }: { result: ActionResult }) => {
+			error = await applyInPlace(result);
+			if (!error) {
 				onclose();
 				return;
 			}
 			// What was typed stays, to try again with.
 			saving = false;
 			copy.setAttribute('contenteditable', 'true');
-			error =
-				typeof result.data?.error === 'string' ? result.data.error : "That didn't save. Try again.";
 			await tick();
 			arrange();
 		};

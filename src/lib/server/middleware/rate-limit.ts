@@ -99,6 +99,13 @@ class RateLimiter {
 		await this.consumeKey(key, -1);
 	}
 
+	/** Whether there is a token for this key, without taking it. */
+	async hasRoom(key: string): Promise<boolean> {
+		if (!(await this.consumeKey(key))) return false;
+		await this.giveBack(key);
+		return true;
+	}
+
 	/**
 	 * Try to consume a token from the in-memory bucket
 	 */
@@ -435,6 +442,27 @@ export const emailChangeRateLimiter = new RateLimiter({
 });
 
 /**
+ * And the changes whose password was right, keyed on the account: each is two
+ * mails, one of them to an address nobody has confirmed (SEC-110). Five at once,
+ * then five a day.
+ */
+export const emailChangeDayRateLimiter = new RateLimiter({
+	name: 'email_change_day',
+	maxTokens: 5,
+	refillRate: 5 / 86400
+});
+
+/**
+ * Turning two-step sign-in on or off, keyed on the account: each is a mail, and
+ * that one is never left out (SEC-110). Ten at once, then ten a day.
+ */
+export const secondFactorChangeRateLimiter = new RateLimiter({
+	name: 'second_factor_change',
+	maxTokens: 10,
+	refillRate: 10 / 86400
+});
+
+/**
  * Requests of a signed-in person that take their password (a new password,
  * two-step sign-in), keyed on the account: each is a guess at it. Ten at once,
  * then one every six minutes.
@@ -536,6 +564,13 @@ export const confirmResendsRateLimiter = new RateLimiter({
 export const RESETS_PER_DAY = Math.max(20, SIGNUPS_PER_DAY);
 export const resetMailsRateLimiter = new RateLimiter({
 	name: 'reset_mails',
+	maxTokens: RESETS_PER_DAY,
+	refillRate: RESETS_PER_DAY / 86400
+});
+
+/** Changes of address for the whole service, as many as resets. */
+export const emailChangesRateLimiter = new RateLimiter({
+	name: 'email_changes',
 	maxTokens: RESETS_PER_DAY,
 	refillRate: RESETS_PER_DAY / 86400
 });

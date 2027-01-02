@@ -67,7 +67,10 @@ export const summarizeApplicationSchema = z.object({
 			bonus: z.union([z.string(), z.number()]).nullable(),
 			equity: z.union([z.string(), z.number()]).nullable(),
 			currency: z.string().nullable().describe('ISO code, e.g. EUR.'),
-			period: z.string().nullable().describe('year, month, day or hour.'),
+			period: z
+				.string()
+				.nullable()
+				.describe('year, month, week, day or hour; project for a fixed price.'),
 			start_date: z.string().nullable().describe('YYYY-MM-DD or null.'),
 			respond_by: z.string().nullable().describe('YYYY-MM-DD or null.'),
 			notes: z.union([z.string(), z.number()]).nullable()

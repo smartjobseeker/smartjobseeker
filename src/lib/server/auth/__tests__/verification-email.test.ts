@@ -19,6 +19,7 @@ describe('verificationMail', () => {
 			type: 'verification',
 			userId: 'u1'
 		});
+		expect(mail.html).toContain('removed after 14 days');
 	});
 
 	it('names the new address when it differs from the stored one', () => {

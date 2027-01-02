@@ -304,8 +304,23 @@ describe('we-work-remotely', () => {
 		// The flag list: 74 countries, United Kingdom as GB.
 		expect(postings[1].countryCodes).toHaveLength(74);
 		expect(postings[1].countryCodes).toEqual(expect.arrayContaining(['NL', 'GB', 'US']));
+		expect(postings[1].locationText).toBe('Anywhere in the World');
 		expect(postings[2].locationText).toBe('USA Only');
 		expect(postings[2].countryCodes).toEqual(['US']);
+	});
+
+	it('takes the flags for the place of a job "anywhere in the world"', () => {
+		const text = (region: string, country: string) =>
+			parseWeWorkRemotely(
+				`<rss><channel><item><title>Acme Corp: Engineer</title>
+				<link>https://weworkremotely.com/remote-jobs/acme-corp-engineer</link>
+				<region>${region}</region><country>${country}</country></item></channel></rss>`
+			)[0].locationText;
+		expect(text('Anywhere in the World', '🇮🇪 Ireland')).toBe('Ireland');
+		expect(text('Anywhere in the World', '🇬🇧 Northern Ireland, 🇺🇸 USA')).toBe(
+			'United Kingdom, United States'
+		);
+		expect(text('Europe Only', '🇮🇪 Ireland')).toBe('Europe Only');
 	});
 
 	it('reads a flag as its ISO code', () => {

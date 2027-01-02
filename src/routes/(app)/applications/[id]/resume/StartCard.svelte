@@ -5,6 +5,7 @@
 	 * below ask for.
 	 */
 	import Card from '../../../components/Card.svelte';
+	import AnonymousSwitch from './AnonymousSwitch.svelte';
 	import DocTypeSwitch from './DocTypeSwitch.svelte';
 	import type { TailorBase } from './tailor-base.svelte.ts';
 	import type { DocumentChoice } from './document-choice.svelte.ts';
@@ -70,4 +71,8 @@
 			<UseGeneral {app} {choice} {versions} {defaultBase} disabled={run.working} />
 		</div>
 	{/if}
+	<!-- Here too: the version tailored next is made with or without their name. -->
+	<div class="mt-4 border-t border-[var(--dash-border)] pt-4">
+		<AnonymousSwitch anonymous={!!app.anonymous} />
+	</div>
 </Card>

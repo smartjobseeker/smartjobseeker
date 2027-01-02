@@ -32,6 +32,12 @@
 	const { recorded, recordedLabel, docLabel, recordedHasPdf, makingPdf, cvSaved, handleMakePdf } =
 		$derived(choice);
 
+	/** Why the PDF could not be made, until something else is saved. */
+	let problem = $derived.by(() => {
+		void app;
+		return '';
+	});
+
 	/** A tailored version nothing records yet is still the one shown. */
 	let onTailored = $derived(!!tailored && (choice.choseTailored || !recorded));
 	let name = $derived(
@@ -91,7 +97,11 @@
 				</a>
 			{:else}
 				<!-- The PDF link would 404: nothing renders one on demand. -->
-				<form method="POST" action="?/generatePdfs" use:enhance={handleMakePdf}>
+				<form
+					method="POST"
+					action="?/generatePdfs"
+					use:enhance={() => handleMakePdf((text) => (problem = text))}
+				>
 					<button
 						type="submit"
 						disabled={makingPdf}
@@ -110,3 +120,6 @@
 		</div>
 	{/if}
 </div>
+{#if problem}
+	<p role="alert" class="mt-2 text-xs text-[var(--dash-error)]">{problem}</p>
+{/if}

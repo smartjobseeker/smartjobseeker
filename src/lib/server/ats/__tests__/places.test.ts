@@ -109,6 +109,8 @@ describe('locationPlaces', () => {
 	it('says when a job is open anywhere, but not when it is anywhere in a list', () => {
 		expect(locationPlaces('Remote, Global').anywhere).toBe(true);
 		expect(locationPlaces('Worldwide').anywhere).toBe(true);
+		expect(locationPlaces('Anywhere in the World').anywhere).toBe(true);
+		expect(locationPlaces('Anywhere in the United States').anywhere).toBe(false);
 		const list = locationPlaces('Anywhere in France, Belgium, Spain');
 		expect(list.anywhere).toBe(false);
 		expect(list.countries).toEqual(['FR', 'BE', 'ES']);

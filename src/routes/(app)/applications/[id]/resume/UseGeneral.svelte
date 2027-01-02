@@ -58,7 +58,7 @@
 	let open = $state(false);
 	/** The one being switched to, which can take the seconds its PDF does. */
 	let picked = $state<string | null>(null);
-	let error = $state('');
+	let problem = $state('');
 
 	function close() {
 		if (picked === null) open = false;
@@ -75,7 +75,7 @@
 			{disabled}
 			aria-expanded={open}
 			onclick={() => {
-				error = '';
+				problem = '';
 				if (open) close();
 				else open = true;
 			}}
@@ -92,16 +92,11 @@
 				use:keepInView
 				use:enhance={({ formData }) => {
 					picked = String(formData.get('version_slug') ?? '');
-					error = '';
-					const saved = choice.handleCvSubmit();
+					const saved = choice.handleCvSubmit((text) => (problem = text));
 					return async (event) => {
 						await saved(event);
 						picked = null;
-						if (event.result.type === 'success') open = false;
-						else {
-							const said = event.result.type === 'failure' ? event.result.data?.error : null;
-							error = typeof said === 'string' ? said : "That didn't save. Try again.";
-						}
+						if (!problem) open = false;
 					};
 				}}
 				class="absolute top-full left-0 z-40 mt-1 w-64 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-card)] p-1 text-left shadow-lg"
@@ -125,8 +120,8 @@
 						</button>
 					{/each}
 				</div>
-				{#if error}
-					<p role="alert" class="px-2 py-1 text-xs text-[var(--dash-error)]">{error}</p>
+				{#if problem}
+					<p role="alert" class="px-2 py-1 text-xs text-[var(--dash-error)]">{problem}</p>
 				{/if}
 			</form>
 		{/if}

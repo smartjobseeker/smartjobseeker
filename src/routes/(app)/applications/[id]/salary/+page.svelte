@@ -21,9 +21,9 @@
 	import {
 		formatCurrency,
 		normalizeSalaryPeriod,
+		perPeriod,
 		projectToHourly,
-		compareSalary,
-		type SalaryPeriod
+		compareSalary
 	} from '#lib/salary/conversion.ts';
 	import {
 		askPer,
@@ -56,20 +56,6 @@
 	let editAmount = $state('');
 	let editCurrency = $state('EUR');
 	let editPeriod = $state('month');
-
-	const perLabel: Record<SalaryPeriod, string> = {
-		hour: '/ hour',
-		day: '/ day',
-		week: '/ week',
-		month: '/ month',
-		year: '/ year',
-		project: 'fixed price'
-	};
-	/** "/ month", or what was written when it is no period the app knows. */
-	const per = (raw: string | null | undefined) => {
-		const period = normalizeSalaryPeriod(raw);
-		return period ? perLabel[period] : raw ? `/ ${raw}` : '';
-	};
 
 	/** The job's types as canonical values (`contract`, `full_time`, ...). */
 	const jobTypes = $derived(canonicalJobTypes(job?.job_types));
@@ -245,8 +231,9 @@
 		{#if gap.amount === 0}
 			{@render detail('Your ask', 'good', faEquals)}
 		{:else}
+			{@const apart = formatCurrency(Math.abs(gap.amount), gap.currency)}
 			{@render detail(
-				`${formatCurrency(Math.abs(gap.amount), gap.currency)} ${per(gap.period)} ${gap.amount < 0 ? 'below' : 'above'} your ask`,
+				`${gap.period === 'project' ? apart : `${apart} ${perPeriod(gap.period)}`} ${gap.amount < 0 ? 'below' : 'above'} your ask`,
 				accepted ? 'plain' : gap.amount < 0 ? 'bad' : 'good',
 				gap.amount < 0 ? faArrowDown : faArrowUp
 			)}
@@ -278,7 +265,7 @@
 {#snippet askBelow(ask: ApplicationAsk)}
 	{#if ask.also}
 		{@render detail(
-			`${formatCurrency(ask.also.amount, ask.also.currency)} ${per(ask.also.period)}${
+			`${formatCurrency(ask.also.amount, ask.also.currency)} ${perPeriod(ask.also.period)}${
 				ask.also.period === 'year'
 					? alsoNote.year
 					: ask.also.period === 'month'
@@ -388,7 +375,7 @@
 									onclose={() => (editingPay = false)}
 								/>
 							{:else if offer}
-								{@render amountLine(offerAmount ?? '', per(offer.period), true)}
+								{@render amountLine(offerAmount ?? '', perPeriod(offer.period), true)}
 								<div class="mt-2 space-y-1">
 									{@render offerBelow()}
 								</div>
@@ -403,7 +390,7 @@
 					{#if jobHasSalary}
 						<div class={offer || canHaveOffer ? 'border-t border-[var(--dash-border)] pt-4' : ''}>
 							<p class="mb-1 text-sm text-[var(--dash-text-muted)]">Job posting</p>
-							{@render amountLine(jobRange, per(job?.salary_period), !offer && !canHaveOffer)}
+							{@render amountLine(jobRange, perPeriod(job?.salary_period), !offer && !canHaveOffer)}
 							<div class="mt-1 space-y-1 empty:hidden">
 								{@render jobBelow()}
 							</div>
@@ -422,7 +409,11 @@
 					{@render kindSwitch()}
 				{/if}
 				{#if ask}
-					{@render amountLine(formatCurrency(ask.amount, ask.currency), per(ask.period), true)}
+					{@render amountLine(
+						formatCurrency(ask.amount, ask.currency),
+						perPeriod(ask.period),
+						true
+					)}
 					<div class="mt-2 space-y-1">{@render askBelow(ask)}</div>
 				{:else}
 					<div class="flex flex-wrap gap-2">

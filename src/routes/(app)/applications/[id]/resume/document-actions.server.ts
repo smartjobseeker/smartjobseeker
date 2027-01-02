@@ -11,6 +11,7 @@ import { getLatestExport } from '#lib/server/profile/export-files.ts';
 import { generateVersionPdfs } from '#lib/server/profile/generate-version-pdfs.ts';
 import { holdVersions, isAnonymousVersion } from '#lib/server/profile/anonymity.ts';
 import { printAgain } from '#lib/server/profile/print-again.ts';
+import { getResumeTemplate } from '#lib/server/profile/resume-templates.ts';
 import { removeStoredPdfs, storedPdfs } from '#lib/server/profile/stored-version-pdfs.ts';
 import { withAnonymous } from '#lib/resume-anonymity.ts';
 import { readSentAs } from './sent-document.server';
@@ -170,6 +171,12 @@ export const documentActions = {
 			columns: { cv_version_sent: true, cv_template_sent: true, cv_locale_sent: true }
 		});
 		if (!app?.cv_version_sent) return fail(400, { error: 'No version recorded for this job' });
+		// Trying again never helps then.
+		if (app.cv_template_sent && !(await getResumeTemplate(profileId, app.cv_template_sent))) {
+			return fail(400, {
+				error: 'The template of this document was deleted. Save it in another one under Options.'
+			});
+		}
 
 		try {
 			await generateVersionPdfs(

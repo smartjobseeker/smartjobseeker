@@ -22,9 +22,11 @@ const SERVICE_WORDS = new Set(
 
 /** Words that are nobody's on their own, and complete one of the above. */
 const FILLER_WORDS = new Set(
-	'app center centre desk in no of on reply reset secure service services settings sign the up update your'.split(
-		' '
-	)
+	(
+		'app center centre client desk free in member members my new no of on online page portal reply ' +
+		'reset secure service services settings sign site tech technical the up update user users web ' +
+		'website your'
+	).split(' ')
 );
 
 /** Two words that only together are the service's. */

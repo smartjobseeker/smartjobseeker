@@ -23,10 +23,13 @@ export function confirmedURL(wanted?: string | null): string {
 /** better-auth's code for a right password on an address still to be confirmed. */
 export const NOT_CONFIRMED = 'EMAIL_NOT_VERIFIED';
 
+/** Our code for a day on which no further links can be sent (server/auth/signup-room.ts). */
+export const LINKS_FULL = 'LINKS_FULL';
+
 type SendLink = (request: {
 	email: string;
 	callbackURL: string;
-}) => Promise<{ error: { status: number } | null }>;
+}) => Promise<{ error: { status: number; code?: string } | null }>;
 
 /**
  * Send a new link, and say what happened in words. `sent` is false when no
@@ -43,6 +46,12 @@ export async function sendNewConfirmLink(
 		return {
 			sent: true,
 			message: `${notYet} We've sent a new link to ${email}. Open it within an hour and sign in there. Check your spam folder if you don't see it.`
+		};
+	}
+	if (error.code === LINKS_FULL) {
+		return {
+			sent: false,
+			message: `${notYet} We can't send a new link right now, because so many were asked for today. Sign in again in a few hours to get one.`
 		};
 	}
 	return {

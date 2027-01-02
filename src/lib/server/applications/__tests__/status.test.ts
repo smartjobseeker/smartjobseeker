@@ -310,6 +310,18 @@ describe('writeApplicationStatus', () => {
 		expect(markTextsSent).toHaveBeenCalledExactlyOnceWith(APP, TODAY, {});
 	});
 
+	it('fills in the day it is for the applicant, where that is known', async () => {
+		markTextsSent.mockClear();
+		applicationRow = { ...applicationRow, status_step: 'Preparing', application_sent_date: null };
+		const sent = move({ status: 'applying', step: 'Applied', rounds: [] });
+
+		const result = await writeApplicationStatus(APP, PROFILE, sent, { today: '2026-08-03' });
+
+		expect(written()?.application_sent_date).toBe('2026-08-03');
+		expect(result?.appliedDateSet).toBe('2026-08-03');
+		expect(markTextsSent).toHaveBeenCalledWith(APP, '2026-08-03', expect.anything());
+	});
+
 	it('leaves a date the applicant typed alone', async () => {
 		markTextsSent.mockClear();
 		await writeApplicationStatus(APP, PROFILE, move());

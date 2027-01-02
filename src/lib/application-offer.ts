@@ -13,6 +13,8 @@
  * extraction as a firm fact.
  */
 
+import { perPeriod } from '#lib/salary/conversion.ts';
+
 export interface OfferTerms {
 	base: number | null;
 	bonus: string | null;
@@ -59,7 +61,7 @@ export function formatOfferAmount(offer: OfferTerms): string | null {
 		amount = `${amount} ${offer.currency}`;
 	}
 
-	return offer.period ? `${amount} / ${offer.period}` : amount;
+	return `${amount} ${perPeriod(offer.period)}`.trim();
 }
 
 /** How loudly the response deadline should be shown, if at all. */

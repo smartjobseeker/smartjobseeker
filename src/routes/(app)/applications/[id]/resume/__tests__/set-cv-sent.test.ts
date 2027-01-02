@@ -1,12 +1,18 @@
-/** The CV an application records is one this profile has: saving it prints it. */
+/** The CV an application records is one this profile has: saving it prints it, and so does asking. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ version: vi.fn(), print: vi.fn(), saved: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	recorded: vi.fn(),
+	template: vi.fn(),
+	version: vi.fn(),
+	print: vi.fn(),
+	saved: vi.fn()
+}));
 
 vi.mock('#lib/server/db/index.ts', () => ({
 	dbDirect: {
 		query: {
-			applications: { findFirst: async () => ({ id: 5 }) },
+			applications: { findFirst: mocks.recorded },
 			profile_versions: { findFirst: mocks.version }
 		},
 		update: () => ({
@@ -25,6 +31,7 @@ vi.mock('#lib/server/profile/export-files.ts', () => ({ getLatestExport: async (
 vi.mock('#lib/server/profile/generate-version-pdfs.ts', () => ({
 	generateVersionPdfs: mocks.print
 }));
+vi.mock('#lib/server/profile/resume-templates.ts', () => ({ getResumeTemplate: mocks.template }));
 vi.mock('#lib/server/profile/anonymity.ts', () => ({}));
 vi.mock('#lib/server/profile/stored-version-pdfs.ts', () => ({}));
 vi.mock('#lib/server/profile/print-again.ts', () => ({}));
@@ -49,7 +56,17 @@ const clear = () =>
 		params: { id: '5' }
 	} as never);
 
-beforeEach(() => vi.resetAllMocks());
+const makePdf = () =>
+	documentActions.generatePdfs({
+		locals: { user: { id: 'user-1' } },
+		cookies: {},
+		params: { id: '5' }
+	} as never);
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	mocks.recorded.mockResolvedValue({ id: 5 });
+});
 
 describe('setCvSent', () => {
 	it('records and prints a version of this profile', async () => {
@@ -80,5 +97,29 @@ describe('clearCvSent', () => {
 		mocks.version.mockResolvedValue({ id: 7 });
 		expect(await clear()).toMatchObject({ status: 400 });
 		expect(mocks.saved).not.toHaveBeenCalled();
+	});
+});
+
+describe('generatePdfs', () => {
+	const recorded = {
+		cv_version_sent: 'frontend',
+		cv_template_sent: 'citrus',
+		cv_locale_sent: 'nl'
+	};
+
+	it('prints what is recorded', async () => {
+		mocks.recorded.mockResolvedValue(recorded);
+		mocks.template.mockResolvedValue({ slug: 'citrus' });
+		expect(await makePdf()).toEqual({ success: true });
+		expect(mocks.print).toHaveBeenCalledWith(12, 'frontend', 'citrus', 'nl');
+	});
+
+	it('says to pick another template when that one is gone', async () => {
+		mocks.recorded.mockResolvedValue(recorded);
+		expect(await makePdf()).toMatchObject({
+			status: 400,
+			data: { error: expect.stringContaining('another one under Options') }
+		});
+		expect(mocks.print).not.toHaveBeenCalled();
 	});
 });

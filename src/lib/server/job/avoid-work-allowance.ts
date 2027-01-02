@@ -22,13 +22,19 @@ export const DAILY_TOKENS_PER_ACCOUNT = 17_000_000;
  */
 export const DAILY_TOKENS_TOGETHER = 70_000_000;
 
+/**
+ * What an account always has, also on such a day: some 160 jobs, two cents. Without
+ * it five accounts could use up the whole and switch the checks off for everybody.
+ */
+export const DAILY_TOKENS_KEPT = 500_000;
+
 /** One hash a day, a field per account. */
 const dayKey = () => 'avoid-work:tokens:' + new Date().toISOString().slice(0, 10);
 
 const KEY_TTL_SECONDS = 2 * 86400;
 
-/** The accounts that had their share for today, and whether all of them together had. */
-export async function usedUpToday(): Promise<{ accounts: string[]; together: boolean }> {
+/** The accounts that had their share for today. It is a small one once all of them together had theirs. */
+export async function usedUpToday(): Promise<string[]> {
 	const counts = await failOpen('[Avoided work] hgetall', 'holding nobody back', (client) =>
 		client.hgetall(dayKey())
 	);
@@ -36,12 +42,9 @@ export async function usedUpToday(): Promise<{ accounts: string[]; together: boo
 		account,
 		tokens: Number(tokens)
 	}));
-	return {
-		accounts: used
-			.filter(({ tokens }) => tokens >= DAILY_TOKENS_PER_ACCOUNT)
-			.map(({ account }) => account),
-		together: used.reduce((sum, { tokens }) => sum + tokens, 0) >= DAILY_TOKENS_TOGETHER
-	};
+	const together = used.reduce((sum, { tokens }) => sum + tokens, 0);
+	const share = together >= DAILY_TOKENS_TOGETHER ? DAILY_TOKENS_KEPT : DAILY_TOKENS_PER_ACCOUNT;
+	return used.filter(({ tokens }) => tokens >= share).map(({ account }) => account);
 }
 
 /** Count what was used, per account. */

@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	abroadExamples,
-	barePlaceText,
-	locationPart,
-	needsOffice,
-	type JobPlace,
-	type Reach
-} from '../reach';
+import { abroadExamples, locationPart, needsOffice, type JobPlace, type Reach } from '../reach';
 
 /** Lives in Haarlem and wants remote or hybrid work, 75 km around. */
 const reach: Reach = {
@@ -124,17 +117,5 @@ describe('a note about a remote job elsewhere', () => {
 		expect(locationPart(zurich, reach, { lat: 47.37, lon: 8.55, country: 'CH' }).note).toBe(
 			'Remote, but listed for Zürich Metropolitan Area, Switzerland'
 		);
-	});
-});
-
-describe('barePlaceText', () => {
-	it.each([
-		['Zürich Metropolitan Area (Remote)', 'Zürich'],
-		['San Francisco Bay Area', 'San Francisco'],
-		['Greater Boston Area', 'Boston'],
-		['Veldhoven', null],
-		['Remote', null]
-	])('%s is looked up as %s', (text, bare) => {
-		expect(barePlaceText(text)).toBe(bare);
 	});
 });

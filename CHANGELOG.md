@@ -5,6 +5,39 @@ All notable changes to the Smart Job Seeker OSS project will be documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.79.0] - 2027-01-02
+
+30 commits since v0.78.0.
+
+### Added
+
+- Applications offer the anonymous switch before a document is uploaded.
+- Salary offers can be entered as a fixed price.
+
+### Changed
+
+- Free accounts are limited to 200 credits a day, and billing says what that limit means.
+- Applications fill in the day you applied using your own clock, and ask before changing it.
+
+### Fixed
+
+- Sign-in emails for an account's own sign-in are held to a few a day.
+- Accounts keep some job-match checks on a day when the daily limit is reached.
+- Profile addresses such as my-account and tech-support are refused.
+- A report on a page with a very long address is attached to that page's profile.
+- Imported jobs find their town in the address, and a feed job is placed in the state it names.
+- "Anywhere in the world" is read as anywhere.
+- Saving on the Resume tab happens in place, and the app says when a save didn't go through.
+- Device keys for the tunnel must be text, and are checked on every connection.
+- The scraper never takes an apply button for the job itself, and never opens another job in place of the one on the list.
+- The scraper returns to the list without losing a job when a page has moved, and finds the next page by its number.
+- The scraper tries a card's other buttons by their own numbers, skips a "Save" that is only a link to nowhere, and opens each Glassdoor job once.
+- Jobs with "earn" or "report" in their title stay clickable.
+
+### Removed
+
+- Accounts that never confirmed their address are removed.
+
 ## [0.78.0] - 2027-01-01
 
 51 commits since v0.77.2.

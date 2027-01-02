@@ -450,6 +450,14 @@ export const REGION_CODES: ReadonlyMap<string, string[]> = new Map(
 /** Words that open a remote job to everyone: "Remote, Global", "Worldwide". */
 export const ANYWHERE = new Set(['global', 'worldwide', 'world wide', 'anywhere']);
 
+/**
+ * One of them among the words of a text. "Anywhere in France, Belgium, Spain" is those
+ * three, and "Anywhere in the World" is anywhere.
+ */
+const SAYS_ANYWHERE = new RegExp(
+	`(?:^| )(?:${[...ANYWHERE].join('|')})(?= |$)(?! in(?= |$)(?! (?:the )?world(?: |$)))`
+);
+
 /** Country spellings the runtime's names leave out, and the short ones. */
 export const COUNTRY_WORDS: Record<string, string> = {
 	usa: 'US',
@@ -681,14 +689,7 @@ export function locationPlaces(
 	const regions = new Set<string>();
 	let anywhere = false;
 	for (const item of (text ?? '').split(ITEM_SPLIT)) {
-		const words = item.toLowerCase().split(/[^\p{L}]+/u);
-		// "Anywhere in France, Belgium, Spain" is those three, not anywhere.
-		const open = words.some(
-			(w, i) =>
-				(ANYWHERE.has(w) && words[i + 1] !== 'in') ||
-				(ANYWHERE.has(`${w} ${words[i + 1]}`) && words[i + 2] !== 'in')
-		);
-		if (open) anywhere = true;
+		if (SAYS_ANYWHERE.test(item.toLowerCase().replace(/[^\p{L}]+/gu, ' '))) anywhere = true;
 		for (const part of readItem(item, typed)) {
 			for (const c of part.codes) (part.kind === 'region' ? regions : countries).add(c);
 		}

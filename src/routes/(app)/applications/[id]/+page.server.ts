@@ -13,6 +13,7 @@ import {
 } from '#lib/server/applications/status.ts';
 import { parseRounds, sameRounds, type InterviewRound } from '#lib/application-status.ts';
 import { writeApplicationSnooze } from '#lib/server/applications/snooze.ts';
+import { postedToday } from '#lib/application-records.ts';
 import { snoozeError } from '#lib/application-snooze.ts';
 import { addNoteEntry } from '#lib/server/applications/note-entry.ts';
 import { isStaffViewer } from '#lib/server/auth/guards.ts';
@@ -94,7 +95,11 @@ export const actions: Actions = {
 			// The editor is the one caller that may still be correcting the entry
 			// the New Application form made a minute ago, rather than recording a
 			// move — see the option's own note.
-			{ collapseInitialEntry: true, clearAppliedDate: true }
+			{
+				collapseInitialEntry: true,
+				clearAppliedDate: true,
+				today: postedToday(formData.get('today'))
+			}
 		);
 		if (!written) return fail(404, { error: 'Application not found' });
 
@@ -272,10 +277,14 @@ export const actions: Actions = {
 			return fail(400, { error: 'Fill in the amount, the currency and the period' });
 		}
 
+		const pay =
+			period === 'project'
+				? `a fixed price of ${amount} ${currency}`
+				: `${amount} ${currency} gross per ${period}`;
 		await addNoteEntry(
 			existing,
 			profileId,
-			`Correction: the pay ${accepted ? 'agreed' : 'offered'} for this job is ${amount} ${currency} gross per ${period}. This is the offer as it stands and replaces any other amount in the other entries.`,
+			`Correction: the pay ${accepted ? 'agreed' : 'offered'} for this job is ${pay}. This is the offer as it stands and replaces any other amount in the other entries.`,
 			title
 		);
 		// Read again: the note's own pass may have just rewritten the other terms.

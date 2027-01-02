@@ -145,7 +145,7 @@
 		!current && (start.status === 'negotiating' || untrack(() => stepKey) === 'result')
 	);
 	let appliedOnOpen = $state(false);
-	/** Their own today, or the UTC day "Done" filled in when that is ahead of it. */
+	/** Their own today, or the UTC day when that is ahead: the assistant fills in that one. */
 	const lastAppliedDay = $derived([localToday(), today].sort()[1]);
 	let editing = $derived(kindOpen || detailsOpen || stageOpen || appliedOnOpen);
 
@@ -153,6 +153,8 @@
 	// this is where it is put right by whoever minds.
 	const appliedOn = untrack(() => app.application_sent_date ?? null);
 	const showsAppliedOn = untrack(() => stepKey === 'applied' && sent);
+	/** "Not sent yet after all" takes that day along, and "Done" only ever brings back today. */
+	const losesAppliedOn = showsAppliedOn && appliedOn !== null && appliedOn !== localToday();
 	let kindHint = $derived(roundKinds.find((k) => k.value === kind)?.hint);
 
 	// Stopping or pausing it is said on the step it is at.
@@ -162,13 +164,15 @@
 
 	/** Opens every field of this step. */
 	function edit() {
+		asking = null;
 		kindOpen = detailsOpen = isRound;
 		stageOpen = stepKey === 'offer' || stepKey === 'result';
 		appliedOnOpen = showsAppliedOn;
 	}
 
 	let noteOpen = $state(false);
-	let removing = $state(false);
+	/** What waits for a yes, because it can't be taken back. */
+	let asking = $state<'remove' | 'unsend' | null>(null);
 	// Not beside an open note on "Applied": its date is saved without one.
 	let canEdit = $derived(!editing && (stepKey !== 'applied' || (showsAppliedOn && !noteOpen)));
 	// A step with nothing open to edit has nothing to save, only things to say of it.
@@ -284,6 +288,13 @@
 	{/if}
 {/snippet}
 
+<!-- A question in place of the buttons, and what a yes submits. -->
+{#snippet ask(question: string, value: string, yes: string, no: string)}
+	<span class="text-sm text-[var(--dash-text)]">{question}</span>
+	<button type="submit" {value} disabled={saving} class={primaryClass}>{yes}</button>
+	<button type="button" onclick={() => (asking = null)} class={plainClass}>{no}</button>
+{/snippet}
+
 {#snippet quiet(label: string, onclick: () => void)}
 	<button
 		type="button"
@@ -311,6 +322,7 @@
 			formData.set('status', move.status);
 			formData.set('step', move.step ?? '');
 			formData.set('rounds', JSON.stringify(move.rounds));
+			formData.set('today', localToday());
 		}
 		saving = true;
 		return async ({ result: outcome, update }) => {
@@ -346,7 +358,7 @@
 						{/if}
 						{nextLine.text}
 					</p>
-					{#if finish && !editing && !removing}
+					{#if finish && !editing && !asking}
 						{@render act(finish, finishClass)}
 					{/if}
 				</div>
@@ -520,16 +532,25 @@
 	{/if}
 
 	<div class="flex flex-wrap items-center gap-2">
-		{#if removing}
-			<span class="text-sm text-[var(--dash-text)]">Remove this round?</span>
-			<button type="submit" value="remove" disabled={saving} class={primaryClass}>Remove</button>
-			<button type="button" onclick={() => (removing = false)} class={plainClass}>Keep</button>
+		{#if asking === 'remove'}
+			{@render ask('Remove this round?', 'remove', 'Remove', 'Keep')}
+		{:else if asking === 'unsend' && actions.previous}
+			{@render ask(
+				`This also removes the day you applied, ${formatDate(appliedOn, { timezone: 'UTC' })}.`,
+				actions.previous.label,
+				'Not sent yet',
+				'Cancel'
+			)}
 		{:else}
 			{#if !editing}
 				{#each others as action, i (action.label)}
 					{@render act(action, i === 0 && !finish ? primaryClass : plainClass)}
 				{/each}
-				{#if actions.previous}
+				{#if actions.previous && losesAppliedOn}
+					<button type="button" onclick={() => (asking = 'unsend')} class={backClass}>
+						{@render label(actions.previous, true)}
+					</button>
+				{:else if actions.previous}
 					{@render act(actions.previous, backClass, true)}
 				{/if}
 			{/if}
@@ -588,13 +609,13 @@
 					{@render quiet('+ Note', () => (noteOpen = true))}
 				{/if}
 				{#if editing && start.index !== -1 && start.rounds > 1}
-					{@render quiet('Remove round', () => (removing = true))}
+					{@render quiet('Remove round', () => (asking = 'remove'))}
 				{/if}
 			</span>
 		{/if}
 	</div>
 
-	{#if endings.length > 0 && !removing && !(current && editing)}
+	{#if endings.length > 0 && !asking && !(current && editing)}
 		<div class="flex flex-wrap gap-2 border-t border-[var(--dash-border)] pt-3">
 			{#if !snoozed}
 				<button type="button" onclick={onsnooze} class="flex items-center gap-1.5 {plainClass}">

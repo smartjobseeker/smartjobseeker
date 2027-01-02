@@ -90,6 +90,11 @@ export function getRecordTypeLabel(type: string | null): string {
 	return recordTypes.find((t) => t.value === type)?.label || 'Note / update';
 }
 
+/** The day it is now on a clock this many hours ahead of UTC. */
+function dayAt(hours: number): string {
+	return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 /**
  * Today, as the `event_date` column wants it.
  *
@@ -99,7 +104,7 @@ export function getRecordTypeLabel(type: string | null): string {
  * timezone nobody tested.
  */
 export function today(): string {
-	return new Date().toISOString().slice(0, 10);
+	return dayAt(0);
 }
 
 /**
@@ -107,7 +112,16 @@ export function today(): string {
  * against this one, since just after midnight theirs is ahead of `today()`.
  */
 export function latestToday(): string {
-	return new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString().slice(0, 10);
+	return dayAt(14);
+}
+
+/**
+ * Today for whoever saves a form, as their browser sent it (`localToday()`), for a day
+ * the save fills in by itself. `today()` when what it sent is today nowhere: a clock
+ * that is off, or a tab that sent nothing.
+ */
+export function postedToday(posted: unknown): string {
+	return [-12, 0, 14].map(dayAt).find((day) => day === posted) ?? today();
 }
 
 /** Today on the clock of whoever is looking, for a date field in the browser. */

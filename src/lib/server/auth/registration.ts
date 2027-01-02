@@ -38,3 +38,11 @@ export function autoApproveSignups(): boolean {
 	const raw = String(getEnv('SJS_REGISTRATION_APPROVAL', 'manual')).trim().toLowerCase();
 	return raw === 'auto';
 }
+
+const DEFAULT_UNCONFIRMED_DAYS = 14;
+
+/** Days an account is kept without its address confirmed (account/unconfirmed.ts); 0 for always. */
+export function unconfirmedAccountDays(): number {
+	const days = Number(getEnv('SJS_UNCONFIRMED_ACCOUNT_DAYS', String(DEFAULT_UNCONFIRMED_DAYS)));
+	return Number.isInteger(days) && days >= 0 ? days : DEFAULT_UNCONFIRMED_DAYS;
+}
