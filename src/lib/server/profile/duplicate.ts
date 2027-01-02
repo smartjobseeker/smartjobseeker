@@ -15,7 +15,8 @@
  * - The email digest stays off, and nothing is published: both are choices to
  *   make once the copy is its own profile.
  */
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { error } from '@sveltejs/kit';
 import { dbDirect as db } from '#lib/server/db/index.ts';
 import {
 	certificates,
@@ -33,6 +34,11 @@ import {
 	importSettings
 } from '#lib/server/export/index.ts';
 import { getFile } from '#lib/server/files.ts';
+import {
+	withinTextBudget,
+	withinWriteBudget,
+	WRITE_BUDGET_MESSAGE
+} from '#lib/server/middleware/write-budget.ts';
 import {
 	attachCertificateFile,
 	certificateFilesByName,
@@ -72,6 +78,26 @@ function filesToImport({ data, documentFiles, templateAssets, libraryFiles }: Bu
 		templateAssets: new Map(assets.map((asset) => [asset.archivePath, asset.buffer])),
 		storedBytes: [...library, ...assets].reduce((sum, file) => sum + file.buffer.length, 0)
 	};
+}
+
+/** What the stories and cheat sheets take, earlier versions included: they are copied as rows. */
+async function prepKb(profileId: number): Promise<number> {
+	const [row] = await db
+		.select({
+			bytes: sql<string>`(
+				(SELECT coalesce(sum(octet_length(s::text)), 0) FROM project_stories s
+					WHERE s.profile_id = ${profileId})
+				+ (SELECT coalesce(sum(octet_length(v::text)), 0) FROM story_versions v
+					JOIN project_stories s ON s.id = v.story WHERE s.profile_id = ${profileId})
+				+ (SELECT coalesce(sum(octet_length(c::text)), 0) FROM cheat_sheets c
+					WHERE c.profile_id = ${profileId})
+				+ (SELECT coalesce(sum(octet_length(v::text)), 0) FROM cheat_sheet_versions v
+					JOIN cheat_sheets c ON c.id = v.cheat_sheet WHERE c.profile_id = ${profileId})
+			)`
+		})
+		.from(profiles)
+		.where(eq(profiles.id, profileId));
+	return Math.ceil(Number(row?.bytes ?? 0) / 1024);
 }
 
 /** The certificates' own files, which no export carries. Matched by name, as an import does. */
@@ -156,7 +182,8 @@ async function copySettings(sourceId: number, targetId: number, userId: string):
 /**
  * Copy a profile within its own account, all of it or nothing, and return the
  * new one's id. Ownership is the caller's to check. Throws SvelteKit's 403 when
- * the plan has no room for another profile, or for its files.
+ * the plan has no room for another profile, or for its files, and a 429 when
+ * the account has written too much in a short time.
  */
 export function duplicateProfile(sourceId: number, userId: string): Promise<number> {
 	return withinProfileLimit(userId, async () => {
@@ -164,13 +191,22 @@ export function duplicateProfile(sourceId: number, userId: string): Promise<numb
 			includeMedia: true,
 			includeDocuments: true
 		});
+		const archive = filesToImport(built);
+		// The request is a few bytes and what it writes is a whole profile, so the
+		// text counts as an import's does (SEC-107).
+		if (
+			!(await withinTextBudget(userId, built.data, archive.documentTexts)) ||
+			!(await withinWriteBudget(userId, await prepKb(sourceId)))
+		) {
+			error(429, WRITE_BUDGET_MESSAGE);
+		}
 		const { profileId, createdIds } = await importExportData(
 			{
 				...built.data,
 				profile: { ...built.data.profile, name: copyName(built.data.profile.name) }
 			},
 			userId,
-			filesToImport(built)
+			archive
 		);
 		await copyCertificateFiles(sourceId, profileId);
 		await copyBaseVersions(sourceId, profileId);

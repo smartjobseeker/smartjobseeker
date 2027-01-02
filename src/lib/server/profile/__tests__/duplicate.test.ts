@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 	copyStoriesAndCheatSheets: vi.fn(),
 	certificateFilesByName: vi.fn(),
 	attachCertificateFile: vi.fn(),
+	withinTextBudget: vi.fn(async (..._args: unknown[]) => true),
+	withinWriteBudget: vi.fn(async (_userId: string, _kb: number) => true),
 	withinProfileLimit: vi.fn((_userId: string, create: () => Promise<unknown>) => create())
 }));
 
@@ -57,6 +59,11 @@ vi.mock('#lib/server/profile/certificate-file.ts', () => ({
 	certificateFilesByName: mocks.certificateFilesByName,
 	attachCertificateFile: mocks.attachCertificateFile,
 	matchFilesByName: () => ({ assignments: [{ id: 70, fileId: 'pdf-1' }], leftover: [] })
+}));
+vi.mock('#lib/server/middleware/write-budget.ts', () => ({
+	withinTextBudget: mocks.withinTextBudget,
+	withinWriteBudget: mocks.withinWriteBudget,
+	WRITE_BUDGET_MESSAGE: 'Too much'
 }));
 vi.mock('#lib/server/profile/quota.ts', () => ({ withinProfileLimit: mocks.withinProfileLimit }));
 
@@ -134,7 +141,7 @@ describe('duplicateProfile', () => {
 
 	it('stores a certificate file again instead of sharing it', async () => {
 		mocks.certificateFilesByName.mockResolvedValue(new Map([['cka', ['pdf-1']]]));
-		mocks.reads = [[{ id: 70, name: 'CKA' }], [{ name: 'cka.pdf' }]];
+		mocks.reads = [[], [{ id: 70, name: 'CKA' }], [{ name: 'cka.pdf' }]];
 		await duplicateProfile(7, 'u1');
 		expect(mocks.attachCertificateFile).toHaveBeenCalledExactlyOnceWith(42, 70, {
 			filename: 'cka.pdf',
@@ -142,9 +149,30 @@ describe('duplicateProfile', () => {
 		});
 	});
 
+	it('counts its text, documents, stories and cheat sheets against the write budget', async () => {
+		mocks.built.documentFiles = [{ archivePath: 'documents/readme.md', text: '# Readme' }];
+		mocks.reads = [[{ bytes: '5000' }]];
+		await duplicateProfile(7, 'u1');
+		expect(mocks.withinTextBudget).toHaveBeenCalledWith(
+			'u1',
+			mocks.built.data,
+			new Map([['documents/readme.md', '# Readme']])
+		);
+		expect(mocks.withinWriteBudget).toHaveBeenCalledWith('u1', 5);
+	});
+
+	it.each(['withinTextBudget', 'withinWriteBudget'] as const)(
+		'writes nothing when %s has none left',
+		async (budget) => {
+			mocks[budget].mockResolvedValueOnce(false);
+			await expect(duplicateProfile(7, 'u1')).rejects.toMatchObject({ status: 429 });
+			expect(mocks.importExportData).not.toHaveBeenCalled();
+		}
+	);
+
 	it("starts tailoring from the copy's own version of the same slug", async () => {
 		mocks.source = { base_cv_version_id: 3, base_resume_version_id: null };
-		mocks.reads = [[{ id: 3, slug: 'backend' }], [{ id: 30, slug: 'backend' }]];
+		mocks.reads = [[], [{ id: 3, slug: 'backend' }], [{ id: 30, slug: 'backend' }]];
 		await duplicateProfile(7, 'u1');
 		expect(mocks.updated).toContainEqual({
 			table: profiles,
