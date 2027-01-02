@@ -118,7 +118,7 @@ describeDb('the first batch of jobs for a new profile', () => {
 		expect(await start()).toBe('started');
 	});
 
-	it('stops at three a day for one account, whose profile can be made again and again', async () => {
+	it('stops at three for one account, whose profile can be made again and again', async () => {
 		const answers: unknown[] = [];
 		for (let i = 0; i < 4; i++) answers.push(await start());
 		expect(answers).toEqual(['started', 'started', 'started', null]);

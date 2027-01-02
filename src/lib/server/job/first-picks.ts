@@ -30,7 +30,7 @@ const picksOf = (profileId: number) =>
 /**
  * Start the batch. `running` when it was started before and is not done, null
  * when this profile gets none now: it has had jobs found for it already, has not
- * said what it wants, or its account has started too many today.
+ * said what it wants, or its account has started too many lately.
  */
 export async function startFirstPicks(
 	userId: string,

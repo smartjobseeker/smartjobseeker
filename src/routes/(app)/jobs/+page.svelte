@@ -129,7 +129,7 @@
 		return {
 			title: 'No jobs found for you yet',
 			description:
-				'Nothing open fits what you asked for. We look again every day. A broader title, more skills or more places help.',
+				'We look for ones that fit every day. A broader title, more skills or more places help.',
 			action: "Change what I'm looking for"
 		};
 	});

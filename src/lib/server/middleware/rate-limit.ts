@@ -337,13 +337,12 @@ export const slugChangeRateLimiter = new RateLimiter({
 /**
  * First batches of jobs found for a new profile, keyed on the account. Each has
  * up to fifty postings read and scored at the house's expense, and a profile
- * that is deleted and made again would get another. Three at once, then three a
- * day.
+ * that is deleted and made again would get another. Three at once, then one a day.
  */
 export const firstPicksRateLimiter = new RateLimiter({
 	name: 'first_picks',
 	maxTokens: 3,
-	refillRate: 3 / 86400
+	refillRate: 1 / 86400
 });
 
 /**
