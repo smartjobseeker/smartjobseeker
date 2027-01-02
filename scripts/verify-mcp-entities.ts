@@ -80,8 +80,11 @@ async function main() {
 
 	/* --- the scope, against what is already there ------------------------- */
 
-	const inScope = await listProfileJobs(profileId, { limit: 50 });
-	const editableOnly = await listProfileJobs(profileId, { limit: 50, editableOnly: true });
+	const { jobs: inScope } = await listProfileJobs(profileId, { limit: 50 });
+	const { jobs: editableOnly } = await listProfileJobs(profileId, {
+		limit: 50,
+		editableOnly: true
+	});
 	console.log(
 		`profile ${profileId}: ${inScope.length} jobs in scope (page of 50), ` +
 			`${editableOnly.length} of them editable\n`
