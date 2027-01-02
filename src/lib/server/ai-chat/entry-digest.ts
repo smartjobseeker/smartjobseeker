@@ -323,6 +323,18 @@ export function recheckNote(facts: readonly EntryFact[]): string {
 }
 
 /**
+ * Whether a call failed because its answer did not fit the schema, which asking once
+ * more mostly solves. gpt-oss drops a quote among the facts now and then, and the rest
+ * of its answer, the rounds too, ends up as strings and a list inside them: about one
+ * answer in forty, and 5 of 32 for one call, on 2027-01-02. The shared retry leaves
+ * these alone, since a schema a model can't satisfy would be paid for three times
+ * (utils/retry.ts). This one it satisfies nearly always.
+ */
+export function isMalformedAnswer(cause: unknown): boolean {
+	return cause instanceof Error && cause.message.startsWith('Failed to parse JSON response');
+}
+
+/**
  * Digest one entry, if it needs it. Returns the digest the entry now carries,
  * or null when it has none (too short, or the call failed).
  *
@@ -371,13 +383,16 @@ export async function digestEntry(
 			text.length
 		);
 		const read = async (lines: string) => {
-			const result = await createAndGenerateAiChat(
-				profileId,
-				'digest_activity_entry',
-				{ about: lines, content: shownText },
-				undefined,
-				{ traceSession: `application:${record.application_id}` }
-			);
+			const ask = () =>
+				createAndGenerateAiChat(
+					profileId,
+					'digest_activity_entry',
+					{ about: lines, content: shownText },
+					undefined,
+					{ traceSession: `application:${record.application_id}` }
+				);
+			let result = await ask();
+			if (!result.success && isMalformedAnswer(result.cause)) result = await ask();
 			return result.success && result.aiChat?.response
 				? coerceDigest(JSON.parse(result.aiChat.response))
 				: null;

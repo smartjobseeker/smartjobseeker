@@ -76,8 +76,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 /**
  * PATCH /api/profile/[id]/email-digest
  *
- * Update email digest preferences for a profile.
- * Also accepts `timezone` which is saved on the user (shared across profiles).
+ * Update email digest preferences for a profile. The timezone they go by is the
+ * account's, and changes in Account Settings (PATCH /api/account).
  */
 export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 	const user = requireAuth(locals);
@@ -128,16 +128,6 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 			frequencyDays = current?.email_digest_frequency_days ?? 7;
 		}
 		profileUpdate.email_digest_last_sent_at = new Date(Date.now() - frequencyDays * 86400_000);
-	}
-
-	// Timezone is saved on the user, not the profile
-	if (typeof body.timezone === 'string') {
-		try {
-			Intl.DateTimeFormat(undefined, { timeZone: body.timezone });
-		} catch {
-			throw error(400, 'Invalid timezone');
-		}
-		await db.update(users).set({ timezone: body.timezone }).where(eq(users.id, user.id));
 	}
 
 	if (Object.keys(profileUpdate).length > 0) {

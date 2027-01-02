@@ -6,14 +6,14 @@
 	import { page } from '$app/state';
 	import { SvelteDate } from 'svelte/reactivity';
 	import { FontAwesomeIcon } from '@fortawesome/svelte-fontawesome';
-	import { faEnvelope, faRotateLeft } from '@fortawesome/free-solid-svg-icons';
+	import { faEnvelope, faPencil, faRotateLeft } from '@fortawesome/free-solid-svg-icons';
 	import Card from '../../../components/Card.svelte';
 	import ConfirmModal from '../../../profile/components/ConfirmModal.svelte';
 	import ToggleSwitch from '../../../components/ToggleSwitch.svelte';
 	import Spinner from '#lib/components/Spinner.svelte';
 	import { autoSaveField, diffPayload, recordsEqual } from '#lib/components/auto-save.svelte.ts';
 	import AutoSaveIndicator from '#lib/components/AutoSaveIndicator.svelte';
-	import { formatTzLabel, TIMEZONE_OPTIONS, unlistedTimezone } from '#lib/timezone.ts';
+	import { formatTzLabel } from '#lib/timezone.ts';
 	import {
 		buildHourOptions,
 		formatDateShort as fmtDateShort,
@@ -34,6 +34,7 @@
 	let digestFrequency = $state(digest.frequency_days);
 	let digestMinScore = $state(digest.min_score);
 	let digestPreferredHour = $state(digest.preferred_hour);
+	// The account's, only shown here: it changes in Account Settings.
 	let digestTimezone = $state(digest.timezone || '');
 	let digestError = $state('');
 	let sendingNow = $state(false);
@@ -131,7 +132,7 @@
 
 	const HOUR_OPTIONS = $derived(buildHourOptions(timeFormat));
 
-	// Auto-detect timezone from browser if none is saved
+	// With none saved, the browser's, which the app layout saves on the profile.
 	$effect(() => {
 		if (!digestTimezone) {
 			try {
@@ -144,13 +145,12 @@
 	});
 
 	// The whole digest config is one PATCH, so it's one auto-saved field with a
-	// single undo window rather than six racing indicators.
+	// single undo window rather than four racing indicators.
 	type DigestSettings = {
 		enabled: boolean;
 		frequencyDays: number;
 		minScore: number;
 		preferredHour: number;
-		timezone: string;
 	};
 	/** Form state as the API expects it. Both sides of the diff go through here. */
 	function digestBody(v: DigestSettings) {
@@ -158,8 +158,7 @@
 			enabled: v.enabled,
 			frequency_days: v.frequencyDays,
 			min_score: v.minScore,
-			preferred_hour: v.preferredHour,
-			timezone: v.timezone || undefined
+			preferred_hour: v.preferredHour
 		};
 	}
 	const digestField = autoSaveField<DigestSettings>({
@@ -168,8 +167,7 @@
 			enabled: digest.enabled,
 			frequencyDays: digest.frequency_days,
 			minScore: digest.min_score,
-			preferredHour: digest.preferred_hour,
-			timezone: digest.timezone || ''
+			preferredHour: digest.preferred_hour
 		},
 		save: async (v, prev) => {
 			const changed = diffPayload(digestBody(v), digestBody(prev));
@@ -190,7 +188,6 @@
 			digestFrequency = v.frequencyDays;
 			digestMinScore = v.minScore;
 			digestPreferredHour = v.preferredHour;
-			digestTimezone = v.timezone;
 		},
 		equal: recordsEqual
 	});
@@ -199,8 +196,7 @@
 			enabled: digestEnabled,
 			frequencyDays: digestFrequency,
 			minScore: digestMinScore,
-			preferredHour: digestPreferredHour,
-			timezone: digestTimezone
+			preferredHour: digestPreferredHour
 		})
 	);
 
@@ -312,7 +308,6 @@
 		<ToggleSwitch
 			bind:checked={digestEnabled}
 			label="Top matches by email"
-			description="Get your best new jobs in your inbox, as often as you like"
 			onclick={(e) => {
 				changedCard = 'enabled';
 				if (!digestEnabled) return;
@@ -328,15 +323,15 @@
 				? ''
 				: 'opacity-50'}"
 		>
-			<p class="text-sm break-words text-[var(--dash-text)]">
-				Sent to <span class="font-semibold">{data.emailDigest.account_email}</span>
-			</p>
-			<p class="mt-2 text-xs text-[var(--dash-text-muted)]">
+			<h3 class="font-medium text-[var(--dash-text)]">Send to</h3>
+			<p class="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-[var(--dash-text)]">
+				<span class="min-w-0 break-words">{data.emailDigest.account_email}</span>
 				<a
 					href="{resolve('settings')}#account-email"
-					class="text-[var(--dash-primary)] hover:underline"
+					class="inline-flex items-center gap-1.5 text-[var(--dash-primary)] hover:underline"
 				>
-					Change in Account Settings
+					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
+					Account Settings
 				</a>
 			</p>
 		</div>
@@ -350,11 +345,10 @@
 	>
 		<!-- Schedule -->
 		<Card padding="responsive">
-			<h3 class="font-medium text-[var(--dash-text)]">Schedule</h3>
-			<p class="mt-0.5 mb-4 text-xs text-[var(--dash-text-muted)]">
-				How often they come, and at what time. The timezone applies to all your profiles.
-			</p>
-			<div class="flex flex-wrap gap-2">
+			<h3 id="digest-frequency-label" class="mb-2 font-medium text-[var(--dash-text)]">
+				How often
+			</h3>
+			<div role="group" aria-labelledby="digest-frequency-label" class="flex flex-wrap gap-2">
 				{#each FREQUENCY_OPTIONS as opt (opt.value)}
 					{@render choice(opt.label, digestFrequency === opt.value, () => {
 						changedCard = 'schedule';
@@ -362,10 +356,12 @@
 					})}
 				{/each}
 			</div>
-			<div class="mt-4 flex max-w-md flex-wrap gap-3">
+			<label for="digest-hour" class="mt-5 mb-2 block font-medium text-[var(--dash-text)]">
+				Time
+			</label>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--dash-text)]">
 				<select
 					id="digest-hour"
-					aria-label="Time"
 					bind:value={digestPreferredHour}
 					onchange={() => (changedCard = 'schedule')}
 					class="rounded-md border border-[var(--dash-border-input)] bg-[var(--dash-card)] px-3 py-2 text-sm text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:outline-none"
@@ -375,26 +371,16 @@
 						<option value={opt.value}>{opt.label}</option>
 					{/each}
 				</select>
-				<select
-					id="digest-timezone"
-					aria-label="Timezone"
-					bind:value={digestTimezone}
-					onchange={() => (changedCard = 'schedule')}
-					class="min-w-0 flex-1 truncate rounded-md border border-[var(--dash-border-input)] bg-[var(--dash-card)] px-3 py-2 text-sm text-[var(--dash-text)] focus:border-transparent focus:ring-2 focus:outline-none"
-					style="--tw-ring-color: var(--dash-primary);"
+				{#if digestTimezone}
+					<span>{formatTzLabel(digestTimezone)}</span>
+				{/if}
+				<a
+					href="{resolve('settings')}#timezone"
+					class="inline-flex items-center gap-1.5 text-[var(--dash-primary)] hover:underline"
 				>
-					<option value="">Select timezone...</option>
-					{#if unlistedTimezone(digestTimezone)}
-						<option value={digestTimezone}>{formatTzLabel(digestTimezone)}</option>
-					{/if}
-					{#each TIMEZONE_OPTIONS as group (group.group)}
-						<optgroup label={group.group}>
-							{#each group.zones as tz (tz)}
-								<option value={tz}>{formatTzLabel(tz)}</option>
-							{/each}
-						</optgroup>
-					{/each}
-				</select>
+					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
+					Account Settings
+				</a>
 			</div>
 			{@render saved('schedule')}
 
@@ -403,7 +389,7 @@
 			>
 				{#if lastSentDate}
 					<div>
-						<p class="text-xs text-[var(--dash-text-muted)]">
+						<h3 class="font-medium text-[var(--dash-text)]">
 							Last sent
 							<button
 								type="button"
@@ -417,7 +403,7 @@
 									class="h-3 w-3 {resettingLastSent ? 'animate-spin' : ''}"
 								/>
 							</button>
-						</p>
+						</h3>
 						<p class="text-[var(--dash-text)]">
 							{formatRelative(lastSentDate)}
 							{formatTime(lastSentDate)}
@@ -429,7 +415,7 @@
 				{/if}
 				{#if digestEnabled && nextSendDate}
 					<div>
-						<p class="text-xs text-[var(--dash-text-muted)]">Next</p>
+						<h3 class="font-medium text-[var(--dash-text)]">Next email</h3>
 						<p class="text-[var(--dash-text)]">
 							{formatRelative(nextSendDate)}
 							{formatTime(nextSendDate)}
@@ -469,11 +455,10 @@
 
 		<!-- Minimum score -->
 		<Card padding="responsive">
-			<h3 class="font-medium text-[var(--dash-text)]">Minimum match score</h3>
-			<p class="mt-0.5 mb-4 text-xs text-[var(--dash-text-muted)]">
-				Only jobs with this score or higher are in the email
-			</p>
-			<div class="flex flex-wrap gap-2">
+			<h3 id="digest-score-label" class="mb-2 font-medium text-[var(--dash-text)]">
+				Minimum match score
+			</h3>
+			<div role="group" aria-labelledby="digest-score-label" class="flex flex-wrap gap-2">
 				{#each SCORE_OPTIONS as opt (opt.value)}
 					{@render choice(opt.label, digestMinScore === opt.value, () => {
 						changedCard = 'score';
@@ -486,22 +471,22 @@
 
 		<!-- Pay: Job Preferences' setting, said here because it decides what the email leaves out -->
 		<Card padding="responsive">
-			<h3 class="font-medium text-[var(--dash-text)]">Pay</h3>
-			<p class="mt-0.5 text-xs text-[var(--dash-text-muted)]">
-				{#if data.pay.hideBelowAsk}
-					Jobs paying {data.pay.tolerancePct > 0
-						? `more than ${data.pay.tolerancePct}% below`
-						: 'below'} your ask are left out, and the email says how many.
+			<h3 class="font-medium text-[var(--dash-text)]">
+				{#if data.pay.hideBelowAsk && data.pay.tolerancePct > 0}
+					Jobs paying more than {data.pay.tolerancePct}% below your ask
 				{:else}
-					Jobs paying below your ask are included.
+					Jobs paying below your ask
 				{/if}
-				Change this in
+			</h3>
+			<p class="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-[var(--dash-text)]">
+				<span>{data.pay.hideBelowAsk ? 'Left out' : 'Included'}</span>
 				<a
 					href={resolve('/(app)/jobs/import/config')}
-					class="text-[var(--dash-primary)] hover:underline"
+					class="inline-flex items-center gap-1.5 text-[var(--dash-primary)] hover:underline"
 				>
+					<FontAwesomeIcon icon={faPencil} class="h-3 w-3" />
 					Job Preferences
-				</a>.
+				</a>
 			</p>
 		</Card>
 	</fieldset>
